@@ -44,6 +44,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Inspect test fixtures for a model | `rails-kit fixtures` |
 | Look up a locale key or browse translation scopes | `rails-kit locales` |
 | Understand a model's associations, scopes, validations | `rails-kit model` |
+| Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
 | Check gem versions or find where a gem comes from | `rails-kit gem` |
 | List or inspect model/controller concerns | `rails-kit concerns` |
@@ -241,13 +242,39 @@ Enums:
   status
 
 Delegates:
-  name (to: :account)
+  delegate :name, to: :account
 ```
 
 **Limitations:**
 - Dynamically generated associations (e.g. via `concern` macros) are not shown
 - Validations inside `with_options` blocks are captured but without the shared options context
 - Lambda bodies are not shown for scopes, only the name and whether it takes args
+- Does not list callers of associations/methods; see Auditing callers
+
+---
+
+## Auditing callers of an association or method
+
+rails-kit does not trace callers, and no static tool can do it reliably in Ruby: without types, nothing can tell `order.account` from `invoice.account`, so method references are a guess. Use `rg` and expect to check the results by hand.
+
+1. Run `rails-kit model user` to see the association and any `delegate ... to: :account`, then `rails-kit related user` for the files most likely to use it.
+2. Search from the Rails root (adjust the folders to the project). `rg` searches templates (`.erb`, `.haml`, `.jbuilder`) by default, so don't filter to `*.rb`:
+
+```bash
+rg -n '\.account\b' app lib test                                       # direct calls
+rg -n '&:account\b' app lib test                                       # symbol procs: map(&:account)
+rg -n '(includes|preload|eager_load|joins|left_joins)\(.*:account\b' app lib test  # eager loading, joins
+rg -n '\baccount:' app lib test                                        # hash forms: includes(account: ...), where(account: x)
+rg -n '(send|public_send|try)\(:account\b' app lib test                # dynamic calls
+rg -n '\baccount_id\b' app lib test                                    # the foreign key
+rg -n 'delegate .*to: :account\b' app lib                              # delegates, in this and other models
+rg -n '\.account&\.' app lib test                                      # safe navigation already in place
+```
+
+3. A `delegate ... to: :account` without `allow_nil: true` raises `Module::DelegationError` when the association is nil. Also search for the methods it defines (`account_name` with `prefix: true`, or the bare names). `rails-kit model` truncates long delegate lines, so check the source when `allow_nil` might be cut off.
+4. Callers using `&.` or `try` already handle nil; everything else needs a look.
+5. Narrow the hits by receiver name (`user.account`, `@user.account`), but short names like `u`, `x` or block params need reading by hand. Never call the audit complete based on receiver names alone.
+6. Same-named associations on other models (e.g. `Invoice#account`) show up in the results. Run `rails-kit model invoice` to confirm them, so they can be ruled out.
 
 ---
 
