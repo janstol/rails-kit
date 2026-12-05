@@ -6,9 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
 
 - Not-found errors suggest close names. A lookup by name in `model`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`, `concerns`, `gem`, `fixtures` or `schema` that finds nothing now ends with a hint such as `; did you mean 'admin/dashboard'?` when existing names are within a few edits (typos, transposed letters, or the right name in another namespace), up to three, nearest first. Concern suggestions keep a `model/` or `controller/` prefix when one was given, and `schema` with several unknown tables hints at each. Paths ending in `.rb` and names with nothing close get the same error as before, and the `--json` error code is still `not_found`.
+- The bundled skill has a new section on auditing every caller of an association or method before changing it (for example, making a `belongs_to` optional). rails-kit can't trace callers itself: Ruby has no static types, so no tool that only reads files can tell `order.account` from `invoice.account`. The section gives an `rg` recipe instead (direct calls, symbol procs, eager loading, hash forms, dynamic calls, the foreign key, delegates), starting from `rails-kit model` and `rails-kit related`, and warns about `delegate` without `allow_nil: true`. Run `rails-kit skill install` again to pick it up.
+
+### Changed
+
+- Bumps wazero to v1.12.0. The compiled `prism.wasm` cache is kept per wazero version, so the first Prism-backed command after upgrading pays the one-time compile again (about 100 ms), and later runs are cached as before.
+
+### Fixed
+
+- The bundled skill's `model` example showed delegates as `name (to: :account)`; it now shows `delegate :name, to: :account`, which is what the command prints.
 
 ## [0.7.0] - 2026-11-14
 
@@ -266,7 +277,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - GitHub release packaging for macOS and Linux on `amd64` and `arm64`.
 - Completion subcommands for `bash`, `zsh`, and `fish`.
 
-[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/janstol/rails-kit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/janstol/rails-kit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/janstol/rails-kit/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/janstol/rails-kit/compare/v0.4.0...v0.5.0
