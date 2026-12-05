@@ -30,7 +30,7 @@ mise run clean          # remove built binary
 ## Test conventions
 
 - Use `t.TempDir()` for filesystem isolation
-- Shared test helpers live in `cmd/config_paths_test.go`
+- Shared test helpers: cross-package ones (`WriteFile`, `ContainsSubstr`, the fake `bundle` stubs) live in `internal/testutil`; `cmd`-only ones (`runCmdForTest`, `unwrapJSONEnvelope`) live in `cmd/config_paths_test.go`
 - Unit test `internal/` packages directly; integration tests go in `cmd/`
 
 ## Dependencies
