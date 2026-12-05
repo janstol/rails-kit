@@ -19,9 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5 # Go version from mise.toml
 
       - name: Verify modules
         run: go mod verify
@@ -39,9 +37,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5 # Go version from mise.toml
 
       # Pinned so a goreleaser release can't change our output between two
       # tags without a commit here. Bump deliberately and run
@@ -79,12 +75,9 @@ jobs:
       # Checkout must happen before setup-homebrew. Both actions configure GitHub
       # authentication; the reverse order sends duplicate Authorization headers
       # on the checkout's own fetch.
-      # Pinned to a commit: Homebrew/actions has no releases, and the push
-      # step below depends on how this action sets its credential (globally,
-      # `git config --global http.<server>/.extraheader`). Recheck that in
-      # setup-homebrew/main.sh before moving the pin.
+      # Pinned to a commit; Dependabot moves the pin. The push step below runs with GIT_CONFIG_GLOBAL=/dev/null, so it doesn't depend on how this action sets its credential.
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@61b401267256bb9c047d6d1481b176d5772a0ba7 # main as of 2026-10-30
+        uses: Homebrew/actions/setup-homebrew@61b401267256bb9c047d6d1481b176d5772a0ba7 # 2026.11.23.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 

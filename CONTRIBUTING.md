@@ -30,6 +30,8 @@ These are mise tasks defined in `mise.toml`; `mise tasks` lists them all. The pi
 
 The enabled linter set is pinned in `.golangci.yml`, so `mise run lint` and CI check the same thing.
 
+CI installs Go and golangci-lint from `mise.toml` too (via `jdx/mise-action`), so that file is the only place to bump them. When bumping Go, update the `go` line in `go.mod` to match.
+
 ## Testing
 
 - Tests live alongside source in each package (`*_test.go`)

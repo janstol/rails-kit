@@ -18,13 +18,11 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go: ["1.27.x"]
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ matrix.go }}
+      # Installs the Go and golangci-lint versions pinned in mise.toml, so that file is the only place to bump them.
+      - uses: jdx/mise-action@v5
 
       - name: Verify modules
         run: go mod verify
@@ -53,16 +51,19 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          install-mode: none # use the golangci-lint mise installed
 
   vulnerability:
     name: Vulnerability scan
     runs-on: ubuntu-latest
     steps:
-      - uses: golang/govulncheck-action@v1
-        with:
-          go-version-file: go.mod
-          go-package: ./...
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+
+      # Same as golang/govulncheck-action (latest govulncheck), but scanning with the Go toolchain from mise.toml.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   startup-budget:
     name: Startup budget
@@ -70,9 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5
 
       - name: Build binary
         run: go build -o "$RUNNER_TEMP/rails-kit" .
