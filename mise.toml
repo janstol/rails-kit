@@ -63,6 +63,10 @@ go test -bench=. -benchmem -run=^$ ./...
 go test ./cmd/ -run TestStartupBudget -v
 """
 
+[tasks.release-notes]
+description = "Print the GitHub release notes for a version, e.g. `mise run release-notes v0.8.0`"
+run = "go run ./tools/releasenotes"
+
 [tasks.fmt]
 description = "Format code"
 run = "go fmt ./..."

@@ -27,6 +27,10 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # Stops the release before anything is published if CHANGELOG.md isn't ready for this tag.
+      - name: Check release notes
+        run: go run ./tools/releasenotes "$GITHUB_REF_NAME"
+
   release:
     needs: test
     runs-on: ubuntu-latest
@@ -39,11 +43,15 @@ jobs:
 
       - uses: jdx/mise-action@v5 # Go version from mise.toml
 
+      # Written outside the checkout, because goreleaser refuses to release from a dirty git tree.
+      - name: Generate release notes
+        run: go run ./tools/releasenotes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
       # Pinned so a goreleaser release can't change our output between two tags without a commit here. Bump deliberately: run `goreleaser release --snapshot --clean --skip=publish` locally first and check `dist/homebrew/Casks/rails-kit.rb` with `brew style`, because the cask goes to the tap exactly as goreleaser writes it.
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: v2.20.4
-          args: release --clean
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.8.0] - 2026-12-05
 
+A small release: rails-kit now suggests the name you probably meant when a lookup fails, and the bundled agent skill learned how to audit the callers of an association.
+
 ### Added
 
 - Not-found errors suggest close names. A lookup by name in `model`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`, `concerns`, `gem`, `fixtures` or `schema` that finds nothing now ends with a hint such as `; did you mean 'admin/dashboard'?` when existing names are within a few edits (typos, transposed letters, or the right name in another namespace), up to three, nearest first. Concern suggestions keep a `model/` or `controller/` prefix when one was given, and `schema` with several unknown tables hints at each. Paths ending in `.rb` and names with nothing close get the same error as before, and the `--json` error code is still `not_found`.
