@@ -400,15 +400,21 @@ func TestParse_ReturnsPartialSummaryWithParseDiagnostics(t *testing.T) {
 	}
 }
 
-func TestParse_DelegateTruncatesByRunes(t *testing.T) {
-	rest := strings.Repeat("é", 81)
-	s := parseTempModel(t, "report.rb", "class Report\n  delegate :"+rest+"\nend\n")
-	if len(s.Delegates) != 1 {
-		t.Fatalf("Delegates = %#v", s.Delegates)
+func TestParse_LongDelegateKeepsTargetAndOptions(t *testing.T) {
+	want := "  delegate :street_address, :postal_code, :city_name, :country_name, :region_name, to: :profile, prefix: true, allow_nil: true"
+	tests := map[string]string{
+		"single line": want,
+		"multi-line": "  delegate :street_address, :postal_code, :city_name,\n" +
+			"    :country_name, :region_name,\n" +
+			"    to: :profile, prefix: true, allow_nil: true",
 	}
-	want := "  delegate :" + strings.Repeat("é", 79) + "..."
-	if s.Delegates[0] != want {
-		t.Fatalf("delegate = %q, want %q", s.Delegates[0], want)
+	for name, source := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := parseTempModel(t, "report.rb", "class Report\n"+source+"\nend\n")
+			if !reflect.DeepEqual(s.Delegates, []string{want}) {
+				t.Fatalf("Delegates = %#v, want %#v", s.Delegates, []string{want})
+			}
+		})
 	}
 }
 

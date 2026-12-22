@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `model` shows long `delegate` declarations in full. They used to be cut at 80 characters, in `--json` output too, which could hide the target and options such as `allow_nil`.
+
 ## [0.8.0] - 2026-12-05
 
 A small release: rails-kit now suggests the name you probably meant when a lookup fails, and the bundled agent skill learned how to audit the callers of an association.

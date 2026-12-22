@@ -271,7 +271,7 @@ rg -n 'delegate .*to: :account\b' app lib                              # delegat
 rg -n '\.account&\.' app lib test                                      # safe navigation already in place
 ```
 
-3. A `delegate ... to: :account` without `allow_nil: true` raises `Module::DelegationError` when the association is nil. Also search for the methods it defines (`account_name` with `prefix: true`, or the bare names). `rails-kit model` truncates long delegate lines, so check the source when `allow_nil` might be cut off.
+3. A `delegate ... to: :account` without `allow_nil: true` raises `Module::DelegationError` when the association is nil. Also search for the methods it defines (`account_name` with `prefix: true`, or the bare names).
 4. Callers using `&.` or `try` already handle nil; everything else needs a look.
 5. Narrow the hits by receiver name (`user.account`, `@user.account`), but short names like `u`, `x` or block params need reading by hand. Never call the audit complete based on receiver names alone.
 6. Same-named associations on other models (e.g. `Invoice#account`) show up in the results. Run `rails-kit model invoice` to confirm them, so they can be ruled out.

@@ -377,9 +377,6 @@ func (w *modelWalker) handleDelegate(call *parser.CallNode) bool {
 	if rest == "" {
 		return false
 	}
-	if runes := []rune(rest); len(runes) > 80 {
-		rest = string(runes[:80]) + "..."
-	}
 	w.summary.Delegates = append(w.summary.Delegates, "  delegate "+rest)
 	return true
 }
