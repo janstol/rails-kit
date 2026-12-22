@@ -266,6 +266,10 @@ func expandRecursiveGlob(root, input, pattern string) ([]string, error) {
 }
 
 func skeletonDirectoryCandidate(root, input string) (string, bool, error) {
+	// A namespaced class name is never a directory, and Windows rejects the colons with an error other than "not exist".
+	if strings.Contains(input, "::") {
+		return "", false, nil
+	}
 	candidate := input
 	if !filepath.IsAbs(candidate) {
 		candidate = filepath.Join(root, candidate)

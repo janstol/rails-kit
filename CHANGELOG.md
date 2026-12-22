@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `model` shows long `delegate` declarations in full. They used to be cut at 80 characters, in `--json` output too, which could hide the target and options such as `allow_nil`.
+- `skeleton` accepts namespaced model names such as `Admin::Dashboard` on Windows, where they used to fail with an invalid file name error.
 
 ## [0.8.0] - 2026-12-05
 
