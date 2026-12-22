@@ -13,6 +13,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/model"
+	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/prism"
 )
 
@@ -39,10 +40,11 @@ var skeletonCmd = &cobra.Command{
 	Long: `Show compact structural skeletons for Ruby files using Prism.
 
 Inputs can be Rails-root-relative .rb paths, absolute .rb paths under the
-Rails root, model names, directories, or glob patterns. Directories are
-searched recursively. Quote globs to have rails-kit expand them from the
-Rails root. Use repeatable --exclude patterns to prune directory discovery;
-at most 500 unique files may be inspected at once.`,
+Rails root, model names, directories, or glob patterns. Plural model names
+fall back to the singular model. Directories are searched recursively. Quote
+globs to have rails-kit expand them from the Rails root. Use repeatable
+--exclude patterns to prune directory discovery; at most 500 unique files may
+be inspected at once.`,
 	Args:              cobra.MinimumNArgs(1),
 	ValidArgsFunction: completeSkeletonArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -427,7 +429,7 @@ func resolveSkeletonPath(root string, cfg config.Config, input string) (string, 
 		return resolveRubyPath(root, input)
 	}
 
-	path, err := model.Resolve(root, cfg.ModelsPath, input)
+	path, err := model.ResolveName(root, cfg.ModelsPath, input, pluralize.New(cfg.Plurals))
 	if err != nil {
 		return "", "", fmt.Errorf("resolving model or Ruby path: %w", err)
 	}

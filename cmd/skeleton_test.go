@@ -130,6 +130,45 @@ func TestResolveSkeletonPathsExpandsSortsAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestResolveSkeletonPathsAcceptsPluralModelNames(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+	for _, name := range []string{"user", "order_item", "news", "staff_member", "admin/dashboard"} {
+		testutil.WriteFile(t, filepath.Join(root, "app", "models", filepath.FromSlash(name)+".rb"), "")
+	}
+	cfg := config.Defaults()
+	cfg.Plurals = map[string]string{"staff_member": "staff"}
+
+	tests := []struct {
+		name   string
+		inputs []string
+		want   string
+	}{
+		{"plural", []string{"users"}, "app/models/user.rb"},
+		{"underscored plural", []string{"order_items"}, "app/models/order_item.rb"},
+		{"namespaced plural", []string{"Admin::Dashboards"}, "app/models/admin/dashboard.rb"},
+		{"model with a plural name", []string{"news"}, "app/models/news.rb"},
+		{"custom plural", []string{"staff"}, "app/models/staff_member.rb"},
+		{"singular and plural of one model", []string{"user", "users"}, "app/models/user.rb"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := resolveSkeletonPaths(root, cfg, tt.inputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].relPath != tt.want {
+				t.Fatalf("resolved = %+v, want only %s", got, tt.want)
+			}
+		})
+	}
+
+	_, err := resolveSkeletonPaths(root, cfg, []string{"usr"})
+	if err == nil || !strings.Contains(err.Error(), "did you mean 'user'?") {
+		t.Fatalf("error = %v, want a hint for 'user'", err)
+	}
+}
+
 func TestResolveSkeletonPathsRejectsInvalidInputs(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")

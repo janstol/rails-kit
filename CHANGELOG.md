@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `skeleton` accepts plural model names such as `users` or `Admin::Dashboards`, like `model` and `related` already do.
+
 ### Fixed
 
 - `model` shows long `delegate` declarations in full. They used to be cut at 80 characters, in `--json` output too, which could hide the target and options such as `allow_nil`.

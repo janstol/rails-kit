@@ -182,6 +182,7 @@ Compact Ruby AST skeleton via Prism. It shows class/module nesting, superclass n
 
 ```bash
 rails-kit skeleton user
+rails-kit skeleton users             # plural (table) names fall back to the singular model
 rails-kit skeleton app/services/user_export_service.rb
 rails-kit skeleton app/jobs/sync_user_job.rb
 rails-kit skeleton user app/services/user_export_service.rb
