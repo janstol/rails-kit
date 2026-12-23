@@ -76,6 +76,9 @@ func (w *modelWalker) walk(root parser.Node) {
 			}
 		case *parser.DefNode:
 			inMethod = true
+			if _, onSelf := n.Receiver.(*parser.SelfNode); onSelf && n.Name == "table_name" {
+				w.summary.TableNameDynamic = true
+			}
 		}
 		for _, child := range node.CompactChildNodes() {
 			collect(child, inMethod)
@@ -197,6 +200,7 @@ func (w *modelWalker) handleTableName(call *parser.CallNode) bool {
 	if _, ok := call.Receiver.(*parser.SelfNode); !ok {
 		return false
 	}
+	w.summary.TableNameDynamic = true // until it turns out to be a plain string
 	declaration, end := legacyDeclaration(w.src, call.Location.StartOffset)
 	if !strings.HasPrefix(strings.TrimLeft(declaration, " \t"), "self.table_name") {
 		return false
@@ -213,6 +217,7 @@ func (w *modelWalker) handleTableName(call *parser.CallNode) bool {
 		return false
 	}
 	w.summary.TableName = name
+	w.summary.TableNameDynamic = false
 	return true
 }
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `context` shows a model's structure, table definition, static routes and related files in one call, for example `rails-kit context Order`. It reads files only and marks what is matched by name as inferred. `--only schema,routes` limits it to some sections.
 - `locales --missing cs --against en` lists the keys that `en` has and `cs` lacks, and translations whose placeholders differ, such as `%{name}`. It allows for languages with different plural forms. With `--check` it exits with status 1 when it finds something, so it can run in CI. The `--json` error code for that is `check_failed`.
 
 ### Changed

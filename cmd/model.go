@@ -35,6 +35,28 @@ func trimEntries(entries []string) []string {
 	return result
 }
 
+func newModelJSON(summary *model.Summary) modelJSON {
+	return modelJSON{
+		ClassName:    summary.ClassName,
+		ParentClass:  summary.ParentClass,
+		RelPath:      summary.RelPath,
+		TableName:    summary.TableName,
+		Concerns:     trimEntries(summary.Concerns),
+		Associations: trimEntries(summary.Assocs),
+		Validations:  trimEntries(summary.Valids),
+		Scopes:       trimEntries(summary.Scopes),
+		Callbacks:    trimEntries(summary.Callbacks),
+		Enums:        trimEntries(summary.Enums),
+		Delegates:    trimEntries(summary.Delegates),
+	}
+}
+
+func warnModelParseErrors(cmd *cobra.Command, modelPath string, summary *model.Summary) {
+	for _, diagnostic := range summary.ParseErrors {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", modelPath, diagnostic.Line, diagnostic.Message)
+	}
+}
+
 var modelCmd = &cobra.Command{
 	Use:   "model <name>",
 	Short: "Compact model structure summary",
@@ -63,25 +85,10 @@ model when no model has that exact name.`,
 		if err != nil {
 			return fmt.Errorf("parsing model: %w", err)
 		}
-		for _, diagnostic := range summary.ParseErrors {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", modelPath, diagnostic.Line, diagnostic.Message)
-		}
+		warnModelParseErrors(cmd, modelPath, summary)
 
 		if jsonFlag {
-			out := modelJSON{
-				ClassName:    summary.ClassName,
-				ParentClass:  summary.ParentClass,
-				RelPath:      summary.RelPath,
-				TableName:    summary.TableName,
-				Concerns:     trimEntries(summary.Concerns),
-				Associations: trimEntries(summary.Assocs),
-				Validations:  trimEntries(summary.Valids),
-				Scopes:       trimEntries(summary.Scopes),
-				Callbacks:    trimEntries(summary.Callbacks),
-				Enums:        trimEntries(summary.Enums),
-				Delegates:    trimEntries(summary.Delegates),
-			}
-			return printJSON(cmd, out)
+			return printJSON(cmd, newModelJSON(summary))
 		}
 
 		fmt.Print(model.Format(summary, stdoutStyler()))

@@ -28,6 +28,7 @@ rails-kit schema users
 rails-kit routes users
 rails-kit related user
 rails-kit model user
+rails-kit context user
 rails-kit skeleton app/services
 ```
 
@@ -38,7 +39,7 @@ rails-kit model user --json
 rails-kit --root /path/to/app schema users --json
 ```
 
-`schema` and `model` accept `--color=auto|always|never` (default `auto`) for terminal accents. `auto` disables color when stdout isn't a terminal; `NO_COLOR` (any non-empty value) disables color even under `--color=always`; `--json` output is never colored.
+`schema`, `model` and `context` accept `--color=auto|always|never` (default `auto`) for terminal accents. `auto` disables color when stdout isn't a terminal; `NO_COLOR` (any non-empty value) disables color even under `--color=always`; `--json` output is never colored.
 
 ## Commands
 
@@ -51,6 +52,7 @@ rails-kit --root /path/to/app schema users --json
 | `rails-kit fixtures [name]` | Inspect test fixtures |
 | `rails-kit locales [scope]` | Browse locale keys and values, or find missing translations with `--missing cs --against en` |
 | `rails-kit model <name>` | Summarize an Active Record model |
+| `rails-kit context <name>` | Show a model's structure, table, routes, and related files in one view |
 | `rails-kit skeleton <input...>` | Generate compact Ruby AST skeletons through Prism |
 | `rails-kit gem [name]` | Inspect `Gemfile.lock` |
 | `rails-kit concerns [name]` | Inspect model and controller concerns |

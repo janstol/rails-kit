@@ -123,6 +123,27 @@ A filter that matches no routes fails with `not_found`, with or without `--stati
 the model has none of that kind). Recoverable Ruby parse errors are reported as warnings on
 stderr; partial model data retains this schema and remains valid JSON on stdout.
 
+### `context`
+
+```json
+{
+  "name": "order",
+  "model": { "class_name": "Order", "rel_path": "app/models/order.rb" },
+  "schema": { "table": "orders", "source": "class_name", "inferred": true, "other_candidates": [], "definition": "create_table \"orders\" ...\n" },
+  "routes": { "controller": "orders", "inferred": true, "routes": [ { "prefix": "orders", "verb": "GET", "uri_pattern": "/orders", "controller_action": "orders#index" } ] },
+  "related": { "categories": [ { "label": "Service", "match": "name_segment", "inferred": true, "files": ["app/services/order_export_service.rb"] } ] },
+  "unavailable": []
+}
+```
+
+- `name` (string): the model's path below the models directory, such as `admin/order`
+- `model`: the same shape as the `model` command
+- `schema.source`: `declared` (set in the model), `class_name` or `parent_model`; `schema.other_candidates` lists further tables that fit the naming convention
+- `related.categories[].match`: `exact_name` or `name_segment`
+- `unavailable`: array of `{ "section": string, "reason": string }` for sections that could not be filled
+
+`model`, `schema`, `routes` and `related` are absent when they are not selected with `--only` or are listed in `unavailable`. A partial result is still a success.
+
 ### `fixtures`
 
 List mode:

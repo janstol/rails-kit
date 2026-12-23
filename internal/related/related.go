@@ -15,7 +15,19 @@ import (
 type Category struct {
 	Label string
 	Files []string
+	Match Match
 }
+
+// Match says how a category's files were matched to the model.
+type Match string
+
+const (
+	MatchExactName   Match = "exact_name"   // the conventional file or directory name
+	MatchNameSegment Match = "name_segment" // the model's name is one part of the file or directory name
+)
+
+// segmentMatched holds the categories found with WalkMatchSegment.
+var segmentMatched = map[string]bool{"Former": true, "Service": true, "Service test": true, "Service spec": true}
 
 // Find returns file categories for the given model name, relative to railsRoot.
 func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category, error) {
@@ -165,7 +177,11 @@ func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category,
 			}
 			rel = append(rel, filepath.ToSlash(r2))
 		}
-		categories = append(categories, Category{Label: d.label, Files: rel})
+		match := MatchExactName
+		if segmentMatched[d.label] {
+			match = MatchNameSegment
+		}
+		categories = append(categories, Category{Label: d.label, Files: rel, Match: match})
 	}
 	return categories, nil
 }

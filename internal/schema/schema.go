@@ -123,6 +123,11 @@ func (s *Schema) ExtractTableMap(names []string) (map[string]string, error) {
 	return result, nil
 }
 
+// HasTable reports whether name is a table, either exactly or without its PostgreSQL schema.
+func (s *Schema) HasTable(name string) bool {
+	return s.tables[name] || len(s.byShort[name]) > 0
+}
+
 func (s *Schema) displayName(key string) string {
 	if short, ok := s.shortNames[key]; ok && len(s.byShort[short]) == 1 {
 		return short

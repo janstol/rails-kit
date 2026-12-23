@@ -35,6 +35,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}},
 		{name: "model", cmd: modelCmd, args: []string{"user"}},
 		{name: "related", cmd: relatedCmd, args: []string{"user"}},
+		{name: "context", cmd: contextCmd, args: []string{"user"}},
 		{name: "locales_list", cmd: localesCmd},
 		{name: "locales_scope", cmd: localesCmd, args: []string{"en.views.users"}},
 		{name: "gem_list", cmd: gemCmd},

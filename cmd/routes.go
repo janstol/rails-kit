@@ -101,9 +101,7 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 		if err != nil {
 			return coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
 		}
-		for _, warning := range result.Warnings {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", warning.Path, warning.Line, warning.Message)
-		}
+		warnStaticRoutes(cmd, result.Warnings)
 		entries := result.Entries
 		if len(args) > 0 {
 			entries, err = routes.FilterEntries(entries, args)
@@ -160,6 +158,12 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 	}
 	fmt.Print(filtered)
 	return nil
+}
+
+func warnStaticRoutes(cmd *cobra.Command, warnings []routes.StaticWarning) {
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", warning.Path, warning.Line, warning.Message)
+	}
 }
 
 // routesFilterError adds context and the matching JSON error code to an error from filtering routes.

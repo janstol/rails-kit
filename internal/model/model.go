@@ -24,6 +24,9 @@ type Summary struct {
 	Enums       []string
 	Delegates   []string
 	ParseErrors []ParseDiagnostic
+
+	// TableNameDynamic is set when the model sets its table name to something other than a plain string, so TableName is empty.
+	TableNameDynamic bool
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.

@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "command": "context",
+  "data": {
+    "name": "user",
+    "model": {
+      "class_name": "User",
+      "parent_class": "ApplicationRecord",
+      "rel_path": "app/models/user.rb",
+      "concerns": [
+        "Searchable",
+        "Auditable"
+      ],
+      "associations": [
+        "has_many :posts, dependent: destroy",
+        "has_many :comments, dependent: destroy",
+        "has_many :published_posts, through: posts, class_name: Post"
+      ],
+      "validations": [
+        "validates :email, presence, uniqueness, format",
+        "validates :name, presence, length",
+        "validate :email_not_banned (custom)"
+      ],
+      "scopes": [
+        "active",
+        "admins",
+        "by_name(name)"
+      ],
+      "callbacks": [
+        "before_validation :normalize_email",
+        "after_create_commit :notify_admin",
+        "after_save :invalidate_cache",
+        "after_commit :sync_to_search_index",
+        "after_touch :update_counter_cache"
+      ],
+      "enums": [
+        "role"
+      ],
+      "delegates": [
+        "delegate :title, :body, to: :latest_post, prefix: true, allow_nil: true"
+      ]
+    },
+    "schema": {
+      "table": "users",
+      "source": "class_name",
+      "inferred": true,
+      "other_candidates": [],
+      "definition": "  create_table \"users\", force: :cascade do |t|\n    t.string \"email\", null: false\n    t.string \"name\", null: false\n    t.string \"role\", default: \"member\", null: false\n    t.boolean \"active\", default: true, null: false\n    t.datetime \"created_at\", null: false\n    t.datetime \"updated_at\", null: false\n    t.index [\"email\"], name: \"index_users_on_email\", unique: true\n  end\n"
+    },
+    "routes": {
+      "controller": "users",
+      "inferred": true,
+      "routes": [
+        {
+          "prefix": "users",
+          "verb": "GET",
+          "uri_pattern": "/users",
+          "controller_action": "users#index"
+        },
+        {
+          "prefix": "user",
+          "verb": "GET",
+          "uri_pattern": "/users/:id",
+          "controller_action": "users#show"
+        }
+      ]
+    },
+    "related": {
+      "categories": [
+        {
+          "label": "Controller",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "app/controllers/users_controller.rb"
+          ]
+        },
+        {
+          "label": "Helper",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "app/helpers/users_helper.rb"
+          ]
+        },
+        {
+          "label": "Decorator",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "app/decorators/user_decorator.rb"
+          ]
+        },
+        {
+          "label": "Presenter",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "app/presenters/user_presenter.rb"
+          ]
+        },
+        {
+          "label": "Mailer",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "app/mailers/user_mailer.rb"
+          ]
+        },
+        {
+          "label": "Former",
+          "match": "name_segment",
+          "inferred": true,
+          "files": [
+            "app/formers/user_former.rb"
+          ]
+        },
+        {
+          "label": "Service",
+          "match": "name_segment",
+          "inferred": true,
+          "files": [
+            "app/services/user_export_service.rb"
+          ]
+        },
+        {
+          "label": "Fixtures",
+          "match": "exact_name",
+          "inferred": true,
+          "files": [
+            "test/fixtures/users.yml"
+          ]
+        }
+      ]
+    },
+    "unavailable": []
+  }
+}

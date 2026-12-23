@@ -9,12 +9,13 @@ model: haiku
 
 **Not-found errors:** a lookup by name that matches nothing ends with `did you mean 'x'?` when close names exist (a typo, the name in another namespace, or a locale scope without its `en.` prefix). Rerun with the suggested name; the hint means the exact name didn't match, not that the thing is missing from the project.
 
-**`--json` flag:** All data commands (`about`, `schema`, `routes`, `related`, `model`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. `data` shapes by command:
+**`--json` flag:** All data commands (`about`, `schema`, `routes`, `related`, `model`, `context`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. `data` shapes by command:
 - `about` → `{ application?, root, environment, source, versions, database, warnings? }`
 - `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action }] }`
 - `related` → `{ model, plural, categories: [{ label, files }] }`
 - `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates }`
+- `context` → `{ name, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason }] }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
 - `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`; with `--missing`/`--against` → `{ locale, against, missing, type_mismatches, placeholders: [{ path, missing, unexpected }] }`
@@ -44,6 +45,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Inspect test fixtures for a model | `rails-kit fixtures` |
 | Look up a locale key or browse translation scopes | `rails-kit locales` |
 | Find missing translations or differing placeholders between two locales | `rails-kit locales --missing cs --against en` |
+| Start work on a model: structure, table, routes and related files in one call | `rails-kit context` |
 | Understand a model's associations, scopes, validations | `rails-kit model` |
 | Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
@@ -283,6 +285,20 @@ rg -n '\.account&\.' app lib test                                      # safe na
 4. Callers using `&.` or `try` already handle nil; everything else needs a look.
 5. Narrow the hits by receiver name (`user.account`, `@user.account`), but short names like `u`, `x` or block params need reading by hand. Never call the audit complete based on receiver names alone.
 6. Same-named associations on other models (e.g. `Invoice#account`) show up in the results. Run `rails-kit model invoice` to confirm them, so they can be ruled out.
+
+---
+
+## rails-kit context
+
+Everything about one model in a single call: the `model` summary, its table definition, its static routes and its related files. Use it first when starting work on a model, instead of calling `model`, `schema`, `routes --static` and `related` separately.
+
+```bash
+rails-kit context order
+rails-kit context Admin::Order
+rails-kit context order --only schema,routes   # sections: model, schema, routes, related
+```
+
+Tables, routes and files marked `inferred` are matched by name. Check them before relying on them: another controller may serve the model, and services with a partial name match may be unrelated. Only routes in the model's own namespace are shown, so look for `admin/orders` with `rails-kit routes --static admin/orders`. Routes of a singular `resource :order` are currently missing. A section shown as `not available` gives the reason, and the exit status is still 0.
 
 ---
 
