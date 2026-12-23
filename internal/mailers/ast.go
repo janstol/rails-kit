@@ -77,7 +77,7 @@ func (w *mailerWalker) handleCall(call *parser.CallNode) {
 }
 
 func (w *mailerWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, skippedConcernPrefixes); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, skippedConcernPrefixes) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

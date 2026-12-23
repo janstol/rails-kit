@@ -35,7 +35,7 @@ func TestParse_UserDecorator(t *testing.T) {
 	}
 
 	// Rails.application.routes.url_helpers is a dotted CallNode chain, not a
-	// ConstantReadNode/ConstantPathNode -- this pins the IncludedConcern
+	// ConstantReadNode/ConstantPathNode -- this pins the IncludedConcerns
 	// fallback that keeps it from being silently dropped. The constant-path
 	// include (ActionView::Helpers::NumberHelper) must still work too.
 	want := []string{"  Rails.application.routes.url_helpers", "  ActionView::Helpers::NumberHelper"}

@@ -454,61 +454,43 @@ end
 	}
 }
 
-func TestIncludedConcern(t *testing.T) {
-	src, nodes := classBody(t, `class Foo
-  include Trackable
-  include ActionController::Cookies
-end
-`)
-
-	var calls []*parser.CallNode
-	astutil.WalkClassBody(nodes, astutil.ClassBody{
-		Call: func(call *parser.CallNode) {
-			calls = append(calls, call)
-		},
-	})
-	if len(calls) != 2 {
-		t.Fatalf("got %d include calls, want 2", len(calls))
+func TestIncludedConcerns(t *testing.T) {
+	framework := []string{"ActionController", "ActiveSupport"}
+	tests := []struct {
+		name, include string
+		skipped, want []string
+	}{
+		{"one", "include A", framework, []string{"A"}},
+		{"no arguments", "include", framework, nil},
+		{"several with nested constants", "include A, B::C, ::D", nil, []string{"A", "B::C", "::D"}},
+		{"repeated", "include A, A", nil, []string{"A", "A"}},
+		{"trailing comma", "include A,", nil, []string{"A"}},
+		{"skipped first", "include ActiveSupport::Configurable, A", framework, []string{"A"}},
+		{"skipped between two", "include A, ActionController::Cookies, B", framework, []string{"A", "B"}},
+		{"only skipped", "include ActionController::Cookies", framework, nil},
+		{"no skipped prefixes", "include ActionController::Cookies", nil, []string{"ActionController::Cookies"}},
+		{"dotted call", "include Rails.application.routes.url_helpers, A", nil, []string{"Rails.application.routes.url_helpers", "A"}},
+		{"call over several lines", "include Registry.lookup(:a,\n    :b), A", nil, []string{"Registry.lookup(:a, :b)", "A"}},
+		{"splat", "include *MODULES", nil, []string{"*MODULES"}},
+		{"splat with a block", "include(*MODULES.select { |m| m.name }, A)", nil, []string{"*MODULES.select", "A"}},
+		{"block of an argument", "include Module.new {\n    def x; end\n  }, A", nil, []string{"Module.new", "A"}},
 	}
-
-	if got := astutil.IncludedConcern(src, prism.ArgNodes(calls[0]), []string{"ActionController"}); got != "Trackable" {
-		t.Errorf("IncludedConcern = %q, want Trackable", got)
-	}
-	if got := astutil.IncludedConcern(src, prism.ArgNodes(calls[1]), []string{"ActionController"}); got != "" {
-		t.Errorf("IncludedConcern = %q, want \"\" (skipped prefix)", got)
-	}
-	if got := astutil.IncludedConcern(src, prism.ArgNodes(calls[1]), nil); got != "ActionController::Cookies" {
-		t.Errorf("IncludedConcern with no skipped prefixes = %q, want ActionController::Cookies", got)
-	}
-	if got := astutil.IncludedConcern(src, nil, nil); got != "" {
-		t.Errorf("IncludedConcern with no args = %q, want \"\"", got)
-	}
-}
-
-// TestIncludedConcern_DottedChainFallsBackToSource pins the fix for a real
-// bug found dogfooding decorators: a dotted include like
-// `include Rails.application.routes.url_helpers` is a CallNode chain, not a
-// ConstantReadNode/ConstantPathNode, so ConstantName alone returns "" and the
-// include was silently dropped. IncludedConcern must fall back to the joined
-// source of the arg instead.
-func TestIncludedConcern_DottedChainFallsBackToSource(t *testing.T) {
-	src, nodes := classBody(t, `class Foo
-  include Rails.application.routes.url_helpers
-end
-`)
-
-	var calls []*parser.CallNode
-	astutil.WalkClassBody(nodes, astutil.ClassBody{
-		Call: func(call *parser.CallNode) {
-			calls = append(calls, call)
-		},
-	})
-	if len(calls) != 1 {
-		t.Fatalf("got %d include calls, want 1", len(calls))
-	}
-
-	if got := astutil.IncludedConcern(src, prism.ArgNodes(calls[0]), nil); got != "Rails.application.routes.url_helpers" {
-		t.Errorf("IncludedConcern = %q, want Rails.application.routes.url_helpers", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, nodes := classBody(t, "class Foo\n  "+tt.include+"\nend\n")
+			var calls []*parser.CallNode
+			astutil.WalkClassBody(nodes, astutil.ClassBody{
+				Call: func(call *parser.CallNode) {
+					calls = append(calls, call)
+				},
+			})
+			if len(calls) != 1 {
+				t.Fatalf("got %d include calls, want 1", len(calls))
+			}
+			if got := astutil.IncludedConcerns(src, prism.ArgNodes(calls[0]), tt.skipped); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

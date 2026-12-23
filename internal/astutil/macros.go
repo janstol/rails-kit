@@ -8,27 +8,43 @@ import (
 	"github.com/janstol/rails-kit/internal/prism"
 )
 
-// IncludedConcern returns the included module's name from an `include X`
-// call's args, or "" when there are no args or the name starts with one of
-// skippedPrefixes (the framework bases a reader suppresses). When the first
-// arg is not a plain constant -- a dotted chain like
-// `include Rails.application.routes.url_helpers` is a CallNode, not a
-// ConstantReadNode/ConstantPathNode -- the joined source of the arg is used
-// instead of dropping it silently. Callers apply their own indent.
-func IncludedConcern(src []byte, args []parser.Node, skippedPrefixes []string) string {
-	if len(args) == 0 {
-		return ""
+// IncludedConcerns returns the modules of an `include A, B` call, given its args, in source order and with repeats. Each module that starts with one of skippedPrefixes (the framework bases a reader suppresses) is left out on its own. Callers apply their own indent.
+func IncludedConcerns(src []byte, args []parser.Node, skippedPrefixes []string) []string {
+	var names []string
+	for _, arg := range args {
+		if _, missing := arg.(*parser.MissingNode); missing { // syntax error, such as a comma at the end
+			continue
+		}
+		name := IncludedModule(src, arg)
+		if name == "" || hasAnyPrefix(name, skippedPrefixes) {
+			continue
+		}
+		names = append(names, name)
 	}
-	name := ConstantName(src, args[0])
-	if name == "" {
-		name = JoinedSource(src, args[0].GetLocation())
+	return names
+}
+
+// IncludedModule returns the source of one argument of an include call on one line, without a block that belongs to it, so `Module.new { ... }` is `Module.new`.
+func IncludedModule(src []byte, arg parser.Node) string {
+	location := arg.GetLocation()
+	if splat, ok := arg.(*parser.SplatNode); ok {
+		arg = splat.Expression
 	}
-	for _, prefix := range skippedPrefixes {
-		if strings.HasPrefix(name, prefix) {
-			return ""
+	if call, ok := arg.(*parser.CallNode); ok {
+		if block, ok := call.Block.(*parser.BlockNode); ok {
+			location.Length = block.Location.StartOffset - location.StartOffset
 		}
 	}
-	return name
+	return JoinedSource(src, location)
+}
+
+func hasAnyPrefix(name string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // LayoutValue renders a `layout` declaration's argument: `false` for the

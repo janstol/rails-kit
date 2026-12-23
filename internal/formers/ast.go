@@ -145,7 +145,7 @@ func (w *formerWalker) handleWithOptions(call *parser.CallNode) {
 // filter, same reasoning as services, helpers, and decorators -- so
 // ActiveModel::Model shows like any other concern.
 func (w *formerWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, nil); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

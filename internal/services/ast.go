@@ -88,7 +88,7 @@ func (w *serviceWalker) handleCall(call *parser.CallNode) {
 // handleInclude reports every included module. Services have no framework base
 // (unlike ActionController/ActiveJob), so no prefix is filtered out.
 func (w *serviceWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, nil); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

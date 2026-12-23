@@ -94,7 +94,7 @@ func (w *presenterWalker) handleCall(call *parser.CallNode) {
 // handleInclude reports every included module. No framework prefix to
 // filter, same reasoning as services, helpers, decorators, and formers.
 func (w *presenterWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, nil); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

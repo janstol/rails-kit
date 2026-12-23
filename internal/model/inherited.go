@@ -6,6 +6,7 @@ import (
 
 	"github.com/danielgatis/go-ruby-prism/parser"
 
+	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/prism"
 	"github.com/janstol/rails-kit/internal/source"
@@ -148,7 +149,7 @@ func (f *follower) unresolved(kind SourceKind, ref reference, from constant, rea
 	if segments, _, ok := constantPath(ref.node); ok && reason == ReasonNotFound && railsNamespaces[segments[0]] {
 		return nil
 	}
-	return &Unresolved{Kind: kind, Name: includedModule(ref.file.parsed.Src, ref.node), ReferencedBy: f.displayName(from), Reason: reason}
+	return &Unresolved{Kind: kind, Name: astutil.IncludedModule(ref.file.parsed.Src, ref.node), ReferencedBy: f.displayName(from), Reason: reason}
 }
 
 // displayName returns the name shown for a constant. For the model it is the one in the title, which comes from the path.

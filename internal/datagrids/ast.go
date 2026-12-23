@@ -90,7 +90,7 @@ func (w *datagridWalker) handleCall(call *parser.CallNode) {
 // to suppress (unlike controllers' ActionController/ActiveSupport prefixes), so
 // no prefix is filtered out.
 func (w *datagridWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, nil); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

@@ -93,7 +93,7 @@ func (w *validatorWalker) handleCall(call *parser.CallNode) {
 // filter, same reasoning as services, helpers, decorators, formers, and
 // presenters.
 func (w *validatorWalker) handleInclude(args []parser.Node) {
-	if name := astutil.IncludedConcern(w.src, args, nil); name != "" {
+	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
 		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
 	}
 }

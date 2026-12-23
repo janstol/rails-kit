@@ -367,40 +367,10 @@ func (w *modelWalker) handleInclude(call *parser.CallNode, args []parser.Node) b
 	if len(args) == 0 {
 		return false
 	}
-	for _, arg := range args {
-		if _, missing := arg.(*parser.MissingNode); missing { // syntax error, such as a comma at the end
-			continue
-		}
-		name := includedModule(w.src, arg)
-		if name == "" || frameworkModule(name) {
-			continue
-		}
+	for _, name := range astutil.IncludedConcerns(w.src, args, skippedConcernPrefixes) {
 		w.add(&w.summary.Concerns, &w.summary.Locations.Concerns, name, call)
 	}
 	return true
-}
-
-// includedModule returns the source of one argument of an include call on one line, without a block that belongs to it, so `Module.new { ... }` is `Module.new`.
-func includedModule(src []byte, arg parser.Node) string {
-	location := arg.GetLocation()
-	if splat, ok := arg.(*parser.SplatNode); ok {
-		arg = splat.Expression
-	}
-	if call, ok := arg.(*parser.CallNode); ok {
-		if block, ok := call.Block.(*parser.BlockNode); ok {
-			location.Length = block.Location.StartOffset - location.StartOffset
-		}
-	}
-	return astutil.JoinedSource(src, location)
-}
-
-func frameworkModule(name string) bool {
-	for _, prefix := range skippedConcernPrefixes {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Node) bool {
