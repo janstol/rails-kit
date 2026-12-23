@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `schema` finds tables with quoted names such as `"odd-name"` in `structure.sql`. They used to be left out.
 - `locales` no longer hangs on a scope with an unknown locale, such as `xx.foo`, when a locale file has a top-level name with a dot, such as `en.us`. Shell completion could hang the same way.
 - `fixtures`, `locales` and `routes --static` return `[]` in `--json` output when there is nothing to list, like the other commands. They used to return `null`.
+- `routes --static` reads every name in declarations such as `resources :cats, :dogs, only: :index`. It used to read only the first one and ignore the options, so some routes were missing and others were made up.
 - `routes --json` reports a filter that matches nothing with the error code `not_found`, with and without `--static`. It used to be `internal`. If the `rails routes` output is not a routes table, the code is `parse_error`, with a filter too.
 - `model` shows only the options of the association itself. Conditions in a scope, such as `-> { where(source: :web) }`, used to be shown as if they were options. Options written as `:dependent => :destroy` or placed after a scope that spans several lines are now shown too.
 - `model` shows macros written with parentheses, such as `has_many(:entries, dependent: :destroy)`, on one line or several. They used to be left out without a warning.

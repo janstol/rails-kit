@@ -3,6 +3,7 @@ package routes
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/danielgatis/go-ruby-prism/parser"
@@ -495,19 +496,42 @@ func memberCollectionFrame(frame routeFrame, kind string) routeFrame {
 // handleResources handles `resources`/`resource` declarations and their
 // nested `do...end` block.
 func (p *staticParser) handleResources(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
-	args := prism.ArgNodes(call)
-	if len(args) == 0 {
-		return StaticResult{}
+	names := prism.ArgNodes(call)
+	var assocs []*parser.AssocNode
+	if len(names) > 1 {
+		if assocs = prism.KeywordAssocs(names[len(names)-1]); assocs != nil {
+			names = names[:len(names)-1]
+		}
 	}
-	name, ok := prism.SymbolValue(args[0])
-	if !ok {
-		return StaticResult{}
+
+	// Like Rails, declare each name separately with the same options and block.
+	var result StaticResult
+	for _, node := range names {
+		name, ok := prism.SymbolValue(node)
+		if !ok {
+			if len(names) > 1 {
+				line := prism.LineAt(src, call.Location.StartOffset)
+				result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "resource name is not a symbol and was skipped: "+firstLine(src, node.GetLocation())))
+			}
+			continue
+		}
+		declared := p.declareResource(routesPath, src, call, name, assocs, frame, errs)
+		// The shared block is walked once per name, so drop warnings it already produced.
+		declared.Warnings = slices.DeleteFunc(declared.Warnings, func(w StaticWarning) bool {
+			return slices.Contains(result.Warnings, w)
+		})
+		result.append(declared)
 	}
+	return result
+}
+
+// declareResource expands one name of a `resources`/`resource` declaration.
+func (p *staticParser) declareResource(routesPath string, src []byte, call *parser.CallNode, name string, assocs []*parser.AssocNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	singularResource := call.Name == "resource"
 	line := prism.LineAt(src, call.Location.StartOffset)
 	cf := frame
 
-	options := parseResourceOptionsAST(src, args, singularResource)
+	options := parseResourceOptionsAST(src, assocs, singularResource)
 
 	pathSegment := name
 	if options.hasPath {
@@ -575,13 +599,9 @@ func (p *staticParser) handleResources(routesPath string, src []byte, call *pars
 }
 
 // parseResourceOptionsAST builds a resourceOptions from a resources call's
-// args, mirroring the old parseResourceOptions.
-func parseResourceOptionsAST(src []byte, args []parser.Node, singular bool) resourceOptions {
+// options, mirroring the old parseResourceOptions.
+func parseResourceOptionsAST(src []byte, assocs []*parser.AssocNode, singular bool) resourceOptions {
 	options := resourceOptions{actions: allResourceActions(singular)}
-	var assocs []*parser.AssocNode
-	if len(args) >= 2 {
-		assocs = prism.KeywordAssocs(args[1])
-	}
 	if only := assocValue(assocs, "only"); only != nil {
 		if actions := symbolList(only); actions != nil {
 			options.actions = actionSet(actions)

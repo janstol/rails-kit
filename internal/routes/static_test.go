@@ -3,6 +3,7 @@ package routes_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -2109,5 +2110,66 @@ concern :broken do
 		result.Warnings[0].Line != 2 ||
 		!strings.Contains(result.Warnings[0].Message, "unterminated") {
 		t.Fatalf("unexpected result: %#v", result)
+	}
+}
+
+// parseStaticRows parses body inside a draw block and renders each entry as "prefix verb path controller#action". The expected rows in the tests below were checked against Action Pack 8.1.
+func parseStaticRows(t *testing.T, body string) ([]string, []routes.StaticWarning) {
+	t.Helper()
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n"+body+"\nend\n")
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	for _, e := range result.Entries {
+		rows = append(rows, strings.TrimSpace(strings.Join([]string{e.Prefix, e.Verb, e.URIPattern, e.ControllerAction}, " ")))
+	}
+	return rows, result.Warnings
+}
+
+func assertStaticRows(t *testing.T, body string, want ...string) {
+	t.Helper()
+	rows, warnings := parseStaticRows(t, body)
+	if !slices.Equal(rows, want) {
+		t.Errorf("routes for:\n%s\ngot:\n  %s\nwant:\n  %s", body, strings.Join(rows, "\n  "), strings.Join(want, "\n  "))
+	}
+	if len(warnings) != 0 {
+		t.Errorf("unexpected warnings: %+v", warnings)
+	}
+}
+
+func TestParseStatic_SeveralResourceNames(t *testing.T) {
+	assertStaticRows(t, "resources :cats, :dogs, only: :index\nresources :afters, only: :index",
+		"cats GET /cats cats#index",
+		"dogs GET /dogs dogs#index",
+		"afters GET /afters afters#index",
+	)
+	assertStaticRows(t, "resources :cats, :dogs, { only: :index }",
+		"cats GET /cats cats#index",
+		"dogs GET /dogs dogs#index",
+	)
+	assertStaticRows(t, "resources :cats, :dogs, only: [] do\n  resources :toys, only: :index\nend",
+		"cat_toys GET /cats/:cat_id/toys toys#index",
+		"dog_toys GET /dogs/:dog_id/toys toys#index",
+	)
+
+	rows, _ := parseStaticRows(t, "resources :cats, :dogs")
+	if len(rows) != 16 {
+		t.Errorf("two names without options gave %d routes, want 16: %v", len(rows), rows)
+	}
+}
+
+func TestParseStatic_SeveralResourceNamesWarnings(t *testing.T) {
+	rows, warnings := parseStaticRows(t, "resources :cats, NAME, :dogs, only: :index do\n  mount build_app, at: \"/x\"\nend")
+	if want := []string{"cats GET /cats cats#index", "dogs GET /dogs dogs#index"}; !slices.Equal(rows, want) {
+		t.Errorf("routes = %v, want %v", rows, want)
+	}
+	if len(warnings) != 2 {
+		t.Fatalf("want one warning for the name and one for the shared block, got %+v", warnings)
+	}
+	messages := warnings[0].Message + "\n" + warnings[1].Message
+	if !strings.Contains(messages, "resource name is not a symbol and was skipped: NAME") || !strings.Contains(messages, "mount") {
+		t.Errorf("warnings = %+v", warnings)
 	}
 }
