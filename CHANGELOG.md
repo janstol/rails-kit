@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `routes --static` and `context` read `namespace "api"` with a string name and the `path:`, `as:`, `module:` and `controller:` options of `namespace`. The name or the options used to be ignored without a warning, so paths, helpers and controllers were wrong. A `namespace` with a dynamic name or dynamic options is now skipped with a warning, and `defaults: { ... }` no longer breaks the routes after it.
+- `routes --static` and `context` show the name from `as:` on `root`, such as `home_root`. Roots with a redirect, with `controller:` and `action:`, or with only an action in a `controller` block are no longer missing, and `via:` is used.
+- `routes --static` and `context` name resources like Rails. `resources :news` gives `news_index` and `news` instead of `news` and `new`, and words such as `courses`, `houses` and `movies` have the right singular. Parameters of nested routes follow `as:`, `resources "posts"` with a string name is read, and options set to `nil` count as not given.
+- `routes --static` and `context` find the right controller for more verb routes. `get "a/b"` goes to `a#b` also inside a `controller`, `namespace` or `resources` block, `get "e-f"` uses the action `e_f`, `to: "show"` sets the action, and a `namespace` inside a `resources` or `controller` block keeps both the module and the controller.
+- `routes --static` skips a `scope` with `**options` and warns about it. The options used to be ignored without a warning.
 - `routes --static` and `context` name verb routes after their path, as Rails does. `post "/login", to: "sessions#create"` is now `login` instead of `create`, redirects without `as:` have a name too, and a name used by several routes is shown only on the first one. Member and collection routes for actions such as `delete :destroy, on: :collection` have the right path, `/posts` instead of `/posts/destroy`.
 - `schema` no longer leaves out the table after a partitioned table in `structure.sql`, or after one with `INHERITS` or `WITH`. Its columns used to be shown as part of the table before it.
 - `routes --static` and `context` warn about Ruby syntax errors in the routes files. Routes after such an error used to be missing without a warning.

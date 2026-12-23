@@ -1215,7 +1215,7 @@ end
 	if parent == nil || parent.URIPattern != "/admin/people/:uuid" || parent.Prefix != "admin_member" {
 		t.Errorf("unexpected parent route: %#v", parent)
 	}
-	if child == nil || child.URIPattern != "/admin/people/:user_uuid/posts" || child.Prefix != "admin_member_posts" {
+	if child == nil || child.URIPattern != "/admin/people/:member_uuid/posts" || child.Prefix != "admin_member_posts" {
 		t.Errorf("unexpected child route: %#v", child)
 	}
 }
@@ -2173,7 +2173,7 @@ func TestParseStatic_SeveralResourceNamesWarnings(t *testing.T) {
 		t.Fatalf("want one warning for the name and one for the shared block, got %+v", warnings)
 	}
 	messages := warnings[0].Message + "\n" + warnings[1].Message
-	if !strings.Contains(messages, "resource name is not a symbol and was skipped: NAME") || !strings.Contains(messages, "mount") {
+	if !strings.Contains(messages, "dynamic resource name was skipped: NAME") || !strings.Contains(messages, "mount") {
 		t.Errorf("warnings = %+v", warnings)
 	}
 }
@@ -2557,6 +2557,593 @@ func TestParseStatic_HelperNamesAcrossDrawnFiles(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("got  %q\nwant %q", got, want)
+		}
+	}
+}
+
+func TestParseStatic_NamespaceNamesAndOptions(t *testing.T) {
+	assertStaticRows(t, `namespace "api/v1", as: "x" do
+  get "ping", to: "ping#show"
+  resources :posts, only: [:index, :show]
+end
+namespace "foo-bar", as: "fb", module: "mm" do
+  get "ping", to: "ping#show"
+  get :zed
+end
+namespace :sym do
+  get :zed
+end`,
+		"x_ping GET /api/v1/ping api/v1/ping#show",
+		"x_posts GET /api/v1/posts api/v1/posts#index",
+		"x_post GET /api/v1/posts/:id api/v1/posts#show",
+		"fb_ping GET /foo-bar/ping mm/ping#show",
+		"fb_zed GET /foo-bar/zed mm#zed",
+		"sym_zed GET /sym/zed sym#zed",
+	)
+	assertStaticRows(t, `namespace :admin, path: "p", as: "a", module: "m" do
+  get "one", to: "one#x"
+  get :two
+end
+namespace :s1, path: "/" do
+  get "s1a", to: "one#x"
+end
+namespace :s2, path: "" do
+  get "s2a", to: "one#x"
+end
+namespace :s3, path: nil do
+  get "s3a", to: "one#x"
+  root "h#i"
+end
+namespace :s4, path: "/x/y/" do
+  get "s4a", to: "one#x"
+end
+namespace :s5, as: nil do
+  get "s5a", to: "one#x"
+  resources :s5r, only: :index
+end
+namespace :s6, as: "" do
+  get "s6a", to: "one#x"
+end
+namespace :s7, controller: :c do
+  get "foo"
+  get "bar", to: "other#x"
+  get "baz", controller: "own"
+  resources :s7r, only: :index
+end`,
+		"a_one GET /p/one m/one#x",
+		"a_two GET /p/two m#two",
+		"s1_s1a GET /s1a s1/one#x",
+		"s2_s2a GET /s2a s2/one#x",
+		"s3_s3a GET /s3a s3/one#x",
+		"s3_root GET / s3/h#i",
+		"s4_s4a GET /x/y/s4a s4/one#x",
+		"s5a GET /s5/s5a s5/one#x",
+		"s5r_index GET /s5/s5r s5/s5r#index",
+		"s6a GET /s6/s6a s6/one#x",
+		"s7_foo GET /s7/foo s7/c#foo",
+		"s7_bar GET /s7/bar s7/other#x",
+		"s7_baz GET /s7/baz s7/own#baz",
+		"s7_s7r_index GET /s7/s7r s7/s7r#index",
+	)
+	assertStaticRows(t, `namespace :admin do
+  namespace :in, as: nil do
+    get :ping
+    get ":id", to: "x#y"
+    resources :posts
+  end
+  namespace :in2, as: "" do
+    get :ping
+  end
+end`,
+		"admin__ping GET /admin/in/ping admin/in#ping",
+		"admin_ GET /admin/in/:id admin/in/x#y",
+		"admin__posts GET /admin/in/posts admin/in/posts#index",
+		"POST /admin/in/posts admin/in/posts#create",
+		"new_admin__post GET /admin/in/posts/new admin/in/posts#new",
+		"edit_admin__post GET /admin/in/posts/:id/edit admin/in/posts#edit",
+		"admin__post GET /admin/in/posts/:id admin/in/posts#show",
+		"PATCH /admin/in/posts/:id admin/in/posts#update",
+		"PUT /admin/in/posts/:id admin/in/posts#update",
+		"DELETE /admin/in/posts/:id admin/in/posts#destroy",
+		"GET /admin/in2/ping admin/in2#ping",
+	)
+	assertStaticRows(t, `namespace("api", path: "x") { get "ping", to: "ping#show" }
+namespace(:api2, module: "m", as: "n") { resources :posts, only: :index }`,
+		"api_ping GET /x/ping api/ping#show",
+		"n_posts GET /api2/posts m/posts#index",
+	)
+}
+
+func TestParseStatic_NamespaceInOtherBlocks(t *testing.T) {
+	assertStaticRows(t, `concern :vis do
+  namespace "audit", path: "au" do
+    get "sum", to: "r#s"
+  end
+end
+resources :posts, only: [] do
+  concerns :vis
+  namespace :adm do
+    get :foo
+    get "bar"
+    get "a/b"
+    get ":id", to: "x#y"
+    resources :notes, only: :index
+  end
+  namespace :old, controller: :c, path: "o" do
+    get :foo
+  end
+end
+concerns :vis`,
+		"post_audit_sum GET /posts/:post_id/au/sum audit/r#s",
+		"post_adm_foo GET /posts/:post_id/adm/foo adm/posts#foo",
+		"post_adm_bar GET /posts/:post_id/adm/bar adm/posts#bar",
+		"post_adm_a_b GET /posts/:post_id/adm/a/b adm/a#b",
+		"GET /posts/:post_id/adm/:id adm/x#y",
+		"post_adm_notes GET /posts/:post_id/adm/notes adm/notes#index",
+		"post_old_foo GET /posts/:post_id/o/foo old/c#foo",
+		"audit_sum GET /au/sum audit/r#s",
+	)
+	assertStaticRows(t, `controller :items do
+  namespace :adm do
+    get :foo
+    get "a/b"
+  end
+  scope module: :mo do
+    get :moo
+  end
+end
+scope controller: :sc do
+  get "sfoo"
+  get "sa/b"
+end
+scope module: :zz, controller: "yy" do
+  get "sfoo2"
+end`,
+		"adm_foo GET /adm/foo adm/items#foo",
+		"adm_a_b GET /adm/a/b adm/a#b",
+		"moo GET /moo mo/items#moo",
+		"sfoo GET /sfoo sc#sfoo",
+		"sa_b GET /sa/b sa#b",
+		"sfoo2 GET /sfoo2 zz/yy#sfoo2",
+	)
+	assertStaticRows(t, `namespace :admin do
+  controller "/abs" do
+    get :foo
+  end
+  resources :posts, controller: "/things", only: :index do
+    get :bar
+  end
+end`,
+		"admin_foo GET /admin/foo abs#foo",
+		"admin_posts GET /admin/posts things#index",
+		"admin_post_bar GET /admin/posts/:post_id/bar things#bar",
+	)
+}
+
+func TestParseStatic_Roots(t *testing.T) {
+	assertStaticRows(t, `root "a#b"`,
+		"root GET / a#b",
+	)
+	assertStaticRows(t, `root "a#b", as: :x
+get "root", to: "a#c"`,
+		"x GET / a#b",
+		"root GET /root a#c",
+	)
+	assertStaticRows(t, `root to: "a#b", as: "foo-bar"`,
+		"foo_bar GET / a#b",
+	)
+	assertStaticRows(t, `root :to => "a#b", as: nil`,
+		"GET / a#b",
+	)
+	assertStaticRows(t, `root controller: "c", action: "d"`,
+		"root GET / c#d",
+	)
+	assertStaticRows(t, `controller :home do
+  root to: "idx"
+  root action: "act", as: :second
+  root "third", as: :third
+end`,
+		"root GET / home#idx",
+		"second GET / home#act",
+		"third GET / home#third",
+	)
+	assertStaticRows(t, `root to: redirect("/x")`,
+		"root GET / redirect(301, /x)",
+	)
+	assertStaticRows(t, `root "a#b", via: [:get, :post]
+root "a#c", via: :all, as: :all`,
+		"root GET|POST / a#b",
+		"all  / a#c",
+	)
+	assertStaticRows(t, `namespace :admin do
+  root "a#b"
+  root "a#c", as: :zed
+end
+scope "/s", as: "s" do
+  root to: redirect("/x", status: 302)
+end
+scope "(:locale)" do
+  root "l#m"
+end`,
+		"admin_root GET /admin/ admin/a#b",
+		"admin_zed GET /admin/ admin/a#c",
+		"s_root GET /s/ redirect(302, /x)",
+		"root GET /(:locale)/ l#m",
+	)
+	assertStaticRows(t, `resources :posts, only: :index do
+  root "a#b"
+  member { root "a#c" }
+  collection { root "a#d" }
+  scope as: "sc", path: "sp" do
+    root "a#e"
+  end
+end
+resources :news, only: [] do
+  root "a#b"
+  member { root "a#c" }
+  collection { root "a#d" }
+end
+resource :profile, only: :show do
+  root "a#b"
+end`,
+		"posts GET /posts posts#index",
+		"posts_root GET /posts/ a#b",
+		"root_post GET /posts/:id/ a#c",
+		"root_posts GET /posts/ a#d",
+		"sc_posts_root GET /sp/posts/ a#e",
+		"news_index_root GET /news/ a#b",
+		"root_news GET /news/:id/ a#c",
+		"root_news_index GET /news/ a#d",
+		"profile GET /profile profiles#show",
+		"root_profile GET /profile/ a#b",
+	)
+	assertStaticRows(t, `root "a#b", as: :home
+get :home, to: "a#c"`,
+		"home GET / a#b",
+		"GET /home a#c",
+	)
+}
+
+func TestParseStatic_UncountableResources(t *testing.T) {
+	assertStaticRows(t, `namespace "api" do
+  get "ping", to: "ping#show"
+end
+scope "home" do
+  root to: "home#index", as: :home_root
+end
+resources :news, only: [:index, :show]`,
+		"api_ping GET /api/ping api/ping#show",
+		"home_root GET /home/ home#index",
+		"news_index GET /news news#index",
+		"news GET /news/:id news#show",
+	)
+	assertStaticRows(t, `resources :news
+resources :sheep
+resources :series
+resources :courses
+resources :houses`,
+		"news_index GET /news news#index",
+		"POST /news news#create",
+		"new_news GET /news/new news#new",
+		"edit_news GET /news/:id/edit news#edit",
+		"news GET /news/:id news#show",
+		"PATCH /news/:id news#update",
+		"PUT /news/:id news#update",
+		"DELETE /news/:id news#destroy",
+		"sheep_index GET /sheep sheep#index",
+		"POST /sheep sheep#create",
+		"new_sheep GET /sheep/new sheep#new",
+		"edit_sheep GET /sheep/:id/edit sheep#edit",
+		"sheep GET /sheep/:id sheep#show",
+		"PATCH /sheep/:id sheep#update",
+		"PUT /sheep/:id sheep#update",
+		"DELETE /sheep/:id sheep#destroy",
+		"series_index GET /series series#index",
+		"POST /series series#create",
+		"new_series GET /series/new series#new",
+		"edit_series GET /series/:id/edit series#edit",
+		"series GET /series/:id series#show",
+		"PATCH /series/:id series#update",
+		"PUT /series/:id series#update",
+		"DELETE /series/:id series#destroy",
+		"courses GET /courses courses#index",
+		"POST /courses courses#create",
+		"new_course GET /courses/new courses#new",
+		"edit_course GET /courses/:id/edit courses#edit",
+		"course GET /courses/:id courses#show",
+		"PATCH /courses/:id courses#update",
+		"PUT /courses/:id courses#update",
+		"DELETE /courses/:id courses#destroy",
+		"houses GET /houses houses#index",
+		"POST /houses houses#create",
+		"new_house GET /houses/new houses#new",
+		"edit_house GET /houses/:id/edit houses#edit",
+		"house GET /houses/:id houses#show",
+		"PATCH /houses/:id houses#update",
+		"PUT /houses/:id houses#update",
+		"DELETE /houses/:id houses#destroy",
+	)
+	assertStaticRows(t, `resources :news, only: :create`,
+		"news_index POST /news news#create",
+	)
+	assertStaticRows(t, `resources :news, only: [:index, :show] do
+  collection { get :search }
+  get :latest, on: :collection
+  member { get :preview }
+  get :direct
+  resources :comments, only: [:index, :show]
+  scope as: "sc" do
+    get :scoped, on: :collection
+    get :scm, on: :member
+  end
+end
+resources :posts, only: [] do
+  resources :news, only: [:index, :show]
+end`,
+		"news_index GET /news news#index",
+		"news GET /news/:id news#show",
+		"search_news_index GET /news/search news#search",
+		"latest_news_index GET /news/latest news#latest",
+		"preview_news GET /news/:id/preview news#preview",
+		"news_direct GET /news/:news_id/direct news#direct",
+		"news_comments GET /news/:news_id/comments comments#index",
+		"news_comment GET /news/:news_id/comments/:id comments#show",
+		"scoped_sc_news_index GET /news/scoped news#scoped",
+		"scm_sc_news GET /news/:id/scm news#scm",
+		"post_news_index GET /posts/:post_id/news news#index",
+		"post_news GET /posts/:post_id/news/:id news#show",
+	)
+	assertStaticRows(t, `resources :posts, as: "news", only: [:index, :show] do
+  resources :c1, only: :index
+end
+resources :news, as: "posts", only: [:index, :show] do
+  resources :c2, only: :index
+end
+resources :arts, as: "arts2", only: [:index]
+resources :user, only: [:index, :show, :new]
+resources :zposts, as: "arts", only: [] do
+  resources :notes, only: :index
+end`,
+		"news_index GET /posts posts#index",
+		"news GET /posts/:id posts#show",
+		"news_c1_index GET /posts/:news_id/c1 c1#index",
+		"posts GET /news news#index",
+		"post GET /news/:id news#show",
+		"post_c2_index GET /news/:post_id/c2 c2#index",
+		"arts2_index GET /arts arts#index",
+		"user_index GET /user user#index",
+		"new_user GET /user/new user#new",
+		"user GET /user/:id user#show",
+		"art_notes GET /zposts/:art_id/notes notes#index",
+	)
+}
+
+func TestParseStatic_ResourceNamesAndNilOptions(t *testing.T) {
+	assertStaticRows(t, `resources :posts, as: nil, path: nil, controller: nil, param: nil`,
+		"posts GET /posts posts#index",
+		"POST /posts posts#create",
+		"new_post GET /posts/new posts#new",
+		"edit_post GET /posts/:id/edit posts#edit",
+		"post GET /posts/:id posts#show",
+		"PATCH /posts/:id posts#update",
+		"PUT /posts/:id posts#update",
+		"DELETE /posts/:id posts#destroy",
+	)
+	assertStaticRows(t, `resources "posts", only: [:index, :show] do
+  get :pre, on: :member
+end
+resources "cats", :dogs, only: :index
+resource "news", only: [:show, :edit]
+resource :series`,
+		"posts GET /posts posts#index",
+		"post GET /posts/:id posts#show",
+		"pre_post GET /posts/:id/pre posts#pre",
+		"cats GET /cats cats#index",
+		"dogs GET /dogs dogs#index",
+		"edit_news GET /news/edit news#edit",
+		"news GET /news news#show",
+		"new_series GET /series/new series#new",
+		"edit_series GET /series/edit series#edit",
+		"series GET /series series#show",
+		"POST /series series#create",
+		"PATCH /series series#update",
+		"PUT /series series#update",
+		"DELETE /series series#destroy",
+	)
+	assertStaticRows(t, `resources :breaking_news, :tv_series, :statuses, :databases, :movies, :bases, :sales_people, :media, :leaves, :canvases, only: [:index, :show] do
+  resources :kids, only: :index
+end`,
+		"breaking_news_index GET /breaking_news breaking_news#index",
+		"breaking_news GET /breaking_news/:id breaking_news#show",
+		"breaking_news_kids GET /breaking_news/:breaking_news_id/kids kids#index",
+		"tv_series_index GET /tv_series tv_series#index",
+		"tv_series GET /tv_series/:id tv_series#show",
+		"tv_series_kids GET /tv_series/:tv_series_id/kids kids#index",
+		"statuses GET /statuses statuses#index",
+		"status GET /statuses/:id statuses#show",
+		"status_kids GET /statuses/:status_id/kids kids#index",
+		"databases GET /databases databases#index",
+		"database GET /databases/:id databases#show",
+		"database_kids GET /databases/:database_id/kids kids#index",
+		"movies GET /movies movies#index",
+		"movie GET /movies/:id movies#show",
+		"movie_kids GET /movies/:movie_id/kids kids#index",
+		"bases GET /bases bases#index",
+		"basis GET /bases/:id bases#show",
+		"basis_kids GET /bases/:basis_id/kids kids#index",
+		"sales_people GET /sales_people sales_people#index",
+		"sales_person GET /sales_people/:id sales_people#show",
+		"sales_person_kids GET /sales_people/:sales_person_id/kids kids#index",
+		"media GET /media media#index",
+		"medium GET /media/:id media#show",
+		"medium_kids GET /media/:medium_id/kids kids#index",
+		"leaves GET /leaves leaves#index",
+		"leafe GET /leaves/:id leaves#show",
+		"leafe_kids GET /leaves/:leafe_id/kids kids#index",
+		"canvases GET /canvases canvases#index",
+		"canvase GET /canvases/:id canvases#show",
+		"canvase_kids GET /canvases/:canvase_id/kids kids#index",
+	)
+}
+
+func TestParseStatic_VerbTargets(t *testing.T) {
+	assertStaticRows(t, `controller :items do
+  get "a/b"
+  get "a/b/c"
+  get "a-b/c-d"
+  get "/lead/ing"
+  get "e-f"
+  get :"g-h"
+  get "k1", to: "k"
+  get "k2" => :k
+  get "k3" => "k"
+  get "a/c", action: :zed
+  get "a/:id", action: "par"
+  get "a/d", controller: "other"
+  get "a/e" => "zz"
+  get "a/f" => :act
+  get "a/g(.:format)"
+end`,
+		"a_b GET /a/b a#b",
+		"a_b_c GET /a/b/c a/b#c",
+		"a_b_c_d GET /a-b/c-d a_b#c_d",
+		"lead_ing GET /lead/ing lead#ing",
+		"e_f GET /e-f items#e_f",
+		"g_h GET /g-h items#g_h",
+		"k1 GET /k1 items#k",
+		"k2 GET /k2 items#k",
+		"k3 GET /k3 k#k3",
+		"a_c GET /a/c items#zed",
+		"GET /a/:id items#par",
+		"a_d GET /a/d a#d",
+		"a_e GET /a/e a#e",
+		"a_f GET /a/f items#act",
+		"GET /a/g(.:format) a#g",
+	)
+	assertStaticRows(t, `namespace :admin do
+  get "a/b"
+  get "e-f"
+  get "z", to: "act"
+end
+resources :posts, only: [] do
+  get "a/b"
+  get "c/d", on: :member
+  get "zed", to: "act"
+  scope module: :mo do
+    get :foo
+  end
+  controller :ctl do
+    get :bar
+  end
+end
+get "top/level"
+match "m/n", via: [:get, :post]`,
+		"admin_a_b GET /admin/a/b admin/a#b",
+		"admin_e_f GET /admin/e-f admin#e_f",
+		"admin_z GET /admin/z admin#act",
+		"post_a_b GET /posts/:post_id/a/b a#b",
+		"c_d_post GET /posts/:id/c/d c#d",
+		"post_zed GET /posts/:post_id/zed posts#act",
+		"post_foo GET /posts/:post_id/foo mo/posts#foo",
+		"post_bar GET /posts/:post_id/bar ctl#bar",
+		"top_level GET /top/level top#level",
+		"m_n GET|POST /m/n m#n",
+	)
+}
+
+func TestParseStatic_CustomPluralInHelpers(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  resources :canvases, only: :show\nend\n")
+	entries, err := routes.ParseStatic(path, pluralize.New(map[string]string{"canvas": "canvases"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Prefix != "canvas" {
+		t.Errorf("entries = %+v, want canvas", entries)
+	}
+}
+
+func TestParseStatic_RootsInAuthenticatedBlocks(t *testing.T) {
+	assertStaticRows(t, `authenticated :admin do
+  root "admin#home", as: :admin_root
+end
+authenticated :user do
+  root "users#home", as: "user-root"
+end
+root "pages#home"
+root "pages#again"`,
+		"admin_root GET / admin#home",
+		"user_root GET / users#home",
+		"root GET / pages#home",
+		"root GET / pages#again",
+	)
+}
+
+func TestParseStatic_NamespaceInDrawnFile(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  namespace \"api\", path: \"rest\" do\n    draw :extra\n  end\nend\n")
+	testutil.WriteFile(t, filepath.Join(filepath.Dir(path), "routes", "extra.rb"), "namespace \"v1\", module: \"one\", as: nil do\n  get \"ping\", to: \"ping#show\"\nend\n")
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := routes.RouteEntry{Prefix: "api__ping", Verb: "GET", URIPattern: "/rest/v1/ping", ControllerAction: "api/one/ping#show"}
+	if len(result.Entries) != 1 || result.Entries[0] != want || len(result.Warnings) != 0 {
+		t.Errorf("result = %+v, want %+v", result, want)
+	}
+}
+
+func TestParseStatic_NamespaceWarnings(t *testing.T) {
+	for _, tt := range []struct {
+		namespace, warning, route string
+	}{
+		{"namespace NAME do", "dynamic namespace path is not modeled", ""},
+		{"namespace \"a#{b}\" do", "dynamic namespace path is not modeled", ""},
+		{"namespace :x, path: PATH do", "dynamic namespace path is not modeled", ""},
+		{"namespace :x, as: name do", "dynamic namespace as is not modeled", ""},
+		{"namespace :x, module: MOD do", "dynamic namespace module is not modeled", ""},
+		{"namespace :x, controller: CTL do", "dynamic namespace controller is not modeled", ""},
+		{"namespace :x, **options do", "dynamic namespace options are not modeled", ""},
+		{"namespace :x, options do", "dynamic namespace options are not modeled", ""},
+		{"namespace :x, defaults: { format: \"json\" } do", "namespace options are only partially modeled", "outer_x_in GET /outer/x/in outer/x/a#b"},
+		{"namespace :x, only: :index do", "namespace options are only partially modeled", "outer_x_in GET /outer/x/in outer/x/a#b"},
+		{"namespace :x, module: nil do", "depends on the Rails version", "outer_x_in GET /outer/x/in outer/x/a#b"},
+		{"namespace :x, module: false do", "depends on the Rails version", "outer_x_in GET /outer/x/in outer/x/a#b"},
+	} {
+		rows, warnings := parseStaticRows(t, "namespace :outer do\n  "+tt.namespace+"\n    get \"in\", to: \"a#b\"\n  end\n  get \"after\", to: \"c#d\"\nend\nget \"last\", to: \"e#f\"")
+		want := []string{"outer_after GET /outer/after outer/c#d", "last GET /last e#f"}
+		if tt.route != "" {
+			want = append([]string{tt.route}, want...)
+		}
+		if !slices.Equal(rows, want) {
+			t.Errorf("%s: routes = %q, want %q", tt.namespace, rows, want)
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0].Message, tt.warning) || warnings[0].Line != 3 {
+			t.Errorf("%s: warnings = %+v, want one with %q", tt.namespace, warnings, tt.warning)
+		}
+	}
+
+	rows, warnings := parseStaticRows(t, "namespace :x\nnamespace :y, &block\nnamespace(NAME) { get \"in\", to: \"a#b\" }\nget \"last\", to: \"e#f\"")
+	if want := []string{"last GET /last e#f"}; !slices.Equal(rows, want) {
+		t.Errorf("routes = %q, want %q", rows, want)
+	}
+	if len(warnings) != 3 || !strings.Contains(warnings[0].Message, "namespace requires a literal block") ||
+		!strings.Contains(warnings[1].Message, "namespace requires a literal block") || !strings.Contains(warnings[2].Message, "dynamic namespace path") {
+		t.Errorf("warnings = %+v", warnings)
+	}
+}
+
+func TestParseStatic_DynamicDeclarationsWarn(t *testing.T) {
+	for body, message := range map[string]string{
+		"root to: ->(env) { }":              "dynamic route target is not modeled",
+		"root to: redirect { \"/x\" }":      "dynamic redirect target is not modeled",
+		"root to: \"a#b\", via: VERBS":      "root route requires a static via option",
+		"root controller: \"a\"":            "could not infer controller/action",
+		"get \"x\", to: \"action\"":         "could not infer controller/action",
+		"resources NAME, only: :index":      "dynamic resource name was skipped: NAME",
+		"scope **options do\n  get :x\nend": "dynamic scope options are not modeled",
+	} {
+		rows, warnings := parseStaticRows(t, body)
+		if len(rows) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0].Message, message) {
+			t.Errorf("%s: routes = %q, warnings = %+v, want only %q", body, rows, warnings, message)
 		}
 	}
 }

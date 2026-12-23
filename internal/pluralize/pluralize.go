@@ -35,6 +35,7 @@ type Pluralizer struct {
 	irregulars       map[string]string // singular → plural
 	irregularPlurals map[string]bool   // plural → true (reverse lookup)
 	singulars        map[string]string // plural -> singular
+	configured       map[string]string // singular or plural -> singular, project-specific words only
 }
 
 // New creates a Pluralizer with the built-in irregular map plus any extras.
@@ -47,14 +48,19 @@ func New(extras map[string]string) *Pluralizer {
 		rev[v] = true
 		singulars[v] = k
 	}
+	configured := make(map[string]string, 2*len(extras))
 	for k, v := range extras {
 		singular := strings.ToLower(k)
 		plural := strings.ToLower(v)
+		if _, ok := configured[singular]; !ok {
+			configured[singular] = singular
+		}
+		configured[plural] = singular
 		m[singular] = plural
 		rev[plural] = true
 		singulars[plural] = singular
 	}
-	return &Pluralizer{irregulars: m, irregularPlurals: rev, singulars: singulars}
+	return &Pluralizer{irregulars: m, irregularPlurals: rev, singulars: singulars, configured: configured}
 }
 
 // Default returns a Pluralizer with only the built-in irregulars.

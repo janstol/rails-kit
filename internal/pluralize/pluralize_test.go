@@ -130,3 +130,26 @@ func TestSingularizeBuiltinWords(t *testing.T) {
 		}
 	}
 }
+
+// The expected values are from Active Support 8.1.
+func TestSingularizeLikeRails(t *testing.T) {
+	p := pluralize.New(map[string]string{"canvas": "canvases", "campus": "campus"})
+	for in, want := range map[string]string{
+		"news": "news", "breaking_news": "breaking_news", "series": "series", "tv_series": "tv_series", "sheep": "sheep", "sea-fish": "sea-fish",
+		"users": "user", "user": "user", "categories": "category", "statuses": "status", "status": "status", "houses": "house", "courses": "course",
+		"databases": "database", "movies": "movie", "moves": "move", "bases": "basis", "analyses": "analysis", "people": "person", "sales_people": "sales_person",
+		"women": "woman", "children": "child", "media": "medium", "metadata": "metadatum", "leaves": "leafe", "halves": "half", "archives": "archive",
+		"addresses": "address", "address": "address", "boxes": "box", "oxen": "ox", "mice": "mouse", "dormice": "dormice", "matrices": "matrix", "indices": "index", "quizzes": "quiz",
+		"buses": "bus", "shoes": "shoe", "heroes": "hero", "axes": "axis", "taxes": "tax", "viri": "virus", "": "",
+		"UserNews": "UserNews", "SalesPeople": "SalesPerson", "Categories": "Category",
+		// configured
+		"canvases": "canvas", "canvas": "canvas", "Canvas": "Canvas", "campus": "campus",
+	} {
+		if got := p.SingularizeLikeRails(in); got != want {
+			t.Errorf("SingularizeLikeRails(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := pluralize.Default().SingularizeLikeRails("canvases"); got != "canvase" {
+		t.Errorf("without a configured plural, canvases = %q, want canvase", got)
+	}
+}

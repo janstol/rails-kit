@@ -259,6 +259,19 @@ func scalar(src []byte, n parser.Node) string {
 	return normalizeOptionScalar(prism.Slice(src, n.GetLocation()))
 }
 
+// optionScalar is scalar for an option where `nil` means that it is not given.
+func optionScalar(src []byte, n parser.Node) string {
+	if isNil(n) {
+		return ""
+	}
+	return scalar(src, n)
+}
+
+func isNil(n parser.Node) bool {
+	_, ok := n.(*parser.NilNode)
+	return ok
+}
+
 // stringOrSymbol returns the unescaped value of a plain StringNode or
 // SymbolNode and true; false for anything else (interpolated strings, calls,
 // variables, nil).
@@ -300,87 +313,57 @@ func assocValue(assocs []*parser.AssocNode, key string) parser.Node {
 	return nil
 }
 
-// handleNamespace handles `namespace :name do ... end` and the inline
-// `namespace(:name) { ... }` brace form.
+// handleNamespace handles `namespace :name do ... end` and the inline `namespace(:name) { ... }` form, both with options.
 func (p *staticParser) handleNamespace(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
-	args := prism.ArgNodes(call)
 	line := prism.LineAt(src, call.Location.StartOffset)
-
-	if call.Block == nil {
-		return StaticResult{}
+	block, ok := call.Block.(*parser.BlockNode)
+	if !ok {
+		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "namespace requires a literal block: "+firstLine(src, call.Location))}}
 	}
-	kind := blockKind(src, call.Block)
-	if kind == "brace" {
-		if braceMalformed(src, call.Block) {
-			return p.malformedInlineBlock(routesPath, src, call, "namespace", frame, outerFrame, errs)
-		}
-		// Inline namespace: require a single symbol arg and a supported body.
-		name, ok := symName(args)
-		if !ok {
-			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "dynamic inline namespace block is not modeled")}}
-		}
-		body := prism.BlockStatements(call.Block.(*parser.BlockNode).Body)
-		if !supportedInlineBody(body) {
-			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "dynamic inline namespace block is not modeled")}}
-		}
-		return p.walkStatements(routesPath, src, body, namespaceRouteFrame(frame, name), frame, errs)
+	if braceMalformed(src, block) {
+		return p.malformedInlineBlock(routesPath, src, call, "namespace", frame, outerFrame, errs)
 	}
-	// do block. The old regex scanner captured only the leading `:name` and
-	// ignored any trailing options, so `namespace :admin, only: [] do` still
-	// pushed the admin namespace. A `{...}` hash literal in the args, however,
-	// was mistaken for an inline brace block: the scanner emitted "malformed
-	// inline namespace block", did not push, and the `do`'s matching `end` then
-	// popped the enclosing namespace's frame too. We mark this result corrupt so
-	// the enclosing block walks the namespace's subsequent siblings at the outer
-	// frame, reproducing that frame-stack bug for byte-identical output.
-	name, isSym := namespaceName(args)
-	if !isSym {
-		// Non-symbol namespace name (string, dynamic): walk the body at the
-		// current frame, matching the old scanner's fall-through.
-		return p.walkBlock(routesPath, src, call.Block, frame, outerFrame, errs)
+	name, declaration, ok := parseNamespaceDeclarationAST(src, call)
+	if !ok {
+		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, declaration.err)}}
 	}
-	if namespaceArgsHaveHashLiteral(args) {
-		result := StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "malformed inline namespace block")}}
-		result.append(p.walkBlock(routesPath, src, call.Block, frame, outerFrame, errs))
-		result.corrupt = true
-		return result
+	body := prism.BlockStatements(block.Body)
+	if blockKind(src, block) == "brace" && !supportedInlineBody(body) {
+		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "dynamic inline namespace block is not modeled")}}
 	}
-	return p.walkBlock(routesPath, src, call.Block, namespaceRouteFrame(frame, name), frame, errs)
+	var result StaticResult
+	if declaration.unsupportedOptions {
+		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "namespace options are only partially modeled"))
+	}
+	if declaration.emptyModule {
+		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "namespace without a module depends on the Rails version, its name is used as in Rails 8.1: "+firstLine(src, call.Location)))
+	}
+	result.append(p.walkStatements(routesPath, src, body, namespaceRouteFrame(frame, name, declaration), frame, errs))
+	return result
 }
 
-// namespaceName returns the symbol name from the first arg when it is a
-// *SymbolNode, regardless of any additional option args (`namespace :admin,
-// only: [] do`). The old regex captured only this leading name.
-func namespaceName(args []parser.Node) (string, bool) {
-	if len(args) == 0 {
-		return "", false
+// parseNamespaceDeclarationAST returns the name and options of a namespace. Like parseScopeDeclarationAST, it returns ok=false with decl.err set if they are dynamic.
+func parseNamespaceDeclarationAST(src []byte, call *parser.CallNode) (string, scopeDecl, bool) {
+	var d scopeDecl
+	args := prism.ArgNodes(call)
+	var name string
+	ok := false
+	if len(args) > 0 {
+		name, ok = stringOrSymbol(args[0])
 	}
-	return prism.SymbolValue(args[0])
-}
-
-// namespaceArgsHaveHashLiteral reports whether the namespace args contain a
-// `{...}` hash literal — as a bare arg or as a keyword option's value. The old
-// regex scanner mistook such a literal for an inline brace block.
-func namespaceArgsHaveHashLiteral(args []parser.Node) bool {
-	for _, a := range args {
-		if _, ok := a.(*parser.HashNode); ok {
-			return true
-		}
-		for _, assoc := range prism.KeywordAssocs(a) {
-			if _, ok := assoc.Value.(*parser.HashNode); ok {
-				return true
-			}
-		}
+	if !ok {
+		d.err = "dynamic namespace path is not modeled: " + firstLine(src, call.Location)
+		return "", d, false
 	}
-	return false
-}
-
-// symName returns the single symbol arg name from args (a lone *SymbolNode).
-func symName(args []parser.Node) (string, bool) {
-	if len(args) != 1 {
-		return "", false
+	if len(args) == 1 {
+		return name, d, true
 	}
-	return prism.SymbolValue(args[0])
+	if len(args) > 2 || prism.KeywordAssocs(args[1]) == nil {
+		d.err = "dynamic namespace options are not modeled: " + firstLine(src, call.Location)
+		return "", d, false
+	}
+	ok = parseScopeOptionsAST(src, call, args[1], &d)
+	return name, d, ok
 }
 
 // supportedInlineBody reports whether an inline block body is exactly one
@@ -510,12 +493,10 @@ func (p *staticParser) handleResources(routesPath string, src []byte, call *pars
 	// Like Rails, declare each name separately with the same options and block.
 	var result StaticResult
 	for _, node := range names {
-		name, ok := prism.SymbolValue(node)
+		name, ok := stringOrSymbol(node)
 		if !ok {
-			if len(names) > 1 {
-				line := prism.LineAt(src, call.Location.StartOffset)
-				result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "resource name is not a symbol and was skipped: "+firstLine(src, node.GetLocation())))
-			}
+			line := prism.LineAt(src, call.Location.StartOffset)
+			result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "dynamic resource name was skipped: "+firstLine(src, node.GetLocation())))
 			continue
 		}
 		declared := p.declareResource(routesPath, src, call, name, assocs, frame, errs)
@@ -552,30 +533,33 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		pathSegment = options.path
 	}
 	collectionPath := joinRoutePath(cf.pathPrefix, pathSegment)
-	// Rails gives a singular resource the plural controller but uses its name as written for helpers.
-	resourceController := name
-	singularize := p.pluralizer.Singularize
-	if singularResource {
-		resourceController = p.pluralizer.Pluralize(name)
-		singularize = func(name string) string { return name }
-	}
-	if options.controller != "" {
-		resourceController = options.controller
-	}
-	resourceController = qualifyController(cf.controllerPrefix, resourceController)
-
 	helperBase := name
 	if options.helper != "" {
 		helperBase = options.helper
 	}
-	collectionHelper := cf.helperPrefix + helperBase
-	memberHelper := cf.helperPrefix + singularize(helperBase)
+	// Rails gives a singular resource the plural controller but uses its name as written for helpers.
+	resourceController := name
+	singularName := helperBase
+	collectionName := helperBase
+	if singularResource {
+		resourceController = p.pluralizer.Pluralize(name)
+	} else {
+		singularName = p.pluralizer.SingularizeLikeRails(helperBase)
+		if singularName == helperBase {
+			collectionName += "_index"
+		}
+	}
+	if options.controller != "" {
+		resourceController = options.controller
+	}
+
+	collectionHelper := cf.helperPrefix + collectionName
+	memberHelper := cf.helperPrefix + singularName
 	param := options.param
 	if param == "" {
 		param = "id"
 	}
 
-	singularName := singularize(name)
 	memberPath := collectionPath
 	nestedPath := collectionPath
 	if !singularResource {
@@ -588,17 +572,16 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	blockFrame.collectionPath = collectionPath
 	blockFrame.memberPath = memberPath
 	blockFrame.resourcePath = nestedPath
-	blockFrame.resourceName = helperBase
-	blockFrame.resourceSingular = singularize(helperBase)
+	blockFrame.resourceName = collectionName
+	blockFrame.resourceSingular = singularName
 	blockFrame.resourceParam = param
-	blockFrame.resourceController = resourceController
 	blockFrame.collectionHelper = collectionHelper
 	blockFrame.memberHelper = memberHelper
 	blockFrame.routeMode = "resource"
 	if singularResource {
 		blockFrame.routeMode = "member" // there is no id, so Rails treats routes in the block as member routes
 	}
-	blockFrame.defaultController = resourceController
+	blockFrame.controller = resourceController
 
 	// Rails runs the block first, then the concerns and then the resource's own routes. The first route with a helper name gets it, so walk them in that order and only list the own routes first.
 	var nested, concerns StaticResult
@@ -610,7 +593,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	}
 
 	entries := p.expandResources(
-		resourceController,
+		qualifyController(cf.controllerPrefix, resourceController),
 		collectionPath,
 		collectionHelper,
 		memberHelper,
@@ -643,20 +626,20 @@ func parseResourceOptionsAST(src []byte, assocs []*parser.AssocNode, singular bo
 			}
 		}
 	}
-	if v := assocValue(assocs, "path"); v != nil {
+	if v := assocValue(assocs, "path"); v != nil && !isNil(v) {
 		// A present path option overrides the segment even when empty
 		// (`path: ''` collapses the resource name out of the URL).
 		options.path = scalar(src, v)
 		options.hasPath = true
 	}
 	if v := assocValue(assocs, "controller"); v != nil {
-		options.controller = scalar(src, v)
+		options.controller = optionScalar(src, v)
 	}
 	if v := assocValue(assocs, "as"); v != nil {
-		options.helper = scalar(src, v)
+		options.helper = optionScalar(src, v)
 	}
 	if v := assocValue(assocs, "param"); v != nil {
-		options.param = scalar(src, v)
+		options.param = optionScalar(src, v)
 	}
 	if v := assocValue(assocs, "concerns"); v != nil {
 		options.concerns = symbolList(v)
@@ -708,7 +691,7 @@ func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.C
 	cf := frame
 	f := cf
 	if declaration.hasPath {
-		if cf.resourceController != "" {
+		if cf.collectionPath != "" {
 			applyResourceScopePath(&f, declaration.path)
 		} else {
 			f.pathPrefix = joinRoutePath(cf.pathPrefix, declaration.path)
@@ -718,16 +701,14 @@ func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.C
 		f.controllerPrefix = cf.controllerPrefix + strings.Trim(declaration.module, "/") + "/"
 	}
 	if declaration.hasHelper {
-		if cf.resourceController != "" {
+		if cf.collectionPath != "" {
 			applyResourceScopeHelper(&f, declaration.helper)
 		} else {
 			f.helperPrefix = cf.helperPrefix + declaration.helper + "_"
 		}
 	}
 	if declaration.hasController {
-		f.defaultController = qualifyController(f.controllerPrefix, declaration.controller)
-	} else if declaration.hasModule && f.resourceController == "" {
-		f.defaultController = strings.TrimSuffix(f.controllerPrefix, "/")
+		f.controller = declaration.controller
 	}
 	var result StaticResult
 	if declaration.unsupportedOptions {
@@ -740,6 +721,7 @@ func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.C
 type scopeDecl struct {
 	path, module, helper, controller                                 string
 	hasPath, hasModule, hasHelper, hasController, unsupportedOptions bool
+	emptyModule                                                      bool // `module:` of a namespace is nil or false
 	err                                                              string
 }
 
@@ -748,10 +730,10 @@ type scopeDecl struct {
 // old parser surfaced (and which caused the block to be skipped).
 func parseScopeDeclarationAST(src []byte, call *parser.CallNode, args []parser.Node, line int) (scopeDecl, bool) {
 	var d scopeDecl
-	var optionAssocs []*parser.AssocNode
+	var options parser.Node
 	if len(args) >= 1 {
-		if assocs := prism.KeywordAssocs(args[0]); assocs != nil {
-			optionAssocs = assocs
+		if prism.KeywordAssocs(args[0]) != nil {
+			options = args[0]
 		} else {
 			v, literal := scopeScalar(src, args[0])
 			if !literal {
@@ -760,50 +742,75 @@ func parseScopeDeclarationAST(src []byte, call *parser.CallNode, args []parser.N
 			}
 			d.path, d.hasPath = v, true
 			if len(args) >= 2 {
-				optionAssocs = prism.KeywordAssocs(args[1])
+				options = args[1]
 			}
 		}
 	}
-	for _, a := range optionAssocs {
+	ok := parseScopeOptionsAST(src, call, options, &d)
+	return d, ok
+}
+
+// parseScopeOptionsAST adds the options of a `scope` or `namespace` call to d. It returns false with d.err set if they are dynamic or in conflict with a positional path.
+func parseScopeOptionsAST(src []byte, call *parser.CallNode, options parser.Node, d *scopeDecl) bool {
+	if hasOptionSplat(options) {
+		d.err = "dynamic " + call.Name + " options are not modeled: " + firstLine(src, call.Location)
+		return false
+	}
+	for _, a := range prism.KeywordAssocs(options) {
 		key, _ := prism.SymbolValue(a.Key)
+		var value *string
+		var present *bool
 		switch key {
 		case "path":
 			if d.hasPath {
-				d.err = "scope has conflicting positional and path options: " + firstLine(src, call.Location)
-				return d, false
+				d.err = call.Name + " has conflicting positional and path options: " + firstLine(src, call.Location)
+				return false
 			}
-			v, literal := scopeScalar(src, a.Value)
-			if !literal {
-				d.err = "dynamic scope path is not modeled: " + firstLine(src, call.Location)
-				return d, false
-			}
-			d.path, d.hasPath = v, true
+			value, present = &d.path, &d.hasPath
 		case "module":
-			v, literal := scopeScalar(src, a.Value)
-			if !literal {
-				d.err = "dynamic scope module is not modeled: " + firstLine(src, call.Location)
-				return d, false
-			}
-			d.module, d.hasModule = v, true
+			value, present = &d.module, &d.hasModule
 		case "as":
-			v, literal := scopeScalar(src, a.Value)
-			if !literal {
-				d.err = "dynamic scope as is not modeled: " + firstLine(src, call.Location)
-				return d, false
-			}
-			d.helper, d.hasHelper = v, true
+			value, present = &d.helper, &d.hasHelper
 		case "controller":
-			v, literal := scopeScalar(src, a.Value)
-			if !literal {
-				d.err = "dynamic scope controller is not modeled: " + firstLine(src, call.Location)
-				return d, false
-			}
-			d.controller, d.hasController = v, true
+			value, present = &d.controller, &d.hasController
 		default:
 			d.unsupportedOptions = true
+			continue
 		}
+		if call.Name == "namespace" {
+			_, isFalse := a.Value.(*parser.FalseNode)
+			if key == "module" && (isFalse || isNil(a.Value)) {
+				d.emptyModule = true
+				continue
+			}
+			if isNil(a.Value) {
+				*present = true
+				continue
+			}
+		}
+		v, literal := scopeScalar(src, a.Value)
+		if !literal {
+			d.err = "dynamic " + call.Name + " " + key + " is not modeled: " + firstLine(src, call.Location)
+			return false
+		}
+		*value, *present = v, true
 	}
-	return d, true
+	return true
+}
+
+// hasOptionSplat reports whether an options hash contains `**options`.
+func hasOptionSplat(n parser.Node) bool {
+	var elements []parser.Node
+	switch h := n.(type) {
+	case *parser.KeywordHashNode:
+		elements = h.Elements
+	case *parser.HashNode:
+		elements = h.Elements
+	}
+	return slices.ContainsFunc(elements, func(e parser.Node) bool {
+		_, ok := e.(*parser.AssocSplatNode)
+		return ok
+	})
 }
 
 // scopeScalar accepts a plain string or symbol scope value; interpolated
@@ -834,43 +841,45 @@ func (p *staticParser) handleController(routesPath string, src []byte, call *par
 	}
 	cf := frame
 	f := cf
-	f.defaultController = qualifyController(cf.controllerPrefix, controller)
-	if cf.resourceController != "" {
-		f.resourceController = f.defaultController
-	}
+	f.controller = controller
 	return p.walkBlock(routesPath, src, call.Block, f, frame, errs)
 }
 
-// handleRoot handles `root "c#a"` and `root to: "c#a"`.
+// handleRoot handles `root "c#a"` and `root to: ...`. Rails treats it as a GET route for "/" with the name `root`, so only the differences from verb routes are handled here.
 func (p *staticParser) handleRoot(routesPath string, src []byte, call *parser.CallNode, frame routeFrame) StaticResult {
 	args := prism.ArgNodes(call)
-	var action string
-	if len(args) >= 1 {
-		if assocs := prism.KeywordAssocs(args[0]); assocs != nil {
-			if v := assocValue(assocs, "to"); v != nil {
-				action, _ = stringOrSymbol(v)
-			}
-		} else if v, ok := stringOrSymbol(args[0]); ok {
-			action = v
+	if len(args) == 0 {
+		return StaticResult{}
+	}
+	line := prism.LineAt(src, call.Location.StartOffset)
+	declaration := verbDeclaration{verb: "GET", routePath: "/", helper: "root", hasHelper: true}
+	var targetNode parser.Node
+	assocs := prism.KeywordAssocs(args[0])
+	if assocs == nil {
+		targetNode = args[0]
+		if len(args) > 1 {
+			assocs = prism.KeywordAssocs(args[1])
 		}
 	}
-	if action == "" {
-		return StaticResult{}
+	if toNode := parseVerbOptionsAST(src, assocs, &declaration); targetNode == nil {
+		targetNode = toNode
 	}
-	parts := strings.SplitN(action, "#", 2)
-	if len(parts) != 2 {
-		return StaticResult{}
+	declaration.hasConstraints = false // not modeled for root
+	if viaNode := assocValue(assocs, "via"); viaNode != nil {
+		verb, err := parseViaAST(call.Name, viaNode)
+		if err != nil {
+			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, err.Error())}}
+		}
+		declaration.verb = verb
 	}
-	cf := frame
-	helper := cf.helperPrefix + "root"
-	p.reserveHelper(helper)
-	return StaticResult{Entries: []RouteEntry{{
-		Prefix:           helper,
-		Verb:             "GET",
-		URIPattern:       rootRoutePath(cf.pathPrefix),
-		ControllerAction: qualifyController(cf.controllerPrefix, parts[0]) + "#" + parts[1],
-		Location:         p.locate(routesPath, src, call),
-	}}}
+	if frame.routeMode == "resource" && declaration.on == "" {
+		declaration.on = "root"
+	}
+	result := p.addVerbRoute(routesPath, src, call, declaration, targetNode, frame)
+	for i := range result.Entries {
+		result.Entries[i].URIPattern = rootRoutePath(result.Entries[i].URIPattern)
+	}
+	return result
 }
 
 // handleMount handles `mount Target => "/path"`, `mount Target, at: "/path",
@@ -1136,49 +1145,69 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 	declaration.symbolic = symbolic
 	_, declaration.dynamicPath = pathNode.(*parser.InterpolatedStringNode)
 
-	var toNode parser.Node
-	for _, a := range optionAssocs {
-		key, _ := prism.SymbolValue(a.Key)
-		switch key {
-		case "to":
-			toNode = a.Value
-		case "controller":
-			declaration.controller = scalar(src, a.Value)
-		case "action":
-			declaration.action = scalar(src, a.Value)
-		case "as":
-			declaration.hasHelper = true
-			if v, ok := stringOrSymbol(a.Value); ok {
-				declaration.helper = normalizeHelper(v)
-			} else if _, ok := a.Value.(*parser.NilNode); !ok {
-				declaration.helper, declaration.dynamicHelper = scalar(src, a.Value), true
-			}
-		case "on":
-			declaration.on = scalar(src, a.Value)
-		case "constraints":
-			declaration.constraints, declaration.hasConstraints, declaration.constraintGap = parsePathConstraintsAST(src, a.Value)
-		case "via":
-			// handled for match below; ignored for other verbs
-		}
-	}
+	toNode := parseVerbOptionsAST(src, optionAssocs, &declaration)
 
 	if call.Name == "match" {
 		viaNode := assocValue(optionAssocs, "via")
-		verb, err := parseMatchViaAST(viaNode)
+		verb, err := parseViaAST(call.Name, viaNode)
 		if err != nil {
 			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, err.Error())}}
 		}
 		declaration.verb = verb
 	}
 
-	// Resolve the target / redirect from the hash-rocket value or the to: option.
-	resolved := false
-	if targetNode != nil {
-		resolved = applyTarget(src, targetNode, &declaration)
-	} else if toNode != nil {
-		resolved = applyTarget(src, toNode, &declaration)
+	// As the value of the path, a symbol names the action and a string without "#" the controller.
+	if v, ok := stringOrSymbol(targetNode); ok && !strings.Contains(v, "#") {
+		if _, isSymbol := prism.SymbolValue(targetNode); isSymbol {
+			if declaration.action == "" {
+				declaration.action = v
+			}
+		} else if declaration.controller == "" {
+			declaration.controller = v
+		}
+		targetNode = nil
 	}
-	if resolved {
+	if targetNode == nil {
+		targetNode = toNode
+	}
+	return p.addVerbRoute(routesPath, src, call, declaration, targetNode, frame)
+}
+
+// parseVerbOptionsAST adds the options of a verb route to declaration and returns the value of `to:`, or nil if there is none.
+func parseVerbOptionsAST(src []byte, assocs []*parser.AssocNode, declaration *verbDeclaration) parser.Node {
+	var toNode parser.Node
+	for _, a := range assocs {
+		key, _ := prism.SymbolValue(a.Key)
+		switch key {
+		case "to":
+			toNode = a.Value
+		case "controller":
+			declaration.controller = optionScalar(src, a.Value)
+		case "action":
+			declaration.action = optionScalar(src, a.Value)
+		case "as":
+			declaration.hasHelper = true
+			if v, ok := stringOrSymbol(a.Value); ok {
+				declaration.helper = normalizeHelper(v)
+			} else {
+				declaration.helper = optionScalar(src, a.Value)
+				declaration.dynamicHelper = !isNil(a.Value)
+			}
+		case "on":
+			declaration.on = scalar(src, a.Value)
+		case "constraints":
+			declaration.constraints, declaration.hasConstraints, declaration.constraintGap = parsePathConstraintsAST(src, a.Value)
+		case "via":
+			// handled for match and root; ignored for other verbs
+		}
+	}
+	return toNode
+}
+
+// addVerbRoute resolves a declaration with an optional target and returns its route.
+func (p *staticParser) addVerbRoute(routesPath string, src []byte, call *parser.CallNode, declaration verbDeclaration, targetNode parser.Node, frame routeFrame) StaticResult {
+	line := prism.LineAt(src, call.Location.StartOffset)
+	if targetNode != nil && applyTarget(src, targetNode, &declaration) {
 		// applyTarget already set declaration.dynamic.
 		message := "dynamic route target is not modeled: " + firstLine(src, call.Location)
 		if declaration.dynamicRedirect {
@@ -1283,17 +1312,17 @@ func parseRedirectAST(src []byte, call *parser.CallNode) (redirectDeclaration, b
 	return redirect, true
 }
 
-// parseMatchViaAST validates a `via:` option node into a verb string (joined
+// parseViaAST validates a `via:` option node into a verb string (joined
 // with "|"), or returns an error matching the old parseMatchVia messages. The
 // via value may be a symbol, string, bareword call, or an array of those; a
 // nil node is absent (requires a static via), an empty array is an empty via.
-func parseMatchViaAST(n parser.Node) (string, error) {
+func parseViaAST(routeKind string, n parser.Node) (string, error) {
 	methods := viaMethodNames(n)
 	if methods == nil {
-		return "", fmt.Errorf("match route requires a static via option")
+		return "", fmt.Errorf("%s route requires a static via option", routeKind)
 	}
 	if len(methods) == 0 {
-		return "", fmt.Errorf("match route has an empty via option")
+		return "", fmt.Errorf("%s route has an empty via option", routeKind)
 	}
 	if len(methods) == 1 && methods[0] == "all" {
 		return "", nil
@@ -1303,7 +1332,7 @@ func parseMatchViaAST(n parser.Node) (string, error) {
 	for _, method := range methods {
 		method = strings.ToLower(method)
 		if !valid[method] {
-			return "", fmt.Errorf("match route has unsupported via method: %s", method)
+			return "", fmt.Errorf("%s route has unsupported via method: %s", routeKind, method)
 		}
 		verbs = append(verbs, strings.ToUpper(method))
 	}

@@ -15,7 +15,9 @@ rails-kit routes --static --check   # boots Rails
 The parser models:
 
 - `resources`, `resource`, `namespace`, `scope`, `controller`, `member`, and `collection`
-- `root`, standard verb routes, and `match` with static `via:` methods
+- `namespace` names as symbols or strings, with literal `path:`, `as:`, `module:` and `controller:` options
+- `root` with a target, `controller:` and `action:`, a redirect, `as:` and `via:`
+- standard verb routes, and `match` with static `via:` methods
 - nesting, action filters, controller modules/defaults, helper prefixes, and custom member parameters
 - recursive `draw` files and static block-defined route concerns
 - literal redirects with optional numeric status codes
@@ -27,10 +29,16 @@ Helper names follow Rails:
 
 - A verb route without `as:` is named after its path, not after its target: `post "/login", to: "sessions#create"` is `login`. A path with a parameter, such as `/pages/:slug`, gives no name of its own.
 - A name appears only on the first route that has it, also across drawn files and concerns. After `get "login"`, the prefix of `post "login"` is blank. Names from `as:`, `root` and `mount` are always shown.
+- `root` is named `root` unless it has `as:`. Directly in a `resources :posts` block it is `posts_root`.
+- If the singular and plural of a resource are the same, the collection name ends in `_index`: `resources :news` has `news_index` for `/news` and `news` for `/news/:id`.
+
+A string path with several segments names its own controller, also inside `controller` and `namespace` blocks: `get "reports/daily"` goes to `reports#daily`.
 
 Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
 
 A singular `resource :order` uses the plural controller `orders`, as in Rails. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
+
+The singular in helper names and nested parameters, such as `course` and `:course_id`, comes from the same `plurals` and then from the default rules of Rails. Some results look odd but are what Rails uses: `resources :canvases` gives `canvase` unless the app has its own inflection. In that case, add the word to `plurals`, for example `canvas: canvases`.
 
 ## Locations
 
@@ -94,6 +102,8 @@ Static output is an approximation, not a replacement for `rails routes`. The par
 - custom runtime `draw_paths` or `engine_name` values
 - callable or parameterized concerns
 - executable, dynamic, nested, or multi-statement inline blocks
+- options of `namespace` other than `path:`, `as:`, `module:` and `controller:`. The routes are shown with a warning
+- dynamic names or options of `namespace`. The block is skipped with a warning
 - multiline or dynamic scopes, controller blocks, mounts, or `match` declarations
 - receiver calls with arguments
 - dynamic, callable, block, or option-hash redirects

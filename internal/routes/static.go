@@ -29,17 +29,16 @@ type routeFrame struct {
 	controllerPrefix string
 	helperPrefix     string
 
-	collectionPath     string
-	memberPath         string
-	resourcePath       string
-	resourceName       string
-	resourceSingular   string
-	resourceParam      string
-	resourceController string
-	collectionHelper   string
-	memberHelper       string
-	routeMode          string
-	defaultController  string
+	collectionPath   string // set inside a resource, also in the namespaces nested in it
+	memberPath       string
+	resourcePath     string
+	resourceName     string // name in collection helpers, such as "posts" or "news_index"
+	resourceSingular string
+	resourceParam    string
+	collectionHelper string
+	memberHelper     string
+	routeMode        string
+	controller       string // default controller without its module, which each route adds from controllerPrefix
 }
 
 // StaticWarning describes route syntax that the approximate parser skipped or
@@ -200,11 +199,28 @@ func (p *staticParser) locate(routesPath string, src []byte, call *parser.CallNo
 	return &location
 }
 
-func namespaceRouteFrame(frame routeFrame, name string) routeFrame {
-	frame.pathPrefix = joinRoutePath(frame.pathPrefix, name)
-	frame.controllerPrefix += name + "/"
-	frame.helperPrefix += name + "_"
-	frame.defaultController = strings.TrimSuffix(frame.controllerPrefix, "/")
+func namespaceRouteFrame(frame routeFrame, name string, declaration scopeDecl) routeFrame {
+	path, module, helper := name, name, name
+	if declaration.hasPath {
+		path = declaration.path
+	}
+	if declaration.hasModule {
+		module = declaration.module
+	}
+	if declaration.hasHelper {
+		helper = declaration.helper
+	}
+	frame.pathPrefix = joinRoutePath(frame.pathPrefix, path)
+	if module = strings.Trim(module, "/"); module != "" {
+		frame.controllerPrefix += module + "/"
+	}
+	// Inside another prefix, Rails keeps the separator of an empty name: "admin__ping".
+	if helper != "" || frame.helperPrefix != "" {
+		frame.helperPrefix += helper + "_"
+	}
+	if declaration.hasController {
+		frame.controller = declaration.controller
+	}
 	frame.routeMode = ""
 	return frame
 }
@@ -392,6 +408,8 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 			return RouteEntry{}, "", fmt.Errorf("collection route outside a resource was skipped")
 		}
 		basePath = frame.collectionPath
+	case "root": // `root` directly in a `resources` block
+		basePath = frame.collectionPath
 	case "", "resource":
 	default:
 		return RouteEntry{}, "", fmt.Errorf("unsupported route location: %s", mode)
@@ -474,33 +492,47 @@ func routeHasParameter(routePath, key string) bool {
 }
 
 func resolveVerbTarget(declaration verbDeclaration, frame routeFrame) (string, string) {
-	if declaration.target != "" {
-		parts := strings.SplitN(declaration.target, "#", 2)
-		if len(parts) == 2 {
-			return qualifyController(frame.controllerPrefix, parts[0]), parts[1]
-		}
+	target := declaration.target
+	if target == "" && declaration.action == "" && !declaration.symbolic {
+		target = shorthandTarget(declaration.routePath)
 	}
-	controller := declaration.controller
-	action := declaration.action
+	if controller, action, ok := strings.Cut(target, "#"); ok {
+		return qualifyController(frame.controllerPrefix, controller), action
+	}
+	action := target
+	if action == "" {
+		action = declaration.action
+	}
 	if action == "" {
 		action = routeActionFromPath(declaration.routePath)
+	}
+	controller := declaration.controller
+	if controller == "" {
+		controller = frame.controller
 	}
 	if controller != "" {
 		return qualifyController(frame.controllerPrefix, controller), action
 	}
-	if frame.resourceController != "" {
-		return frame.resourceController, action
+	if module := strings.TrimSuffix(frame.controllerPrefix, "/"); module != "" {
+		return module, action
 	}
-	if frame.defaultController != "" {
-		return frame.defaultController, action
-	}
-	if !declaration.symbolic && strings.Contains(declaration.routePath, "/") {
+	if target == "" && !declaration.symbolic {
 		parts := strings.Split(strings.Trim(declaration.routePath, "/"), "/")
 		if len(parts) > 1 {
 			return qualifyController(frame.controllerPrefix, strings.Join(parts[:len(parts)-1], "/")), action
 		}
 	}
 	return "", action
+}
+
+// shorthandTarget returns the target that Rails reads from a path such as "users/profile", or an empty string if the path does not name one.
+func shorthandTarget(routePath string) string {
+	path := strings.Trim(strings.TrimSuffix(routePath, "(.:format)"), "/")
+	slash := strings.LastIndex(path, "/")
+	if slash < 0 || !isHelperPath(path) {
+		return ""
+	}
+	return strings.ReplaceAll(path[:slash]+"#"+path[slash+1:], "-", "_")
 }
 
 func routeActionFromPath(routePath string) string {
@@ -511,6 +543,9 @@ func routeActionFromPath(routePath string) string {
 	action := parts[len(parts)-1]
 	if strings.HasPrefix(action, ":") && len(parts) > 1 {
 		action = parts[len(parts)-2]
+	}
+	if len(parts) == 1 && isHelperPath(action) {
+		action = strings.ReplaceAll(action, "-", "_")
 	}
 	return strings.TrimPrefix(action, ":")
 }
@@ -547,7 +582,7 @@ func verbRouteHelper(declaration verbDeclaration, mode string, frame routeFrame)
 		if !isCanonicalAction(declaration.routePath, mode) {
 			name = normalizeHelper(declaration.routePath)
 		}
-	} else if frame.resourceController != "" {
+	} else if frame.collectionPath != "" {
 		return "" // outside resources, such a route gets the name of its scope
 	}
 	return verbHelper(name, mode, frame)
@@ -592,6 +627,8 @@ func verbHelper(name, mode string, frame routeFrame) string {
 		if frame.collectionHelper != "" {
 			return joinHelper(name, frame.collectionHelper)
 		}
+	case "root":
+		return joinHelper(frame.collectionHelper, name)
 	case "resource":
 		if frame.memberHelper != "" {
 			return joinHelper(frame.memberHelper, name)
