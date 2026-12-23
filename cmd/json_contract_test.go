@@ -11,10 +11,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestJSONContractInvariants guards the two invariants that make the --json
+// TestJSONContractInvariants guards the invariants that make the --json
 // contract simple for consumers: data always decodes as a JSON object, and
 // the envelope's schema_version/command fields are always present and
-// correct. It exercises both list and detail modes for every JSON-emitting
+// correct. A clean result has no warnings field and an empty stderr. It exercises both list and detail modes for every JSON-emitting
 // command against the shared fixture Rails root under ../testdata.
 func TestJSONContractInvariants(t *testing.T) {
 	fixtureRoot, err := filepath.Abs("../testdata")
@@ -71,6 +71,14 @@ func TestJSONContractInvariants(t *testing.T) {
 
 			var data map[string]any
 			unwrapJSONEnvelope(t, out, tc.cmd.Name(), &data)
+
+			var envelope map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(out), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := envelope["warnings"]; ok || errOut != "" {
+				t.Errorf("clean result has warnings: %s\nstderr: %s", envelope["warnings"], errOut)
+			}
 		})
 	}
 }

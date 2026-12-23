@@ -53,6 +53,8 @@ type StaticWarning struct {
 type StaticResult struct {
 	Entries  []RouteEntry
 	Warnings []StaticWarning
+	// SyntaxErrors lists the Ruby syntax errors of all route files in the order the files were read. Only ParseStaticDetailed sets it.
+	SyntaxErrors []StaticWarning
 	// corrupt signals that this result's source statement corrupted the
 	// enclosing block's frame, so the block's subsequent siblings must be
 	// walked at the outer (parent) frame. It mirrors a frame-stack bug in the
@@ -116,6 +118,7 @@ type staticParser struct {
 	activeConcern map[string]bool
 	prismParser   *prism.Parser
 	ctx           context.Context
+	syntaxErrors  []StaticWarning
 }
 type routeConcern struct {
 	path      string
@@ -154,7 +157,9 @@ func ParseStaticDetailed(routesPath string, p *pluralize.Pluralizer) (StaticResu
 		prismParser:   prismParser,
 		ctx:           ctx,
 	}
-	return sp.parseFileAST(routesPath, routeFrame{depth: -1})
+	result, err := sp.parseFileAST(routesPath, routeFrame{depth: -1})
+	result.SyntaxErrors = sp.syntaxErrors
+	return result, err
 }
 func namespaceRouteFrame(frame routeFrame, name string) routeFrame {
 	frame.pathPrefix = joinRoutePath(frame.pathPrefix, name)

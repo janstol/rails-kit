@@ -10,13 +10,11 @@ import (
 
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
-type ParseDiagnostic struct {
-	Line    int
-	Message string
-}
+type ParseDiagnostic = prism.Diagnostic
 
 // Parsed holds what a one-shot Prism parse of a single file recovered.
 // Program is nil when Prism recovered no tree at all.
@@ -42,15 +40,7 @@ func ParseFile(path string) (*Parsed, error) {
 		return nil, err
 	}
 
-	parsed := &Parsed{Src: src}
-	for _, parseErr := range result.Errors {
-		parsed.Diagnostics = append(parsed.Diagnostics, ParseDiagnostic{
-			Line:    prism.LineAt(src, parseErr.Location.StartOffset),
-			Message: parseErr.Message,
-		})
-	}
-	parsed.Program = result.Value
-	return parsed, nil
+	return &Parsed{Src: src, Program: result.Value, Diagnostics: prism.Diagnostics(src, result.Errors)}, nil
 }
 
 // SummaryPath derives the two path-shaped fields every reader's Summary
@@ -58,11 +48,7 @@ func ParseFile(path string) (*Parsed, error) {
 // when it lies outside), and className is the CamelCase constant name implied
 // by filePath's position under dirPath.
 func SummaryPath(filePath, railsRoot, dirPath string) (relPath, className string) {
-	rel, err := filepath.Rel(railsRoot, filePath)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		rel = filePath
-	}
-	relPath = filepath.ToSlash(rel)
+	relPath = source.RelPath(railsRoot, filePath)
 
 	resolvedDir := config.ResolvePath(railsRoot, dirPath)
 	namePart, err := filepath.Rel(resolvedDir, filePath)

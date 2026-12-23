@@ -23,6 +23,8 @@ empty, and exits with status 1:
 
 `command` is the invoked subcommand's name (e.g. `model`, `schema`, `gem` — not `rails-kit`).
 
+A result that may be incomplete also has [`warnings`](#warnings), next to `data` or `error`.
+
 **Known limitation:** if cobra's own flag parsing fails before `--json` can be read (e.g. an
 unknown flag), the error is plain text on stderr regardless of intent, because `--json` was
 never parsed from the arguments.
@@ -34,15 +36,15 @@ never parsed from the arguments.
 2. **A command's `data` shape depends only on its mode** (list vs. detail), never on how many
    results came back. A one-file `skeleton` invocation and a hundred-file one both return
    `{"files": [...]}`.
-3. **Unknown fields must be ignored by consumers.** Adding a field to `data` or `error`, adding
-   an error code, or adding a new command is not a breaking change.
+3. **Unknown fields must be ignored by consumers.** Adding a field to the envelope, `data`, `error` or a warning, adding
+   an error or warning code, or adding a new command is not a breaking change.
 4. **An empty list result is `[]`, never `null`.** Detail values can still be `null` when the source value is, such as a locale key without a translation.
 
 ## Stability policy
 
 - `schema_version` bumps only on a breaking change: a field removed or renamed, a field's type
-  changed, or an existing error code's meaning changed.
-- Additive changes — new fields, new error codes, new commands — do **not** bump it.
+  changed, or an existing error or warning code's meaning changed.
+- Additive changes — new fields, new error or warning codes, new commands — do **not** bump it.
 - `omitempty` fields may be absent from the JSON entirely; absent means empty or zero, not
   "unknown."
 - **Pre-1.0 caveat:** while rails-kit is below 1.0, `schema_version` may bump in a minor
@@ -63,6 +65,41 @@ rather than a fabricated taxonomy.
 | `check_failed` | A check requested with `--check` found problems; the report is on stdout |
 | `internal` | Fallback for any error not covered above |
 
+## Warnings
+
+When rails-kit could not read part of the source, the command still succeeds with what it found, and the envelope says what is wrong:
+
+```json
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": { "routes": [ { "prefix": "posts", "verb": "GET", "uri_pattern": "/posts", "controller_action": "posts#index" } ] },
+  "warnings": [
+    {
+      "code": "unsupported_route",
+      "message": "dynamic mount target is not modeled: mount app_for(:generic), at: \"/engine\"",
+      "location": { "path": "config/routes.rb", "start_line": 4 }
+    }
+  ]
+}
+```
+
+- `warnings` is absent when there are none. That means no known problem, not that the result is complete: schema statements the parser does not recognize and routes added by gems, for example, are not reported.
+- `code` (string): see the table below. Use it rather than the message, which can change between versions.
+- `message` (string): the same text as on stderr, without the `Warning:` prefix and the location.
+- `location` (optional): `path` is relative to the Rails root, with forward slashes. A file outside the root has its absolute path. `start_line` starts at 1.
+
+| Code | Meaning |
+|---|---|
+| `syntax_error` | A Ruby file has a syntax error. Anything in that file can be missing or wrong |
+| `unsupported_route` | `routes --static` skipped a route declaration or understood it only partly. Routes can be missing or differ |
+
+Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
+
+On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
+
+These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
+
 ## Commands and their `data` shapes
 
 ### `about`
@@ -74,7 +111,7 @@ rather than a fabricated taxonomy.
 - `application` (string, omitempty), `root` (string), `environment` (string), `source` (string — `"static"` or `"runtime"`)
 - `versions`: `{ "rails", "ruby", "rubygems", "rack", "bundler" }` — all strings, all omitempty
 - `database`: `{ "adapters": [string], "schema_format": string }` — both omitempty
-- `warnings` ([string], omitempty)
+- `warnings` ([string], omitempty): metadata that could not be read. These are plain strings in `data` and separate from the [`warnings`](#warnings) of the envelope
 
 Not covered by a golden file: `root` is an absolute, machine-dependent path.
 
@@ -104,6 +141,8 @@ or mount points).
 
 A filter that matches no routes fails with `not_found`, with or without `--static`. Output from `rails routes` that is not a routes table fails with `parse_error`.
 
+With `--static`, skipped routes and Ruby syntax errors are listed in the envelope's [`warnings`](#warnings), also when the filter matches nothing.
+
 ### `related`
 
 ```json
@@ -120,8 +159,7 @@ A filter that matches no routes fails with `not_found`, with or without `--stati
 ```
 
 `class_name` and `rel_path` are always present; every other field is `omitempty` (absent when
-the model has none of that kind). Recoverable Ruby parse errors are reported as warnings on
-stderr; partial model data retains this schema and remains valid JSON on stdout.
+the model has none of that kind). Recoverable Ruby syntax errors are reported in the envelope's [`warnings`](#warnings) and on stderr, and the partial data keeps this shape. The same applies to the other commands that read a single Ruby file.
 
 ### `context`
 
@@ -143,6 +181,8 @@ stderr; partial model data retains this schema and remains valid JSON on stdout.
 - `unavailable`: array of `{ "section": string, "reason": string }` for sections that could not be filled
 
 `model`, `schema`, `routes` and `related` are absent when they are not selected with `--only` or are listed in `unavailable`. A partial result is still a success.
+
+The envelope's [`warnings`](#warnings) list problems in the model first, then in parent models read to find the table, then in the routes files.
 
 ### `fixtures`
 
@@ -543,7 +583,8 @@ contract exists to fix (previously a bare object for one file, an array for many
 ```
 
 Every field but `path` is `omitempty`. `parse_errors` (strings) is present only when Prism
-reported syntax errors for that file; the rest of the summary is best-effort in that case.
+reported syntax errors for that file; the rest of the summary is best-effort in that case. The
+envelope's [`warnings`](#warnings) list the same errors for all files, with their lines. Nothing is written to stderr.
 
 Each `methods` entry carries `singleton: true` when it is a class method -- `def self.foo`, or a
 def inside a `class << self` block -- rather than an instance method; the field is omitted for an

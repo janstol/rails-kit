@@ -51,6 +51,9 @@ func (p *staticParser) parseFileAST(routesPath string, initialFrame routeFrame) 
 	if err != nil {
 		return StaticResult{}, err
 	}
+	for _, d := range prism.Diagnostics(src, result.Errors) {
+		p.syntaxErrors = append(p.syntaxErrors, staticWarning(routesPath, d.Line, d.Message))
+	}
 	if result.Value == nil || result.Value.Statements == nil {
 		return StaticResult{}, nil
 	}

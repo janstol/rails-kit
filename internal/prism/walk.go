@@ -57,7 +57,7 @@ func (w *astWalker) slice(loc parser.Location) string         { return Slice(w.s
 func (w *astWalker) lineRange(loc parser.Location) (int, int) { return LineRange(w.src, loc) }
 
 func buildFile(path string, src []byte, result *parser.ParseResult) File {
-	file := File{Path: filepath.ToSlash(path)}
+	file := File{Path: filepath.ToSlash(path), Diagnostics: Diagnostics(src, result.Errors)}
 	for _, e := range result.Errors {
 		file.ParseErrors = append(file.ParseErrors, e.Message)
 	}

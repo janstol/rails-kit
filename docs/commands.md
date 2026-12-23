@@ -4,7 +4,7 @@ All commands auto-detect the Rails root by walking up from the current directory
 
 ## JSON output
 
-Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
+Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. If the result may be incomplete, because of a Ruby syntax error or a route that `--static` skipped, the envelope also has a `warnings` array with a code, message, file and line for each problem. The same warnings go to stderr as text. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
 
 ## `about`
 
@@ -139,7 +139,7 @@ Except for a table name set in the model, tables, routes and files are matched b
 - **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply.
 - **Related files:** as in `related`. Formers and services are matched by a part of their name and marked as partial matches.
 
-If a section can't be filled, for example because there is no schema file, the output says why and the exit status is still 0. An unknown model is an error.
+If a section can't be filled, for example because there is no schema file, the output says why and the exit status is still 0. An unknown model is an error. Ruby syntax errors in the model, its parent models or the routes files, and routes that could not be read, produce warnings on stderr.
 
 ## `skeleton`
 

@@ -108,6 +108,12 @@ func TestParseFilesSurfacesParseErrors(t *testing.T) {
 	if len(files) != 1 || len(files[0].ParseErrors) == 0 {
 		t.Fatalf("expected parse errors, got: %#v", files)
 	}
+	if len(files[0].Diagnostics) != len(files[0].ParseErrors) {
+		t.Fatalf("diagnostics = %v, want one per parse error %v", files[0].Diagnostics, files[0].ParseErrors)
+	}
+	if d := files[0].Diagnostics[0]; d.Line != 3 || d.Message != files[0].ParseErrors[0] {
+		t.Errorf("first diagnostic = %+v, want line 3 and message %q", d, files[0].ParseErrors[0])
+	}
 }
 
 func TestParseFilesEmptyInputReturnsNil(t *testing.T) {

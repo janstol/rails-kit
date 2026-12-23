@@ -56,13 +56,15 @@ func stdoutStyler() term.Styler {
 	return term.NewStyler(mode, os.Stdout)
 }
 
-func printJSON(cmd *cobra.Command, v any) error {
+// printJSON writes the success envelope to stdout. Pass warnings about an incomplete result; they are left out of the envelope when there are none.
+func printJSON(cmd *cobra.Command, v any, warnings ...jsonWarning) error {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(jsonEnvelope{
 		SchemaVersion: jsonSchemaVersion,
 		Command:       cmd.Name(),
 		Data:          v,
+		Warnings:      uniqueWarnings(warnings),
 	})
 }
 
@@ -92,10 +94,12 @@ func run(args []string) int {
 }
 
 // formatExecuteError renders a top-level command error for stderr, as plain
-// text or as a jsonErrorEnvelope depending on jsonMode.
+// text or as a jsonErrorEnvelope depending on jsonMode. Warnings attached to
+// the error are lines before it in plain text and part of the envelope in JSON.
 func formatExecuteError(cmdName string, jsonMode bool, err error) string {
+	warnings := errorWarnings(err)
 	if !jsonMode {
-		return fmt.Sprintf("Error: %v\n", err)
+		return fmt.Sprintf("%sError: %v\n", formatWarnings(warnings), err)
 	}
 	code := codeInternal
 	var ce *codedError
@@ -106,6 +110,7 @@ func formatExecuteError(cmdName string, jsonMode bool, err error) string {
 		SchemaVersion: jsonSchemaVersion,
 		Command:       cmdName,
 		Error:         jsonError{Code: code, Message: err.Error()},
+		Warnings:      uniqueWarnings(warnings),
 	}
 	b, marshalErr := json.MarshalIndent(envelope, "", "  ")
 	if marshalErr != nil {

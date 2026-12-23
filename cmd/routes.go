@@ -106,19 +106,20 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 		if err != nil {
 			return coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
 		}
-		warnStaticRoutes(cmd, result.Warnings)
+		warnings := routeWarnings(root, result.SyntaxErrors, result.Warnings)
 		entries := result.Entries
 		if len(args) > 0 {
 			entries, err = routes.FilterEntries(entries, args)
 			if err != nil {
-				return routesFilterError(err)
+				return withWarnings(routesFilterError(err), warnings)
 			}
 		}
+		printWarnings(cmd, warnings)
 		if jsonFlag {
 			if entries == nil {
 				entries = []routes.RouteEntry{}
 			}
-			return printJSON(cmd, routesJSON{Routes: entries})
+			return printJSON(cmd, routesJSON{Routes: entries}, warnings...)
 		}
 		fmt.Print(routes.FormatTable(entries))
 		return nil
@@ -165,10 +166,16 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 	return nil
 }
 
-func warnStaticRoutes(cmd *cobra.Command, warnings []routes.StaticWarning) {
-	for _, warning := range warnings {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", warning.Path, warning.Line, warning.Message)
+// routeWarnings converts what `routes --static` reports. Syntax errors come first.
+func routeWarnings(root string, syntaxErrors, unsupported []routes.StaticWarning) []jsonWarning {
+	var warnings []jsonWarning
+	for _, w := range syntaxErrors {
+		warnings = append(warnings, newWarning(root, warningSyntaxError, w.Path, w.Line, w.Message))
 	}
+	for _, w := range unsupported {
+		warnings = append(warnings, newWarning(root, warningUnsupportedRoute, w.Path, w.Line, w.Message))
+	}
+	return warnings
 }
 
 // routesFilterError adds context and the matching JSON error code to an error from filtering routes.
@@ -208,7 +215,7 @@ func runRoutesWatch(ctx context.Context, cmd *cobra.Command, root string, args [
 	}
 
 	onErr := func(err error) {
-		_, _ = fmt.Fprintf(os.Stderr, "%v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "%s%v\n", formatWarnings(errorWarnings(err)), err)
 	}
 
 	baseline := routes.Fingerprint(routesRb, routesDir)

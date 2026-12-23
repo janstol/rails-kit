@@ -31,14 +31,22 @@ var Sections = []string{SectionModel, SectionSchema, SectionRoutes, SectionRelat
 
 // Context is the collected information. Schema and Routes are nil when the section was not selected or is unavailable. Unavailable is never nil.
 type Context struct {
-	Name          string // model name derived from its path, such as "admin/order"
-	ModelPath     string
-	Model         *model.Summary // always set
-	Schema        *Schema
-	Routes        *Routes
-	Related       []related.Category // without the model file itself
-	RouteWarnings []routes.StaticWarning
-	Unavailable   []Unavailable
+	Name              string // model name derived from its path, such as "admin/order"
+	ModelPath         string
+	Model             *model.Summary // always set
+	Parents           []ParentModel  // parent models read to find the table
+	Schema            *Schema
+	Routes            *Routes
+	Related           []related.Category // without the model file itself
+	RouteSyntaxErrors []routes.StaticWarning
+	RouteWarnings     []routes.StaticWarning
+	Unavailable       []Unavailable
+}
+
+// ParentModel is a parent model that was parsed to find the table.
+type ParentModel struct {
+	Path        string
+	ParseErrors []model.ParseDiagnostic
 }
 
 // Schema is the model's table with its definition.
@@ -83,7 +91,7 @@ func Collect(root string, cfg config.Config, input string, selected map[string]b
 	plural := p.Pluralize(path.Base(name))
 
 	if selected[SectionSchema] {
-		if c.Schema, err = collectSchema(root, cfg, p, name, summary); err != nil {
+		if err := c.collectSchema(root, cfg, p); err != nil {
 			c.unavailable(SectionSchema, err)
 		}
 	}
@@ -121,14 +129,14 @@ func modelName(modelsDir, modelPath string) (string, error) {
 	return strings.TrimSuffix(filepath.ToSlash(rel), ".rb"), nil
 }
 
-func collectSchema(root string, cfg config.Config, p *pluralize.Pluralizer, name string, summary *model.Summary) (*Schema, error) {
+func (c *Context) collectSchema(root string, cfg config.Config, p *pluralize.Pluralizer) error {
 	schemaPath := config.ResolveSchemaPath(root, cfg)
 	if _, err := os.Stat(schemaPath); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no schema file found (%s)", cfg.SchemaPath)
+		return fmt.Errorf("no schema file found (%s)", cfg.SchemaPath)
 	}
 	s, err := schema.Parse(schemaPath)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	r := tableResolver{schema: s, pluralizer: p, parse: func(name string) (*model.Summary, error) {
@@ -136,22 +144,26 @@ func collectSchema(root string, cfg config.Config, p *pluralize.Pluralizer, name
 		if _, err := os.Stat(modelPath); err != nil {
 			return nil, err
 		}
-		return model.Parse(modelPath, root, cfg.ModelsPath)
+		parent, err := model.Parse(modelPath, root, cfg.ModelsPath)
+		if err == nil {
+			c.Parents = append(c.Parents, ParentModel{Path: modelPath, ParseErrors: parent.ParseErrors})
+		}
+		return parent, err
 	}}
-	table, err := r.resolve(name, summary)
+	table, err := r.resolve(c.Name, c.Model)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	definitions, err := s.ExtractTableMap([]string{table.Name})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	result := &Schema{Table: table, Path: schemaPath}
+	c.Schema = &Schema{Table: table, Path: schemaPath}
 	for listed, definition := range definitions { // exactly one
-		result.Name, result.Definition = listed, definition
+		c.Schema.Name, c.Schema.Definition = listed, definition
 	}
-	return result, nil
+	return nil
 }
 
 func (c *Context) collectRoutes(root string, p *pluralize.Pluralizer, controller string) error {
@@ -164,7 +176,7 @@ func (c *Context) collectRoutes(root string, p *pluralize.Pluralizer, controller
 		return fmt.Errorf("parsing %s: %w", routesPath, err)
 	}
 
-	c.RouteWarnings = parsed.Warnings
+	c.RouteSyntaxErrors, c.RouteWarnings = parsed.SyntaxErrors, parsed.Warnings
 	c.Routes = &Routes{Controller: controller, Entries: []routes.RouteEntry{}}
 	for _, entry := range parsed.Entries {
 		if target, _, ok := strings.Cut(entry.ControllerAction, "#"); ok && target == controller {

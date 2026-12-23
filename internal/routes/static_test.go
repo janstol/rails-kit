@@ -2283,3 +2283,27 @@ func TestParseStatic_SingularResourceCustomPlural(t *testing.T) {
 		t.Errorf("entries = %+v, want cactus with the controller cacti", entries)
 	}
 }
+
+func TestParseStaticDetailed_SyntaxErrors(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  draw :admin\n  resources :users, only: [:index\nend\n")
+	drawnPath := filepath.Join(filepath.Dir(path), "routes", "admin.rb")
+	testutil.WriteFile(t, drawnPath, ")\n")
+
+	result, err := routes.ParseStaticDetailed(path, pluralize.New(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 0 {
+		t.Errorf("warnings = %+v, want syntax errors kept apart", result.Warnings)
+	}
+	if len(result.SyntaxErrors) < 2 {
+		t.Fatalf("syntax errors = %+v, want some from both files", result.SyntaxErrors)
+	}
+	first, last := result.SyntaxErrors[0], result.SyntaxErrors[len(result.SyntaxErrors)-1]
+	if first.Path != path || first.Line != 4 {
+		t.Errorf("first = %+v, want %s:4", first, path)
+	}
+	if last.Path != drawnPath || last.Line != 1 {
+		t.Errorf("last = %+v, want %s:1", last, drawnPath)
+	}
+}

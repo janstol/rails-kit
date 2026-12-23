@@ -73,12 +73,14 @@ be inspected at once.`,
 		if err != nil {
 			return coded(codeParseError, err)
 		}
+		var warnings []jsonWarning // not printed to stderr, since the output itself lists syntax errors
 		for i := range files {
 			files[i].RelPath = inputs[i].relPath
+			warnings = append(warnings, syntaxWarnings(root, inputs[i].path, files[i].Diagnostics)...)
 		}
 
 		if jsonFlag {
-			return printJSON(cmd, skeletonJSON{Files: files})
+			return printJSON(cmd, skeletonJSON{Files: files}, warnings...)
 		}
 		for _, file := range files {
 			fmt.Print(prism.Format(file))

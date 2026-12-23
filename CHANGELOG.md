@@ -6,9 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `--json` output has a `warnings` list when the result may be incomplete, because of a Ruby syntax error or a route that `routes --static` could not read. Each warning has a code, a message, and the file and line. Output without warnings is unchanged.
+
+### Changed
+
+- `routes --static` and `context` report each warning once. A warning from a route concern used to be repeated for every use of the concern.
+
 ### Fixed
 
 - `schema` no longer leaves out the table after a partitioned table in `structure.sql`, or after one with `INHERITS` or `WITH`. Its columns used to be shown as part of the table before it.
+- `routes --static` and `context` warn about Ruby syntax errors in the routes files. Routes after such an error used to be missing without a warning.
+- `context` warns about Ruby syntax errors in the parent models it reads to find the table.
+- `routes --static --json` with a filter that matches nothing writes only the JSON error object to stderr. Warnings used to be printed before it as text, so the output could not be parsed.
 
 ## [0.9.0] - 2026-12-23
 

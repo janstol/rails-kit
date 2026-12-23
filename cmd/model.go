@@ -51,12 +51,6 @@ func newModelJSON(summary *model.Summary) modelJSON {
 	}
 }
 
-func warnModelParseErrors(cmd *cobra.Command, modelPath string, summary *model.Summary) {
-	for _, diagnostic := range summary.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", modelPath, diagnostic.Line, diagnostic.Message)
-	}
-}
-
 var modelCmd = &cobra.Command{
 	Use:   "model <name>",
 	Short: "Compact model structure summary",
@@ -85,10 +79,11 @@ model when no model has that exact name.`,
 		if err != nil {
 			return fmt.Errorf("parsing model: %w", err)
 		}
-		warnModelParseErrors(cmd, modelPath, summary)
+		warnings := syntaxWarnings(root, modelPath, summary.ParseErrors)
+		printWarnings(cmd, warnings)
 
 		if jsonFlag {
-			return printJSON(cmd, newModelJSON(summary))
+			return printJSON(cmd, newModelJSON(summary), warnings...)
 		}
 
 		fmt.Print(model.Format(summary, stdoutStyler()))

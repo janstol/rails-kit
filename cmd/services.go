@@ -88,9 +88,8 @@ func runServicesDetail(cmd *cobra.Command, root string, cfg config.Config, input
 	if err != nil {
 		return fmt.Errorf("parsing service: %w", err)
 	}
-	for _, diagnostic := range summary.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", path, diagnostic.Line, diagnostic.Message)
-	}
+	warnings := syntaxWarnings(root, path, summary.ParseErrors)
+	printWarnings(cmd, warnings)
 
 	if jsonFlag {
 		out := servicesJSON{
@@ -102,7 +101,7 @@ func runServicesDetail(cmd *cobra.Command, root string, cfg config.Config, input
 			Constants:   trimEntries(summary.Constants),
 			Methods:     trimEntries(summary.Methods),
 		}
-		return printJSON(cmd, out)
+		return printJSON(cmd, out, warnings...)
 	}
 
 	fmt.Print(services.Format(summary, stdoutStyler()))

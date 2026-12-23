@@ -97,9 +97,8 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 	if err != nil {
 		return fmt.Errorf("parsing datagrid: %w", err)
 	}
-	for _, diagnostic := range summary.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", path, diagnostic.Line, diagnostic.Message)
-	}
+	warnings := syntaxWarnings(root, path, summary.ParseErrors)
+	printWarnings(cmd, warnings)
 
 	if jsonFlag {
 		out := datagridsJSON{
@@ -114,7 +113,7 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
 		}
-		return printJSON(cmd, out)
+		return printJSON(cmd, out, warnings...)
 	}
 
 	fmt.Print(datagrids.Format(summary, stdoutStyler()))

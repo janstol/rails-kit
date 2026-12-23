@@ -90,6 +90,23 @@ type File struct {
 	Calls       []Call     `json:"calls,omitempty"`
 	Methods     []Method   `json:"methods,omitempty"`
 	ParseErrors []string   `json:"parse_errors,omitempty"`
+	// Diagnostics holds the same errors as ParseErrors with their lines.
+	Diagnostics []Diagnostic `json:"-"`
+}
+
+// Diagnostic describes a recoverable Ruby syntax error reported by Prism.
+type Diagnostic struct {
+	Line    int
+	Message string
+}
+
+// Diagnostics converts the syntax errors Prism reported for src.
+func Diagnostics(src []byte, errs []parser.ParseError) []Diagnostic {
+	var diagnostics []Diagnostic
+	for _, e := range errs {
+		diagnostics = append(diagnostics, Diagnostic{Line: LineAt(src, e.Location.StartOffset), Message: e.Message})
+	}
+	return diagnostics
 }
 
 // Class describes a Ruby class and its structural children.

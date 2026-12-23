@@ -88,9 +88,8 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 	if err != nil {
 		return fmt.Errorf("parsing job: %w", err)
 	}
-	for _, diagnostic := range summary.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", path, diagnostic.Line, diagnostic.Message)
-	}
+	warnings := syntaxWarnings(root, path, summary.ParseErrors)
+	printWarnings(cmd, warnings)
 
 	if jsonFlag {
 		out := jobsJSON{
@@ -103,7 +102,7 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 			DiscardOn:   trimEntries(summary.DiscardOn),
 			Methods:     trimEntries(summary.Methods),
 		}
-		return printJSON(cmd, out)
+		return printJSON(cmd, out, warnings...)
 	}
 
 	fmt.Print(jobs.Format(summary, stdoutStyler()))

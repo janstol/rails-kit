@@ -1,5 +1,17 @@
 package cmd
 
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
+)
+
 // jsonSchemaVersion is the --json output contract version. Bump only on a
 // breaking change (field removed/renamed, type changed, error code's meaning
 // changed) — see docs/json.md.
@@ -18,18 +30,26 @@ const (
 	codeInternal        = "internal"
 )
 
+// Closed vocabulary of JSON warning codes, with the same rules as the error codes.
+const (
+	warningSyntaxError      = "syntax_error"
+	warningUnsupportedRoute = "unsupported_route"
+)
+
 // jsonEnvelope wraps every successful --json payload written to stdout.
 type jsonEnvelope struct {
-	SchemaVersion int    `json:"schema_version"`
-	Command       string `json:"command"`
-	Data          any    `json:"data"`
+	SchemaVersion int           `json:"schema_version"`
+	Command       string        `json:"command"`
+	Data          any           `json:"data"`
+	Warnings      []jsonWarning `json:"warnings,omitempty"`
 }
 
 // jsonErrorEnvelope wraps every failing --json payload written to stderr.
 type jsonErrorEnvelope struct {
-	SchemaVersion int       `json:"schema_version"`
-	Command       string    `json:"command"`
-	Error         jsonError `json:"error"`
+	SchemaVersion int           `json:"schema_version"`
+	Command       string        `json:"command"`
+	Error         jsonError     `json:"error"`
+	Warnings      []jsonWarning `json:"warnings,omitempty"`
 }
 
 type jsonError struct {
@@ -54,3 +74,86 @@ func coded(code string, err error) error {
 
 func (e *codedError) Error() string { return e.err.Error() }
 func (e *codedError) Unwrap() error { return e.err }
+
+// jsonWarning says why a result may be incomplete. It must stay comparable, see uniqueWarnings.
+type jsonWarning struct {
+	Code     string          `json:"code"`
+	Message  string          `json:"message"`
+	Location source.Location `json:"location"`
+
+	path string // path as shown on stderr
+}
+
+func newWarning(root, code, path string, line int, message string) jsonWarning {
+	return jsonWarning{Code: code, Message: message, Location: source.Location{Path: rootRelPath(root, path), StartLine: line}, path: path}
+}
+
+// syntaxWarnings converts the recoverable syntax errors of the Ruby file at path.
+func syntaxWarnings(root, path string, diagnostics []prism.Diagnostic) []jsonWarning {
+	var warnings []jsonWarning
+	for _, d := range diagnostics {
+		warnings = append(warnings, newWarning(root, warningSyntaxError, path, d.Line, d.Message))
+	}
+	return warnings
+}
+
+// rootRelPath is source.RelPath for paths of which only one may be absolute, such as a drawn route file under a relative --root.
+func rootRelPath(root, path string) string {
+	absRoot, rootErr := filepath.Abs(root)
+	absPath, pathErr := filepath.Abs(path)
+	if rootErr != nil || pathErr != nil {
+		return source.RelPath(root, path)
+	}
+	return source.RelPath(absRoot, absPath)
+}
+
+// uniqueWarnings drops repeated warnings and keeps the order. A route concern, for example, is read again for each use.
+func uniqueWarnings(warnings []jsonWarning) []jsonWarning {
+	var unique []jsonWarning
+	seen := make(map[jsonWarning]bool, len(warnings))
+	for _, w := range warnings {
+		if !seen[w] {
+			seen[w] = true
+			unique = append(unique, w)
+		}
+	}
+	return unique
+}
+
+func formatWarnings(warnings []jsonWarning) string {
+	var sb strings.Builder
+	for _, w := range uniqueWarnings(warnings) {
+		_, _ = fmt.Fprintf(&sb, "Warning: %s:%d: %s\n", w.path, w.Location.StartLine, w.Message)
+	}
+	return sb.String()
+}
+
+// printWarnings writes warnings to stderr as text, with --json too. Call it only once the command can no longer fail, and use withWarnings before that.
+func printWarnings(cmd *cobra.Command, warnings []jsonWarning) {
+	_, _ = fmt.Fprint(cmd.ErrOrStderr(), formatWarnings(warnings))
+}
+
+// warnedError attaches the warnings found before a fatal error, so that they are reported together with it.
+type warnedError struct {
+	warnings []jsonWarning
+	err      error
+}
+
+func withWarnings(err error, warnings []jsonWarning) error {
+	if err == nil || len(warnings) == 0 {
+		return err
+	}
+	return &warnedError{warnings: warnings, err: err}
+}
+
+func (e *warnedError) Error() string { return e.err.Error() }
+func (e *warnedError) Unwrap() error { return e.err }
+
+// errorWarnings returns the warnings attached to err.
+func errorWarnings(err error) []jsonWarning {
+	var we *warnedError
+	if errors.As(err, &we) {
+		return we.warnings
+	}
+	return nil
+}

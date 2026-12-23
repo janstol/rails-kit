@@ -93,11 +93,15 @@ sections: model, schema, routes, related.`,
 			}
 			return err
 		}
-		warnModelParseErrors(cmd, c.ModelPath, c.Model)
-		warnStaticRoutes(cmd, c.RouteWarnings)
+		warnings := syntaxWarnings(root, c.ModelPath, c.Model.ParseErrors)
+		for _, parent := range c.Parents {
+			warnings = append(warnings, syntaxWarnings(root, parent.Path, parent.ParseErrors)...)
+		}
+		warnings = append(warnings, routeWarnings(root, c.RouteSyntaxErrors, c.RouteWarnings)...)
+		printWarnings(cmd, warnings)
 
 		if jsonFlag {
-			return printJSON(cmd, newContextJSON(c, selected))
+			return printJSON(cmd, newContextJSON(c, selected), warnings...)
 		}
 		fmt.Print(formatContext(c, selected, stdoutStyler()))
 		return nil

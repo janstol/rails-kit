@@ -92,9 +92,8 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 	if err != nil {
 		return fmt.Errorf("parsing presenter: %w", err)
 	}
-	for _, diagnostic := range summary.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", path, diagnostic.Line, diagnostic.Message)
-	}
+	warnings := syntaxWarnings(root, path, summary.ParseErrors)
+	printWarnings(cmd, warnings)
 
 	if jsonFlag {
 		out := presentersJSON{
@@ -108,7 +107,7 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
 		}
-		return printJSON(cmd, out)
+		return printJSON(cmd, out, warnings...)
 	}
 
 	fmt.Print(presenters.Format(summary, stdoutStyler()))

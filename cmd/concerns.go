@@ -99,12 +99,11 @@ func runConcernsDetail(cmd *cobra.Command, modelDir, ctrlDir, root, name string)
 	if err != nil {
 		return err
 	}
-	for _, diagnostic := range d.ParseErrors {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s:%d: %s\n", fullPath, diagnostic.Line, diagnostic.Message)
-	}
+	warnings := syntaxWarnings(root, fullPath, d.ParseErrors)
+	printWarnings(cmd, warnings)
 
 	if jsonFlag {
-		return printJSON(cmd, d)
+		return printJSON(cmd, d, warnings...)
 	}
 
 	fmt.Print(concerns.Format(d))

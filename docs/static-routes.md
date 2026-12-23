@@ -39,6 +39,8 @@ Static output is an approximation, not a replacement for `rails routes`. The par
 - dynamic, callable, block, or option-hash redirects
 - request, object, block, resource-level, and other unsupported constraints
 
-Conditional mounts are retained with warnings because conditions are not evaluated. Unsupported or partially modeled DSL emits source-specific warnings on stderr while successfully parsed routes remain on stdout, including in JSON mode. Invalid, unreadable, unsafe, cyclic, or missing drawn files and concerns also produce warnings.
+Conditional mounts are retained with warnings because conditions are not evaluated. Unsupported or partially modeled DSL emits source-specific warnings on stderr while successfully parsed routes remain on stdout, including in JSON mode. Invalid, unreadable, unsafe, cyclic, or missing drawn files and concerns also produce warnings, and so do Ruby syntax errors, which can hide all routes after them.
+
+With `--json`, the same warnings are also in the `warnings` array of the output, with their file and line. See [JSON output](json.md#warnings).
 
 Use runtime `rails-kit routes` when exact route output is required for CI, production audits, or behavior that depends on executable application code.
