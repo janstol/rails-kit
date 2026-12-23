@@ -1,0 +1,15 @@
+Comparing db/schema.rb with main (<commit>)
+
+Added tables:
+  invoices
+
+Dropped tables:
+  carts
+
+Changed tables:
+  users
+    + email    string, null: false
+    - nickname string
+    ~ status   default: 0 -> 1; null: true -> false
+    ~ (table)  comment: none -> "People"
+    + index    ["email"], name: "index_users_on_email", unique: true

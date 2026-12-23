@@ -1,0 +1,83 @@
+package schema
+
+import (
+	"bytes"
+	"strings"
+
+	"github.com/janstol/rails-kit/internal/prism"
+)
+
+// Structure is a schema file parsed into columns and definitions. Parse keeps the raw text of each table instead and is much cheaper, so it stays the source for listing and printing tables.
+type Structure struct {
+	// Warnings describe statements that could not be read.
+	Warnings []prism.Diagnostic
+
+	names  *Schema // table names only
+	tables map[string]*Table
+}
+
+// Table is a table with its columns in source order. Options are table-level settings such as a comment.
+type Table struct {
+	Columns     []*Column
+	Options     map[string]Value
+	Definitions []Definition
+}
+
+// Column is a table column. Default is the zero Value if the column has none or it is null.
+type Column struct {
+	Name    string
+	Type    Value
+	NotNull bool
+	Default Value
+	Options map[string]Value
+}
+
+// Definition is an index, key or constraint. Kind is a word such as "index" or "foreign_key".
+type Definition struct {
+	Kind string
+	Value
+}
+
+// Value is a piece of source text. Two values that differ only in formatting have the same normalized form.
+type Value struct {
+	Source     string
+	normalized string
+}
+
+// ParseStructure parses the contents of a schema file. The format is detected from the extension of filename, as in Parse. The file itself is not read, so src can come from anywhere, for example from Git.
+func ParseStructure(filename string, src []byte) (*Structure, error) {
+	src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
+	if strings.HasSuffix(filename, ".sql") {
+		return parseSQLStructure(src)
+	}
+	return parseRubyStructure(src)
+}
+
+func newStructure() *Structure {
+	return &Structure{
+		names:  newNameIndex(),
+		tables: make(map[string]*Table),
+	}
+}
+
+// newNameIndex returns a Schema that only knows table names, for resolve and displayName.
+func newNameIndex() *Schema {
+	return &Schema{
+		tables:     make(map[string]bool),
+		shortNames: make(map[string]string),
+		byShort:    make(map[string][]string),
+	}
+}
+
+func (t *Table) column(name string) *Column {
+	for _, c := range t.Columns {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func (t *Table) define(kind string, value Value) {
+	t.Definitions = append(t.Definitions, Definition{Kind: kind, Value: value})
+}

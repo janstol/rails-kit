@@ -68,11 +68,16 @@ func (p *Parser) Parse(ctx context.Context, path string) (*parser.ParseResult, [
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading %s: %w", path, err)
 	}
-	result, err := p.p.Parse(ctx, src)
+	result, err := p.ParseSource(ctx, src)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
 	return result, src, nil
+}
+
+// ParseSource parses Ruby source that is already in memory.
+func (p *Parser) ParseSource(ctx context.Context, src []byte) (*parser.ParseResult, error) {
+	return p.p.Parse(ctx, src)
 }
 
 // Close releases the pooled WASM instance.

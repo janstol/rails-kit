@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `schema --diff main` shows which tables, columns, indexes, keys and constraints changed since a Git revision, including changed defaults and nullability. `schema users --diff HEAD~5` looks at one table only. It reads the old version from Git without touching the checkout, and works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `gem NAME --why` shows which direct dependencies bring a gem into the lockfile and through which gems, for example `rails-kit gem nokogiri --why`. It reads only `Gemfile.lock` and also explains names without a locked version, such as `bundler`.
 - `--json` output has a `warnings` list when the result may be incomplete, because of a Ruby syntax error or a route that `routes --static` could not read. Each warning has a code, a message, and the file and line. Output without warnings is unchanged.
 - `model --locations` shows the line numbers of associations, callbacks and all other entries, and also lists the model's methods. With `--json`, the lines are in a separate `locations` object.

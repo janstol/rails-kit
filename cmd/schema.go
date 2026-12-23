@@ -24,6 +24,8 @@ type schemaJSON struct {
 	Tables []schemaTableJSON `json:"tables"`
 }
 
+var schemaDiff string
+
 var schemaCmd = &cobra.Command{
 	Use:   "schema [table...]",
 	Short: "Extract table definitions from schema.rb or structure.sql",
@@ -37,14 +39,28 @@ With table names, prints the full table definition plus associated
 indexes and foreign keys for each table.
 
 A table name that exists in several PostgreSQL schemas is listed with its
-schema and must be requested that way, for example audit.users.`,
+schema and must be requested that way, for example audit.users.
+
+With --diff main, lists the tables, columns, indexes, keys and constraints that
+were added, dropped or changed since that Git revision, including uncommitted
+edits. Any commit, branch or tag works. Table names limit the comparison. The
+checkout is not touched. MySQL and SQLite are supported through schema.rb only.`,
 	ValidArgsFunction: completeSchemaArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		diff := cmd.Flags().Changed("diff")
+		if diff && schemaDiff == "" {
+			return coded(codeInvalidArgument, fmt.Errorf("--diff needs a Git revision, for example --diff main"))
+		}
+
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
 		}
 		schemaPath := config.ResolveSchemaPath(root, cfg)
+
+		if diff {
+			return runSchemaDiff(cmd, root, schemaPath, args)
+		}
 
 		if len(args) == 0 {
 			tables, err := schema.ListTables(schemaPath)
@@ -101,4 +117,8 @@ func schemaExtractError(err error) error {
 
 func init() {
 	rootCmd.AddCommand(schemaCmd)
+	schemaCmd.Flags().StringVar(&schemaDiff, "diff", "", "Show what changed since this Git revision, for example main or HEAD~5")
+	if err := schemaCmd.RegisterFlagCompletionFunc("diff", cobra.NoFileCompletions); err != nil {
+		panic(err)
+	}
 }

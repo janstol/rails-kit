@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "command": "schema",
+  "data": {
+    "base": {
+      "revision": "main",
+      "commit": "<commit>"
+    },
+    "added": [
+      {
+        "name": "invoices",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "null": false,
+            "default": "-\u003e { \"gen_random_uuid()\" }"
+          },
+          {
+            "name": "total",
+            "type": "decimal",
+            "null": false,
+            "options": {
+              "precision": "10",
+              "scale": "2"
+            }
+          }
+        ]
+      }
+    ],
+    "dropped": [
+      {
+        "name": "carts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "null": false
+          }
+        ]
+      }
+    ],
+    "changed": [
+      {
+        "name": "users",
+        "added_columns": [
+          {
+            "name": "email",
+            "type": "string",
+            "null": false
+          }
+        ],
+        "dropped_columns": [
+          {
+            "name": "nickname",
+            "type": "string",
+            "null": true
+          }
+        ],
+        "changed_columns": [
+          {
+            "name": "status",
+            "changes": [
+              {
+                "attribute": "default",
+                "from": "0",
+                "to": "1"
+              },
+              {
+                "attribute": "null",
+                "from": "true",
+                "to": "false"
+              }
+            ]
+          }
+        ],
+        "changed_options": [
+          {
+            "attribute": "comment",
+            "from": null,
+            "to": "\"People\""
+          }
+        ],
+        "added_definitions": [
+          {
+            "kind": "index",
+            "definition": "[\"email\"], name: \"index_users_on_email\", unique: true"
+          }
+        ],
+        "dropped_definitions": []
+      }
+    ]
+  }
+}

@@ -9,9 +9,9 @@ model: haiku
 
 **Not-found errors:** a lookup by name that matches nothing ends with `did you mean 'x'?` when close names exist (a typo, the name in another namespace, or a locale scope without its `en.` prefix). Rerun with the suggested name; the hint means the exact name didn't match, not that the thing is missing from the project.
 
-**`--json` flag:** All data commands (`about`, `schema`, `routes`, `related`, `model`, `context`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. When the result may be incomplete, the envelope also has `warnings: [{ code, message, location: { path, start_line } }]` with the code `syntax_error` or `unsupported_route`; read those places in the source file before relying on something being absent. `data` shapes by command:
+**`--json` flag:** All data commands (`about`, `schema`, `routes`, `related`, `model`, `context`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. When the result may be incomplete, the envelope also has `warnings: [{ code, message, location: { path, start_line } }]` with the code `syntax_error`, `unsupported_route` or `unsupported_schema`; read those places in the source file before relying on something being absent. `data` shapes by command:
 - `about` → `{ application?, root, environment, source, versions, database, warnings? }`
-- `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments
+- `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments. With `--diff`: `{ base: { revision, commit }, added: [{ name, columns }], dropped: [{ name, columns }], changed: [{ name, added_columns, dropped_columns, changed_columns: [{ name, changes: [{ attribute, from, to }] }], changed_options, added_definitions: [{ kind, definition }], dropped_definitions }] }`
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`
 - `related` → `{ model, plural, categories: [{ label, files }] }`
 - `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates, methods?, locations? }` — the last two only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`
@@ -40,6 +40,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 |------|------|
 | Summarize Rails, Ruby, dependency, environment, and database metadata | `rails-kit about` |
 | Check what tables exist or inspect a table's columns | `rails-kit schema` |
+| See which tables and columns changed on a branch or since a commit | `rails-kit schema --diff main` |
 | Find a route URL or identify its routed controller action | `rails-kit routes` |
 | Find all files related to a model before starting work | `rails-kit related` |
 | Inspect test fixtures for a model | `rails-kit fixtures` |
@@ -88,7 +89,11 @@ rails-kit schema                    # list all table names
 rails-kit schema users              # show users table columns, indexes, foreign keys
 rails-kit schema users orders       # show multiple tables
 rails-kit schema audit.users        # qualify a table name that exists in several PostgreSQL schemas
+rails-kit schema --diff main        # tables, columns, indexes, keys and constraints changed since a Git revision
+rails-kit schema users --diff HEAD~5
 ```
+
+`--diff` compares the revision with the working tree, including uncommitted edits, without touching the checkout. `main` is the tip of `main`; for the changes of a branch only, pass `"$(git merge-base main HEAD)"`. Enums, views, functions, triggers and sequences are not compared. For `structure.sql`, only PostgreSQL is supported.
 
 Use this before reading a model file when you need to know column names and types.
 

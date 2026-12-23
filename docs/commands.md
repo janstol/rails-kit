@@ -4,7 +4,7 @@ All commands auto-detect the Rails root by walking up from the current directory
 
 ## JSON output
 
-Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. If the result may be incomplete, because of a Ruby syntax error or a route that `--static` skipped, the envelope also has a `warnings` array with a code, message, file and line for each problem. The same warnings go to stderr as text. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
+Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. If the result may be incomplete, because of a Ruby syntax error or a route or schema statement that was skipped, the envelope also has a `warnings` array with a code, message, file and line for each problem. The same warnings go to stderr as text. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
 
 ## `about`
 
@@ -25,11 +25,35 @@ rails-kit schema
 rails-kit schema users
 rails-kit schema users posts
 rails-kit schema users --json
+rails-kit schema --diff main
+rails-kit schema users --diff HEAD~5
 ```
 
 Supports both Ruby schema files and PostgreSQL `structure.sql` output. If the configured format is absent, rails-kit tries the alternate conventional format.
 
 In `structure.sql`, a table name that exists in several PostgreSQL schemas is listed with its schema and must be requested that way, such as `rails-kit schema audit.users`. The short name alone fails and names the choices. Names that exist in only one schema are listed short and accepted in either form.
+
+### Comparing with a Git revision
+
+`--diff` compares the schema file at a branch, tag or other commit with the one in the working tree, including uncommitted edits. Table names limit the comparison to these tables. The old version is read directly from Git, so the checkout and the index are not touched.
+
+```text
+Comparing db/schema.rb with main (1a2b3c4)
+
+Changed tables:
+  users
+    + email    string, null: false
+    - nickname string
+    ~ status   default: 0 -> 1; null: true -> false
+    + index    ["email"], name: "index_users_on_email", unique: true
+```
+
+- **Revision:** `main` means the tip of `main`, so changes made there after your branch started also show up, in reverse. For the changes of a branch only, use `--diff "$(git merge-base main HEAD)"`.
+- **What is compared:** tables with their options and comments, columns with type, default, nullability and other options, and indexes, keys and constraints. Whitespace, code comments, the schema version and the order of tables, columns and options make no difference. A rename appears as a drop and an add, and a changed index, key or constraint too.
+- **What is not compared:** enums, extensions, views and their indexes, functions, triggers, sequences, foreign tables, row-level security, replica identity, tablespaces, and in `structure.sql` comments on anything but tables and columns. If only these change, the result is "No schema changes".
+- **Formats:** `schema.rb` of any database, and `structure.sql` from PostgreSQL. A MySQL or SQLite `structure.sql` is an error, and so is a revision that has the other format. In `structure.sql`, `--diff` also covers unlogged tables, which plain `schema` does not list.
+
+The exit status is 0 with and without differences. In a shallow clone, such as in many CI jobs, older revisions can be missing. Calls in `schema.rb` whose table name is not a plain string are skipped with a warning. Rails never writes such calls.
 
 ## `routes`
 

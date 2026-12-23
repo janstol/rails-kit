@@ -84,7 +84,7 @@ When rails-kit could not read part of the source, the command still succeeds wit
 }
 ```
 
-- `warnings` is absent when there are none. That means no known problem, not that the result is complete: schema statements the parser does not recognize and routes added by gems, for example, are not reported.
+- `warnings` is absent when there are none. That means no known problem, not that the result is complete: other schema statements the parser does not recognize and routes added by gems, for example, are not reported.
 - `code` (string): see the table below. Use it rather than the message, which can change between versions.
 - `message` (string): the same text as on stderr, without the `Warning:` prefix and the location.
 - `location` (optional): `path` is relative to the Rails root, with forward slashes. A file outside the root has its absolute path. `start_line` starts at 1.
@@ -93,6 +93,7 @@ When rails-kit could not read part of the source, the command still succeeds wit
 |---|---|
 | `syntax_error` | A Ruby file has a syntax error. Anything in that file can be missing or wrong |
 | `unsupported_route` | `routes --static` skipped a route declaration or understood it only partly. Routes can be missing or differ |
+| `unsupported_schema` | `schema --diff` skipped a statement in `schema.rb` whose table name is not a plain string. Changes to that table are missing |
 
 Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
@@ -128,6 +129,36 @@ Single shape for both list and extract modes — `tables` is always an array:
 - `definition` (string, omitempty) — the raw DDL block text (`create_table` plus its indexes and
   foreign keys), not structured columns. Present only when tables were named as arguments;
   absent in list mode.
+
+With `--diff`, the shape is different:
+
+```json
+{
+  "base": { "revision": "main", "commit": "<full commit ID>" },
+  "added": [ { "name": "invoices", "columns": [ { "name": "id", "type": "bigint", "null": false } ] } ],
+  "dropped": [],
+  "changed": [
+    {
+      "name": "users",
+      "added_columns": [],
+      "dropped_columns": [ { "name": "nickname", "type": "string", "null": true, "options": { "limit": "50" } } ],
+      "changed_columns": [ { "name": "status", "changes": [ { "attribute": "null", "from": "true", "to": "false" } ] } ],
+      "changed_options": [ { "attribute": "comment", "from": null, "to": "\"People\"" } ],
+      "added_definitions": [ { "kind": "index", "definition": "[\"email\"], name: \"index_users_on_email\"" } ],
+      "dropped_definitions": []
+    }
+  ]
+}
+```
+
+- Lists are sorted by name and are `[]` when empty. `added` and `dropped` are tables, `changed_options` are options of the table itself.
+- A column has `name`, `type` (strings) and `null` (boolean), and if set, `default` (string) and `options` (an object with string values).
+- `default`, option values, `from`, `to` and `definition` are source text in the format of the schema file, so a Ruby string keeps its quotes. `from` or `to` is `null` when the attribute is not set.
+- `kind` is `index`, `primary_key`, `foreign_key`, `check_constraint`, `unique_constraint`, `exclusion_constraint` or, less often, another word such as `partition` or `join_table`.
+
+Errors: `invalid_argument` if the revision is empty or not a commit, `not_found` for an unknown or ambiguous table or if the revision does not have the schema file in the same format, `parse_error` if either version cannot be parsed or the current file is missing, and `internal` with Git's message for other Git problems.
+
+Skipped statements are listed in the envelope's [`warnings`](#warnings). For the old version, the message ends with `(in the version at main)`, and the line refers to that version of the file.
 
 ### `routes`
 

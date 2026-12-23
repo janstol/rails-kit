@@ -28,6 +28,20 @@ type Parsed struct {
 // recovered program together with any recoverable syntax errors. Prism is
 // error-tolerant: diagnostics and a partial tree can both be present.
 func ParseFile(path string) (*Parsed, error) {
+	return parseWith(func(ctx context.Context, p *prism.Parser) (*parser.ParseResult, []byte, error) {
+		return p.Parse(ctx, path)
+	})
+}
+
+// ParseSource is ParseFile for Ruby source that is already in memory.
+func ParseSource(src []byte) (*Parsed, error) {
+	return parseWith(func(ctx context.Context, p *prism.Parser) (*parser.ParseResult, []byte, error) {
+		result, err := p.ParseSource(ctx, src)
+		return result, src, err
+	})
+}
+
+func parseWith(parse func(context.Context, *prism.Parser) (*parser.ParseResult, []byte, error)) (*Parsed, error) {
 	ctx := context.Background()
 	p, err := prism.NewParser(ctx)
 	if err != nil {
@@ -35,7 +49,7 @@ func ParseFile(path string) (*Parsed, error) {
 	}
 	defer p.Close(ctx) //nolint:errcheck // one-shot parser teardown, nothing left to do with a close error
 
-	result, src, err := p.Parse(ctx, path)
+	result, src, err := parse(ctx, p)
 	if err != nil {
 		return nil, err
 	}

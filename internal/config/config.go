@@ -138,14 +138,15 @@ func ResolveSchemaPath(railsRoot string, cfg Config) string {
 	if fileExists(primary) {
 		return primary
 	}
-	alt := ResolvePath(railsRoot, alternateSchemaPath(cfg.SchemaPath))
+	alt := ResolvePath(railsRoot, AlternateSchemaPath(cfg.SchemaPath))
 	if fileExists(alt) {
 		return alt
 	}
 	return primary
 }
 
-func alternateSchemaPath(path string) string {
+// AlternateSchemaPath returns path with schema.rb and structure.sql swapped, or path itself if it names neither.
+func AlternateSchemaPath(path string) string {
 	if strings.HasSuffix(path, "schema.rb") {
 		return strings.TrimSuffix(path, "schema.rb") + "structure.sql"
 	}

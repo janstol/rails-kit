@@ -32,8 +32,9 @@ const (
 
 // Closed vocabulary of JSON warning codes, with the same rules as the error codes.
 const (
-	warningSyntaxError      = "syntax_error"
-	warningUnsupportedRoute = "unsupported_route"
+	warningSyntaxError       = "syntax_error"
+	warningUnsupportedRoute  = "unsupported_route"
+	warningUnsupportedSchema = "unsupported_schema"
 )
 
 // jsonEnvelope wraps every successful --json payload written to stdout.
