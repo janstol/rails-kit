@@ -255,6 +255,31 @@ With `--locations` there are two more fields:
 - `methods` ([string], omitempty): signatures of public instance methods and all class methods
 - `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. Modules from one `include A, B` all have the location of the whole call. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
 
+With `--inherited` there are two more fields, which are always present and `[]` when empty. All others describe only the model itself, as without the flag:
+
+```json
+{
+  "class_name": "Admin",
+  "parent_class": "User",
+  "rel_path": "app/models/admin.rb",
+  "concerns": ["Auditable"],
+  "inherited": [
+    { "kind": "concern", "class_name": "Auditable", "rel_path": "app/models/concerns/auditable.rb", "associations": ["has_many :audit_logs"], "included_by": ["Admin"] },
+    { "kind": "parent", "class_name": "User", "parent_class": "Spree::User", "rel_path": "app/models/user.rb", "concerns": ["Sluggable::Model"], "associations": ["has_many :posts, dependent: destroy"] }
+  ],
+  "unresolved": [
+    { "kind": "concern", "name": "Sluggable::Model", "referenced_by": "User", "reason": "not_found" },
+    { "kind": "parent", "name": "Spree::User", "referenced_by": "User", "reason": "not_found" }
+  ]
+}
+```
+
+- `inherited`: the parent classes and included concerns found in the project, in the order described for [`model`](commands.md#model). Each entry has the same fields as a model, plus `kind` (`parent` or `concern`) and, for a concern, `included_by` ([string]), the classes and modules that include it. An entry without any of the lists was read and declares nothing
+- `unresolved`: what was not followed. `name` is the constant or expression as written, and `referenced_by` is the class or module that uses it. `reason` is `not_found`, `dynamic` (not a constant, or a constant that is assigned a value), `cycle` (the parent is already in the chain) or `unreadable` (the file can't be read)
+- With `--locations` as well, each `inherited` entry has its own `methods` and `locations`, and `path` has the same value as `rel_path` of that entry
+
+Syntax errors in every file that was read are in `warnings`, also if the file does not define the expected constant.
+
 ### `context`
 
 ```json

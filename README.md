@@ -51,7 +51,7 @@ rails-kit --root /path/to/app schema users --json
 | `rails-kit related <name>` | Find files related to a model |
 | `rails-kit fixtures [name]` | Inspect test fixtures |
 | `rails-kit locales [scope]` | Browse locale keys and values, or find missing translations with `--missing cs --against en` |
-| `rails-kit model <name>` | Summarize an Active Record model, with line numbers and methods using `--locations` |
+| `rails-kit model <name>` | Summarize an Active Record model, with line numbers and methods using `--locations`, and parent classes and concerns using `--inherited` |
 | `rails-kit context <name>` | Show a model's structure, table, routes, and related files in one view |
 | `rails-kit skeleton <input...>` | Generate compact Ruby AST skeletons through Prism |
 | `rails-kit gem [name]` | Inspect `Gemfile.lock`, or explain why a gem is in it with `--why` |

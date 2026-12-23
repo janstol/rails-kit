@@ -37,12 +37,15 @@ func Parse(modelPath, railsRoot, modelsPath string) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
+	return summarize(p, modelPath, railsRoot, modelsPath), nil
+}
 
+func summarize(p *astutil.Parsed, modelPath, railsRoot, modelsPath string) *Summary {
 	s := &Summary{}
 	s.RelPath, s.ClassName = astutil.SummaryPath(modelPath, railsRoot, modelsPath)
 	s.ParseErrors = p.Diagnostics
 	if p.Program == nil {
-		return s, nil
+		return s
 	}
 
 	w := modelWalker{src: p.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
@@ -52,12 +55,13 @@ func Parse(modelPath, railsRoot, modelsPath string) (*Summary, error) {
 	for _, definition := range main {
 		w.collectMethods(definition.body)
 	}
-	return s, nil
+	return s
 }
 
 // definition is one class or module statement.
 type definition struct {
 	name       string      // full name, including the enclosing class and module statements
+	nesting    []string    // full names of the enclosing statements, outermost first; `class Admin::Order` is one statement
 	node       parser.Node // *parser.ClassNode or *parser.ModuleNode
 	superclass parser.Node // nil for a module or a class without one
 	body       parser.Node
@@ -94,12 +98,12 @@ func mainDefinitions(src []byte, program *parser.ProgramNode, className string) 
 // definitions returns every class and module statement in the file.
 func definitions(src []byte, program *parser.ProgramNode) []definition {
 	var all []definition
-	var collect func(node parser.Node, namespace string)
-	collect = func(node parser.Node, namespace string) {
+	var collect func(node parser.Node, nesting []string)
+	collect = func(node parser.Node, nesting []string) {
 		if node == nil {
 			return
 		}
-		d := definition{node: node}
+		d := definition{node: node, nesting: nesting}
 		var constant parser.Node
 		switch n := node.(type) {
 		case *parser.ClassNode:
@@ -108,31 +112,43 @@ func definitions(src []byte, program *parser.ProgramNode) []definition {
 			constant, d.body = n.ConstantPath, n.Body
 		}
 		if constant != nil {
-			name, topLevel := strings.CutPrefix(prism.Slice(src, constant.GetLocation()), "::")
-			if namespace != "" && !topLevel {
-				name = namespace + "::" + name
-			}
-			d.name, namespace = name, name
+			d.name = nestedName(nesting, prism.Slice(src, constant.GetLocation()))
+			nesting = append(nesting[:len(nesting):len(nesting)], d.name)
 			all = append(all, d)
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, namespace)
+			collect(child, nesting)
 		}
 	}
-	collect(program, "")
+	collect(program, nil)
 	return all
 }
 
-// parentClass returns the superclass as written, from the first of the definitions that has one, as in Ruby. It is empty if the superclass is not a constant, such as Struct.new(:a).
-func parentClass(src []byte, main []definition) string {
-	for _, d := range main {
-		if d.superclass == nil {
-			continue
+// nestedName returns the full name of a constant that is defined as name inside the statements in nesting.
+func nestedName(nesting []string, name string) string {
+	name, topLevel := strings.CutPrefix(name, "::")
+	if len(nesting) > 0 && nesting[len(nesting)-1] != "" && !topLevel { // the name is empty after a syntax error
+		name = nesting[len(nesting)-1] + "::" + name
+	}
+	return name
+}
+
+// superclassDefinition returns the first of the definitions that has a superclass, which is the one that counts in Ruby, or nil.
+func superclassDefinition(definitions []definition) *definition {
+	for i := range definitions {
+		if definitions[i].superclass != nil {
+			return &definitions[i]
 		}
+	}
+	return nil
+}
+
+// parentClass returns the superclass as written. It is empty if the superclass is not a constant, such as Struct.new(:a).
+func parentClass(src []byte, main []definition) string {
+	if d := superclassDefinition(main); d != nil {
 		if parent := prism.Slice(src, d.superclass.GetLocation()); legacyConstantPath(parent) {
 			return parent
 		}
-		return ""
 	}
 	return ""
 }
@@ -182,15 +198,24 @@ func (w *modelWalker) walk(root parser.Node) {
 			}
 		case *parser.DefNode:
 			inMethod = true
-			if _, onSelf := n.Receiver.(*parser.SelfNode); onSelf && n.Name == "table_name" {
-				w.summary.TableNameDynamic = true
-			}
+			w.checkTableNameMethod(n)
 		}
 		for _, child := range node.CompactChildNodes() {
 			collect(child, inMethod)
 		}
 	}
 	collect(root, false)
+	w.handle(nodes)
+}
+
+func (w *modelWalker) checkTableNameMethod(def *parser.DefNode) {
+	if _, onSelf := def.Receiver.(*parser.SelfNode); onSelf && def.Name == "table_name" {
+		w.summary.TableNameDynamic = true
+	}
+}
+
+// handle adds the declarations among nodes to the summary, in source order.
+func (w *modelWalker) handle(nodes []parser.Node) {
 	sort.SliceStable(nodes, func(i, j int) bool {
 		return nodes[i].GetLocation().StartOffset < nodes[j].GetLocation().StartOffset
 	})

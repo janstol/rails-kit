@@ -14,7 +14,7 @@ model: haiku
 - `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments. With `--references`: `{ tables: [{ name, references: [{ direction, from_table, from_columns, to_table, to_columns, inferred, name?, on_delete? }] }] }`. With `--diff`: `{ base: { revision, commit }, added: [{ name, columns }], dropped: [{ name, columns }], changed: [{ name, added_columns, dropped_columns, changed_columns: [{ name, changes: [{ attribute, from, to }] }], changed_options, added_definitions: [{ kind, definition }], dropped_definitions }] }`
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`
 - `related` → `{ model, plural, categories: [{ label, files }] }`
-- `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates, methods?, locations? }` — the last two only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`
+- `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates, methods?, locations?, inherited?, unresolved? }` — `methods` and `locations` only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`; `inherited` and `unresolved` only with `--inherited`: `inherited` entries have the fields of a model plus `kind` (`parent` or `concern`) and `included_by?`, `unresolved` entries are `{ kind, name, referenced_by, reason }`
 - `context` → `{ name, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason }] }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
@@ -231,9 +231,12 @@ rails-kit model order
 rails-kit model product
 rails-kit model app/models/user.rb   # file path also accepted
 rails-kit model user --locations     # add line numbers and list methods
+rails-kit model user --inherited     # add parent classes and included concerns
 ```
 
 With `--locations`, each entry ends with its lines, such as `has_many :orders, dependent: destroy (lines 5-6)`, so you can read just that part of the file. It also lists public instance methods and all class methods with their signatures. Use `rails-kit skeleton` for private methods.
+
+With `--inherited`, the model is followed by one block for each parent class and included concern in the project, with the declarations it adds and its file. Use it when an association, scope or callback is not in the model file itself. `(no declarations)` means that the source was read and has none. Entries under `Not followed`, such as a parent from a gem, were not read, so nothing is known about them. Declarations are not merged, and Rails runs a parent's callbacks before the model's own.
 
 **Example output:**
 ```

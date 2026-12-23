@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `gem NAME --why` shows which direct dependencies bring a gem into the lockfile and through which gems, for example `rails-kit gem nokogiri --why`. It reads only `Gemfile.lock` and also explains names without a locked version, such as `bundler`.
 - `--json` output has a `warnings` list when the result may be incomplete, because of a Ruby syntax error or a route that `routes --static` could not read. Each warning has a code, a message, and the file and line. Output without warnings is unchanged.
 - `model --locations` shows the line numbers of associations, callbacks and all other entries, and also lists the model's methods. With `--json`, the lines are in a separate `locations` object.
+- `model --inherited` also shows what a model gets from its parent classes and included concerns, with one block for each class or module and its file. It lists those it could not follow, such as a parent from a gem. It works without loading Rails and can be combined with `--locations` and `--json`.
 - `routes --static --locations` shows the file and line that declares each route, also for routes from drawn files and concerns.
 
 ### Changed

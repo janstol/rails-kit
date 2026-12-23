@@ -46,6 +46,9 @@ func TestGolden(t *testing.T) {
 		{name: "model_user_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
 		{name: "model_user_locations_json", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}, json: true},
 
+		{name: "model_user_inherited", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}},
+		{name: "model_user_inherited_json", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}, json: true},
+
 		{name: "context_user", cmd: contextCmd, args: []string{"user"}},
 		{name: "context_user_json", cmd: contextCmd, args: []string{"user"}, json: true},
 

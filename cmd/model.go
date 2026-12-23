@@ -6,11 +6,15 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/model"
 	"github.com/janstol/rails-kit/internal/pluralize"
 )
 
-var modelLocations bool
+var (
+	modelLocations bool
+	modelInherited bool
+)
 
 type modelJSON struct {
 	ClassName    string   `json:"class_name"`
@@ -28,6 +32,26 @@ type modelJSON struct {
 	// Only set with --locations.
 	Methods   []string         `json:"methods,omitempty"`
 	Locations *model.Locations `json:"locations,omitempty"`
+}
+
+// inheritedModelJSON is the output with --inherited. It is separate from modelJSON because context uses that one too.
+type inheritedModelJSON struct {
+	modelJSON
+	Inherited  []sourceJSON     `json:"inherited"`
+	Unresolved []unresolvedJSON `json:"unresolved"`
+}
+
+type sourceJSON struct {
+	Kind model.SourceKind `json:"kind"`
+	modelJSON
+	IncludedBy []string `json:"included_by,omitempty"`
+}
+
+type unresolvedJSON struct {
+	Kind         model.SourceKind `json:"kind"`
+	Name         string           `json:"name"`
+	ReferencedBy string           `json:"referenced_by"`
+	Reason       model.Reason     `json:"reason"`
 }
 
 func trimEntries(entries []string) []string {
@@ -57,6 +81,45 @@ func newModelJSON(summary *model.Summary) modelJSON {
 	}
 }
 
+// newModelJSONForFlags is newModelJSON with the fields that --locations adds.
+func newModelJSONForFlags(summary *model.Summary) modelJSON {
+	out := newModelJSON(summary)
+	if modelLocations {
+		out.Methods = trimEntries(summary.Methods)
+		out.Locations = &summary.Locations
+	}
+	return out
+}
+
+func runModelInherited(cmd *cobra.Command, root string, cfg config.Config, modelPath string) error {
+	result, err := model.ParseInherited(modelPath, root, cfg)
+	if err != nil {
+		return fmt.Errorf("parsing model: %w", err)
+	}
+	var warnings []jsonWarning
+	for _, file := range result.Files {
+		warnings = append(warnings, syntaxWarnings(root, file.Path, file.ParseErrors)...)
+	}
+	printWarnings(cmd, warnings)
+
+	if !jsonFlag {
+		fmt.Print(model.FormatInherited(result, modelLocations, stdoutStyler()))
+		return nil
+	}
+	out := inheritedModelJSON{
+		modelJSON:  newModelJSONForFlags(result.Model),
+		Inherited:  make([]sourceJSON, 0, len(result.Sources)),
+		Unresolved: make([]unresolvedJSON, 0, len(result.Unresolved)),
+	}
+	for _, s := range result.Sources {
+		out.Inherited = append(out.Inherited, sourceJSON{Kind: s.Kind, modelJSON: newModelJSONForFlags(s.Summary), IncludedBy: s.IncludedBy})
+	}
+	for _, u := range result.Unresolved {
+		out.Unresolved = append(out.Unresolved, unresolvedJSON(u))
+	}
+	return printJSON(cmd, out, warnings...)
+}
+
 var modelCmd = &cobra.Command{
 	Use:   "model <name>",
 	Short: "Compact model structure summary",
@@ -71,7 +134,11 @@ model when no model has that exact name.
 
 --locations adds the line numbers of each entry. It also lists the public
 instance methods and all class methods. For private methods, such as most
-callback targets, use "rails-kit skeleton".`,
+callback targets, use "rails-kit skeleton".
+
+--inherited also shows what the model gets from its parent classes and
+included concerns, one block per class or module, and lists those that are not
+in the project, such as a parent from a gem.`,
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -85,6 +152,10 @@ callback targets, use "rails-kit skeleton".`,
 			return coded(codeNotFound, fmt.Errorf("resolving model: %w", err))
 		}
 
+		if modelInherited {
+			return runModelInherited(cmd, root, cfg, modelPath)
+		}
+
 		summary, err := model.Parse(modelPath, root, cfg.ModelsPath)
 		if err != nil {
 			return fmt.Errorf("parsing model: %w", err)
@@ -93,12 +164,7 @@ callback targets, use "rails-kit skeleton".`,
 		printWarnings(cmd, warnings)
 
 		if jsonFlag {
-			out := newModelJSON(summary)
-			if modelLocations {
-				out.Methods = trimEntries(summary.Methods)
-				out.Locations = &summary.Locations
-			}
-			return printJSON(cmd, out, warnings...)
+			return printJSON(cmd, newModelJSONForFlags(summary), warnings...)
 		}
 
 		if modelLocations {
@@ -114,4 +180,5 @@ callback targets, use "rails-kit skeleton".`,
 func init() {
 	rootCmd.AddCommand(modelCmd)
 	modelCmd.Flags().BoolVar(&modelLocations, "locations", false, "Show line numbers and list methods")
+	modelCmd.Flags().BoolVar(&modelInherited, "inherited", false, "Include declarations from parent classes and concerns")
 }

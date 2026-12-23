@@ -169,6 +169,7 @@ rails-kit model user
 rails-kit model order_item
 rails-kit model app/models/user.rb
 rails-kit model user --locations
+rails-kit model user --inherited
 rails-kit model user --json
 ```
 
@@ -195,6 +196,53 @@ Methods:
 ```
 
 The lines cover the whole declaration, including a block. If its last argument is a heredoc, the heredoc's text is not counted. The table name and the parent class have no line. Methods are the public instance methods and all class methods of the model itself, without those of nested classes. For private methods, such as most callback targets, use [`skeleton`](#skeleton).
+
+`--inherited` also follows the parent classes and included concerns that are in the project. The model is shown as without the flag, then comes one block for each of them, and then a list of what was not followed:
+
+```text
+Admin < User (app/models/admin.rb)
+========================================
+
+Concerns:
+  Auditable
+
+Associations:
+  has_many :permissions
+
+Auditable, included by Admin (app/models/concerns/auditable.rb)
+========================================
+
+Associations:
+  has_many :audit_logs
+
+User < ApplicationRecord (app/models/user.rb)
+========================================
+
+Concerns:
+  Sluggable::Model
+
+Associations:
+  has_many :posts, dependent: destroy
+
+ApplicationRecord < ActiveRecord::Base (app/models/application_record.rb)
+========================================
+
+  (no declarations)
+
+Not followed:
+  Sluggable::Model, included by User: not found in the project
+```
+
+- **Order:** the model, its concerns, its parent, the parent's concerns, and so on. This is an order for reading. Rails runs the callbacks of a parent before those of the model.
+- **Repeated concerns** have one block that names every class or module including them. It is placed at the topmost class, where Rails applies the concern.
+- **Declarations are not merged.** If the model and its parent both declare `has_many :posts`, both are shown, and `skip_callback` and similar calls are not evaluated. A `self.table_name` is shown in the block that sets it.
+- **What counts:** for a parent, its class body. For a concern, `included do` and `class_eval` or `instance_eval` blocks in `def self.included`, and other modules included directly in a module with `extend ActiveSupport::Concern`. Methods, nested classes, `prepend` and `extend` are not followed. `(no declarations)` means that the file was read and has no entries of the kinds that `model` shows.
+- **The model's own file:** a parent or module defined there has no block, because its declarations are already listed with the model. Its own parent and includes are followed.
+- **Not followed:** constants that are not in the project, such as a parent from a gem, or that are defined dynamically, such as `Struct.new(:a)`. This is not an error, and the exit status is 0. Constants of Rails itself, such as `ActiveRecord::Base`, are not listed.
+
+Constants are looked up like in Ruby, so `class Admin::Order < Base` uses `::Base`, while `module Admin; class Order < Base` tries `Admin::Base` first. The file is found by the Rails naming conventions in `models_path`, `model_concerns_path` and all `app/*` and `app/*/concerns` directories, and it must define exactly that constant. Classes in `lib`, engines and packs, custom inflections (`OAuth` in `oauth.rb`) and collapsed directories are reported as not found. So are constants that `A::B` takes from a parent of `A`.
+
+`--inherited` and `--locations` can be combined. The lines then refer to the file in the title of the block.
 
 ## `context`
 
