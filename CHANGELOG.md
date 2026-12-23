@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `locales --missing cs --against en` lists the keys that `en` has and `cs` lacks, and translations whose placeholders differ, such as `%{name}`. It allows for languages with different plural forms. With `--check` it exits with status 1 when it finds something, so it can run in CI. The `--json` error code for that is `check_failed`.
+
 ### Changed
 
 - `skeleton` accepts plural model names such as `users` or `Admin::Dashboards`, like `model` and `related` already do.

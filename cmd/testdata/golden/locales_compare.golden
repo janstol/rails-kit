@@ -1,0 +1,13 @@
+Missing in cs (2):
+  orders.empty
+  orders.index.title
+
+Different structure in cs (1):
+  orders.status
+
+Different placeholders in cs (2):
+  orders.greeting
+    missing: name
+    unexpected: username
+  orders.items.few
+    missing: name

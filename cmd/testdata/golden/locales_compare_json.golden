@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "command": "locales",
+  "data": {
+    "locale": "cs",
+    "against": "en",
+    "missing": [
+      "orders.empty",
+      "orders.index.title"
+    ],
+    "type_mismatches": [
+      "orders.status"
+    ],
+    "placeholders": [
+      {
+        "path": "orders.greeting",
+        "missing": [
+          "name"
+        ],
+        "unexpected": [
+          "username"
+        ]
+      },
+      {
+        "path": "orders.items.few",
+        "missing": [
+          "name"
+        ],
+        "unexpected": []
+      }
+    ]
+  }
+}

@@ -19,6 +19,8 @@ empty, and exits with status 1:
 { "schema_version": 1, "command": "model", "error": { "code": "not_found", "message": "model \"nope\" not found" } }
 ```
 
+**Exception:** when a check requested with `--check` finds problems, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
+
 `command` is the invoked subcommand's name (e.g. `model`, `schema`, `gem` — not `rails-kit`).
 
 **Known limitation:** if cobra's own flag parsing fails before `--json` can be read (e.g. an
@@ -58,6 +60,7 @@ rather than a fabricated taxonomy.
 | `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous, or a `routes` filter matched nothing; for named lookups, the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
+| `check_failed` | A check requested with `--check` found problems; the report is on stdout |
 | `internal` | Fallback for any error not covered above |
 
 ## Commands and their `data` shapes
@@ -154,6 +157,14 @@ Detail mode:
 `value` mirrors whatever the locale tree holds at that scope — an object, a string, or another
 nested structure. No fixed schema beyond "valid JSON." `value` is always string-keyed, whatever
 the YAML source used.
+
+Comparison mode, with `--missing cs --against en`:
+
+```json
+{ "locale": "cs", "against": "en", "missing": ["orders.empty"], "type_mismatches": [], "placeholders": [ { "path": "orders.greeting", "missing": ["name"], "unexpected": ["username"] } ] }
+```
+
+Paths leave out the locale. All lists are sorted and are `[]` when empty. With `--check`, problems also produce a `check_failed` error on stderr.
 
 ### `gem`
 

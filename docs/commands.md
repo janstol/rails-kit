@@ -79,6 +79,8 @@ Rails metadata entries are hidden. Scalar ERB-derived values are represented as 
 rails-kit locales
 rails-kit locales en.views.users
 rails-kit locales en.activerecord.models --json
+rails-kit locales --missing cs --against en
+rails-kit locales --missing cs --against en --check
 ```
 
 With no scope, lists navigable nested map scopes. With a scope, returns the subtree or leaf value. Composite values use a YAML-like multiline format in human output.
@@ -86,6 +88,26 @@ With no scope, lists navigable nested map scopes. With a scope, returns the subt
 Non-string YAML keys (numbers, booleans, `null`, dates) are addressed by their text form, so `locales en.status.404` works.
 
 A scope always starts with the locale, while keys in code are written without it (`t("views.users.title")`), so look that one up as `en.views.users.title`. A scope given without the prefix fails with a hint naming the prefixed scopes that exist (`did you mean 'en.views.users.title'?`), or the available locales if none do.
+
+### Missing translations
+
+`--missing cs --against en` checks `cs` against the reference `en` and reports three kinds of problems, sorted by key:
+
+- **Missing:** `en` has a translation and `cs` has none, or only `null`. An empty string counts as translated.
+- **Different structure:** one locale has a value where the other has nested keys.
+- **Different placeholders:** the names in `%{name}` or `%<name>.2f` differ. Order, repetition and number format don't matter, and an escaped `%%{name}` is text. Translations that link to another key, such as `:other.key`, are not compared.
+
+Keys that exist only in `cs` are not reported. Swap the locales to find them.
+
+Languages use different plural forms, so for a translation with plural forms (`one`, `few`, `other` and so on) only `other` is required. A form may leave out `%{count}`, as in `one: "One item"`. The command does not check whether a language has all the forms it needs.
+
+The exit status is 0 even if problems are found. With `--check` it is 1, which suits CI:
+
+```yaml
+- run: rails-kit locales --missing cs --against en --check
+```
+
+Only YAML files in the configured locales directory are compared. Translations from gems such as `rails-i18n`, `.rb` locale files and fallbacks are not considered, so a key that only a gem translates is reported as missing if the project defines it in `en`.
 
 ## `model`
 

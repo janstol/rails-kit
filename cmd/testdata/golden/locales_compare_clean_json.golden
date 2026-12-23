@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "command": "locales",
+  "data": {
+    "locale": "de",
+    "against": "en",
+    "missing": [],
+    "type_mismatches": [],
+    "placeholders": []
+  }
+}

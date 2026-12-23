@@ -1,0 +1,11 @@
+en:
+  orders:
+    empty: No orders
+    greeting: "Hello %{name}"
+    discount: "100%% of %{total}"
+    index:
+      title: Orders
+    status: Status
+    items:
+      one: "One item for %{name}"
+      other: "%{count} items for %{name}"

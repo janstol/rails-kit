@@ -14,6 +14,7 @@ const (
 	codeNotFound        = "not_found"
 	codeInvalidArgument = "invalid_argument"
 	codeParseError      = "parse_error"
+	codeCheckFailed     = "check_failed"
 	codeInternal        = "internal"
 )
 

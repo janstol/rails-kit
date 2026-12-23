@@ -17,7 +17,7 @@ model: haiku
 - `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
-- `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`
+- `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`; with `--missing`/`--against` → `{ locale, against, missing, type_mismatches, placeholders: [{ path, missing, unexpected }] }`
 - `gem` (no args) → `{ gems: [{ name, version }] }`; with name → `{ name, version, source, source_url, revision?, branch?, tag?, ref?, dependencies? }`
 - `concerns` (no args) → `{ model_concerns, controller_concerns }`; with name → `{ name, path, type, methods, class_methods, has_included_block, has_class_methods_block }`
 - `controllers` (no args) → `{ controllers: [...] }`; with name → `{ class_name, parent_class?, rel_path, filters?, rescue_from?, helper_methods?, layout?, respond_to?, strong_params?, actions? }`
@@ -43,6 +43,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Find all files related to a model before starting work | `rails-kit related` |
 | Inspect test fixtures for a model | `rails-kit fixtures` |
 | Look up a locale key or browse translation scopes | `rails-kit locales` |
+| Find missing translations or differing placeholders between two locales | `rails-kit locales --missing cs --against en` |
 | Understand a model's associations, scopes, validations | `rails-kit model` |
 | Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
@@ -150,6 +151,8 @@ rails-kit locales en.views.users           # show all keys under en.views.users
 rails-kit locales en.activerecord.models   # show model name translations
 rails-kit locales en.activerecord.attributes.user  # show User attribute labels
 rails-kit locales en.time.formats          # show time format strings
+rails-kit locales --missing cs --against en          # keys cs lacks and placeholders that differ
+rails-kit locales --missing cs --against en --check  # same, but exit 1 if anything is found
 ```
 
 A scope always starts with the locale. Keys in code are written without it (`t("views.users.title")`), so prepend it when looking one up: `rails-kit locales en.views.users.title`. Without the prefix the lookup fails with `'views' is not a locale ... did you mean 'en.views.users.title'?`; that means the prefix is missing, not the key, so rerun with the suggested scope.
@@ -160,6 +163,9 @@ Keys are sorted alphabetically (differs from YAML insertion order). Arrays and n
 1. `rails-kit locales` -- see what scopes exist
 2. `rails-kit locales en.views.users` -- check existing keys in the target scope
 3. Add the new key in the correct place
+4. `rails-kit locales --missing cs --against en` -- check that the other locale has it too, with the same placeholders
+
+`--missing` reads only YAML files in the project. Translations that come from gems such as `rails-i18n` are not seen, so check before adding a key that a gem may already translate. It also does not check whether a language has all the plural forms it needs.
 
 ---
 

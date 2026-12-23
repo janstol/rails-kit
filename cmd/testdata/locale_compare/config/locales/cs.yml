@@ -1,0 +1,10 @@
+cs:
+  orders:
+    greeting: "Dobrý den, %{username}"
+    discount: "100%% z %{total}"
+    status:
+      paid: Zaplaceno
+    items:
+      one: "Jedna položka pro %{name}"
+      few: "%{count} položky"
+      other: "%{count} položek pro %{name}"

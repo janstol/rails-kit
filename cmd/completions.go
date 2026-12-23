@@ -273,6 +273,11 @@ func completeLocalesScope(_ *cobra.Command, _ []string, toComplete string) ([]st
 	return keys, cobra.ShellCompDirectiveNoFileComp
 }
 
+// completeLocaleNames completes a flag that takes a locale.
+func completeLocaleNames(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+	return completeLocalesScope(cmd, args, "")
+}
+
 func sortedTopLevelKeys(merged map[string]interface{}) []string {
 	keys := make([]string, 0, len(merged))
 	for k := range merged {
