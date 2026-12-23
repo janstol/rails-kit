@@ -178,7 +178,7 @@ rails-kit model user --json
 
 Summarizes the class, parent, custom table name, concerns, associations, validations, scopes, callbacks, enums, and delegates. Parsing is static, AST-backed by Prism, and intentionally compact. Recoverable Ruby syntax errors produce line-specific warnings on stderr while successfully recovered fields remain on stdout, including in JSON mode.
 
-When no model has the exact name given, a plural name (a table name such as `users` or `order_items`, or `Admin::Dashboards`) falls back to the singular model, using the same inflections as `fixtures`. A model whose own name is plural still resolves to itself, and `.rb` paths are never rewritten.
+When no model has the exact name given, a plural name (a table name such as `users` or `order_items`, or `Admin::Dashboards`) falls back to the singular model, using the built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md) first and then the default rules of Rails. A model whose own name is plural still resolves to itself, and `.rb` paths are never rewritten.
 
 Concerns has one entry per included module, so `include A, B` gives two. The framework modules `ActiveModel`, `ActiveRecord`, `ActiveSupport`, `Devise`, `Comparable` and `Enumerable` are left out. An argument that is not a constant is shown as its source, such as `Registry.lookup(:a, :b)`.
 

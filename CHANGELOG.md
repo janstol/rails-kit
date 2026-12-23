@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `routes --json` includes routes without a verb, which Rails prints for `match ... via: :all` and `mount`. They used to be left out.
 - `routes` says that `rails routes` timed out instead of only `signal: killed`.
 - `model` and `context` ignore a `self.table_name` in a nested class or in another class of the same file. It used to replace the table of the model, or keep `context` from finding one.
+- `model`, `context`, `related` and `skeleton` find models by more plural names, such as `courses`, `houses`, `cases` and `movies`. `related` does so for file paths too, such as `houses_controller.rb` or `courses.yml`. If the built-in rules give no existing model, the singular that Rails uses is tried as well.
 
 ## [0.9.0] - 2026-12-23
 

@@ -667,3 +667,60 @@ func TestResolveLookup_PluralName(t *testing.T) {
 		t.Fatalf("plural = %q, want order_items", plural)
 	}
 }
+
+func TestResolveLookup_RailsSingulars(t *testing.T) {
+	tests := []struct {
+		name       string
+		cfg        config.Config
+		models     []string
+		input      string
+		wantName   string
+		wantPlural string
+	}{
+		{"name", defaultLookupTestConfig(), []string{"course"}, "courses", "course", "courses"},
+		{"controller", defaultLookupTestConfig(), []string{"house"}, "app/controllers/houses_controller.rb", "house", "houses"},
+		{"namespaced controller", defaultLookupTestConfig(), []string{"admin/movie", "movie"}, "app/controllers/admin/movies_controller.rb", "admin/movie", "movies"},
+		{"nested view", defaultLookupTestConfig(), []string{"admin/house", "admin"}, "app/views/admin/houses/shared/_form.html.erb", "admin/house", "houses"},
+		{"service before shorter model", defaultLookupTestConfig(), []string{"movie", "movie_case"}, "app/services/movie_cases_export_service.rb", "movie_case", "movie_cases"},
+		{"yml fixture", defaultLookupTestConfig(), []string{"course"}, "test/fixtures/courses.yml", "course", "courses"},
+		{"yaml fixture", defaultLookupTestConfig(), []string{"admin/case"}, "test/fixtures/admin/cases.yaml", "admin/case", "cases"},
+		{"spec fixture", defaultLookupTestConfig(), []string{"response"}, "spec/fixtures/responses.yml", "response", "responses"},
+		{"bare fixture", defaultLookupTestConfig(), []string{"admin/house"}, "houses.yml", "admin/house", "houses"},
+		{"existing singular wins", defaultLookupTestConfig(), []string{"ax", "axis"}, "app/controllers/axes_controller.rb", "ax", "axes"},
+		{"existing singular of a fixture wins", defaultLookupTestConfig(), []string{"ax", "axis"}, "test/fixtures/axes.yml", "ax", "axes"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, name := range tc.models {
+				testutil.WriteFile(t, filepath.Join(root, "app", "models", filepath.FromSlash(name)+".rb"), "")
+			}
+			name, plural, err := related.ResolveLookup(root, tc.cfg, tc.input, pluralize.Default())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name != tc.wantName || plural != tc.wantPlural {
+				t.Errorf("got %q and %q, want %q and %q", name, plural, tc.wantName, tc.wantPlural)
+			}
+		})
+	}
+}
+
+func TestResolveLookup_SingularErrors(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"user", "billing/movie", "crm/movie"} {
+		testutil.WriteFile(t, filepath.Join(root, "app", "models", filepath.FromSlash(name)+".rb"), "")
+	}
+	p := pluralize.New(map[string]string{"": "blank"})
+	for input, want := range map[string]string{
+		"app/controllers/houses_controller.rb":  "(tried: hous, house)",
+		"app/controllers/widgets_controller.rb": "(tried: widget)",
+		"test/fixtures/houses.yml":              "model file not found for 'hous'",
+		"test/fixtures/movies.yml":              "ambiguous model name 'movie'",
+		"test/fixtures/blank.yml":               "model file not found",
+	} {
+		if _, _, err := related.ResolveLookup(root, defaultLookupTestConfig(), input, p); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want an error with %q", input, err, want)
+		}
+	}
+}

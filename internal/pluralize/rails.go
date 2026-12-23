@@ -2,6 +2,7 @@ package pluralize
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -62,7 +63,7 @@ var railsSingularRules = sync.OnceValue(func() []singularRule {
 	return compiled
 })
 
-// SingularizeLikeRails returns the singular that Rails uses for names such as route helpers. Configured plurals take precedence over the default rules of Active Support. Unlike Singularize, it can return odd forms such as "canvase" for "canvases", so it is not meant for looking up files or tables.
+// SingularizeLikeRails returns the singular that Rails uses for names such as route helpers. Configured plurals take precedence over the default rules of Active Support. Unlike Singularize, it can return odd forms such as "canvase" for "canvases", so do not use it alone to look up files or tables. SingularCandidates combines both.
 func (p *Pluralizer) SingularizeLikeRails(word string) string {
 	if singular, ok := p.configured[strings.ToLower(word)]; ok {
 		if strings.EqualFold(singular, word) {
@@ -79,4 +80,16 @@ func (p *Pluralizer) SingularizeLikeRails(word string) string {
 		}
 	}
 	return word
+}
+
+// SingularCandidates returns the possible singular forms of word for looking up files, the preferred one first: the result of Singularize, then the one of Rails if it differs. The result can contain word itself.
+func (p *Pluralizer) SingularCandidates(word string) []string {
+	lower := strings.ToLower(word)
+	var candidates []string
+	for _, singular := range []string{p.Singularize(lower), p.SingularizeLikeRails(lower)} {
+		if singular != "" && !slices.Contains(candidates, singular) {
+			candidates = append(candidates, singular)
+		}
+	}
+	return candidates
 }

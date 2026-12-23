@@ -1,6 +1,7 @@
 package pluralize_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/janstol/rails-kit/internal/pluralize"
@@ -151,5 +152,20 @@ func TestSingularizeLikeRails(t *testing.T) {
 	}
 	if got := pluralize.Default().SingularizeLikeRails("canvases"); got != "canvase" {
 		t.Errorf("without a configured plural, canvases = %q, want canvase", got)
+	}
+}
+
+func TestSingularCandidates(t *testing.T) {
+	p := pluralize.New(map[string]string{"curriculum": "curricula", "campus": "campus", "atlas": "atlases", "": "blank"})
+	for in, want := range map[string][]string{
+		"users": {"user"}, "user": {"user"}, "people": {"person"}, "Users": {"user"},
+		"courses": {"courses", "course"}, "responses": {"responses", "response"}, "houses": {"hous", "house"}, "cases": {"cas", "case"}, "movies": {"movy", "movie"},
+		"media": {"media", "medium"}, "canvases": {"canvas", "canvase"}, "news": {"new", "news"},
+		"curricula": {"curriculum"}, "campus": {"campus"}, "atlases": {"atlas"},
+		"blank": nil, "": nil,
+	} {
+		if got := p.SingularCandidates(in); !slices.Equal(got, want) {
+			t.Errorf("SingularCandidates(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

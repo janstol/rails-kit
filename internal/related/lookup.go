@@ -80,10 +80,10 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 		return strings.TrimSuffix(filepath.ToSlash(rel), ".rb"), nil
 	}
 	if rel, ok := trimInputPrefix(root, input, cfg.FixturesPath); ok && (strings.HasSuffix(rel, ".yml") || strings.HasSuffix(rel, ".yaml")) {
-		return FixtureModelName(filepath.ToSlash(rel), p), nil
+		return resolveFixtureModel(root, cfg.ModelsPath, filepath.ToSlash(rel), p), nil
 	}
 	if rel, ok := trimInputPrefix(root, input, cfg.SpecFixturesPath); ok && (strings.HasSuffix(rel, ".yml") || strings.HasSuffix(rel, ".yaml")) {
-		return FixtureModelName(filepath.ToSlash(rel), p), nil
+		return resolveFixtureModel(root, cfg.ModelsPath, filepath.ToSlash(rel), p), nil
 	}
 
 	cleaned := NormalizeInput(input)
@@ -95,7 +95,7 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 	}
 
 	if (strings.HasSuffix(cleanedSlash, ".yml") || strings.HasSuffix(cleanedSlash, ".yaml")) && !strings.Contains(cleanedSlash, "/") {
-		return FixtureModelName(cleanedSlash, p), nil
+		return resolveFixtureModel(root, cfg.ModelsPath, cleanedSlash, p), nil
 	}
 
 	type pathRule struct {
@@ -177,10 +177,10 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 			return StemCandidates(rel, "_service_test.rb", p)
 		}},
 		{prefix: cfg.FixturesPath, resolve: func(rel string) []string {
-			return []string{FixtureModelName(rel, p)}
+			return FixtureCandidates(rel, p)
 		}},
 		{prefix: cfg.SpecFixturesPath, resolve: func(rel string) []string {
-			return []string{FixtureModelName(rel, p)}
+			return FixtureCandidates(rel, p)
 		}},
 		{prefix: cfg.ViewsPath, resolve: func(rel string) []string {
 			return ViewCandidates(rel, p)
@@ -248,12 +248,16 @@ func ResourceCandidates(rel, suffix string, p *pluralize.Pluralizer) []string {
 		return nil
 	}
 	trimmed := strings.TrimSuffix(filepath.ToSlash(rel), suffix)
-	dir := filepath.Dir(trimmed)
-	base := p.Singularize(filepath.Base(trimmed))
-	if dir == "." {
-		return []string{base}
+	return singularPaths(filepath.Dir(trimmed), filepath.Base(trimmed), p)
+}
+
+// singularPaths returns dir joined with each possible singular of base, the preferred one first.
+func singularPaths(dir, base string, p *pluralize.Pluralizer) []string {
+	var paths []string
+	for _, singular := range p.SingularCandidates(base) {
+		paths = append(paths, filepath.ToSlash(filepath.Join(dir, singular)))
 	}
-	return []string{filepath.ToSlash(filepath.Join(dir, base))}
+	return paths
 }
 
 // StemCandidates returns model name candidates from a service/former path by
@@ -268,14 +272,7 @@ func StemCandidates(rel, suffix string, p *pluralize.Pluralizer) []string {
 	parts := strings.Split(stem, "_")
 	var candidates []string
 	for i := len(parts); i >= 1; i-- {
-		candidateBase := p.Singularize(strings.Join(parts[:i], "_"))
-		candidate := candidateBase
-		if dir != "." {
-			candidate = filepath.ToSlash(filepath.Join(dir, candidateBase))
-		}
-		if !slices.Contains(candidates, candidate) {
-			candidates = append(candidates, candidate)
-		}
+		candidates = append(candidates, singularPaths(dir, strings.Join(parts[:i], "_"), p)...)
 	}
 	return candidates
 }
@@ -289,29 +286,31 @@ func ViewCandidates(rel string, p *pluralize.Pluralizer) []string {
 	}
 	var candidates []string
 	for i := len(parts) - 1; i >= 0; i-- {
-		resource := p.Singularize(parts[i])
-		candidate := resource
-		if i > 0 {
-			candidate = filepath.ToSlash(filepath.Join(filepath.Join(parts[:i]...), resource))
-		}
-		if !slices.Contains(candidates, candidate) {
-			candidates = append(candidates, candidate)
-		}
+		candidates = append(candidates, singularPaths(filepath.Join(parts[:i]...), parts[i], p)...)
 	}
 	return candidates
 }
 
-// FixtureModelName maps a fixture file path (relative) to its model name.
-func FixtureModelName(rel string, p *pluralize.Pluralizer) string {
+// resolveFixtureModel returns the first candidate for a fixture path that names a model. An ambiguous candidate ends the search, and if there is no model, the preferred candidate is returned, so that the caller reports the error for it.
+func resolveFixtureModel(root, modelsPath, rel string, p *pluralize.Pluralizer) string {
+	candidates := FixtureCandidates(rel, p)
+	for _, candidate := range candidates {
+		if _, err := model.Find(root, modelsPath, candidate); err == nil || model.IsAmbiguousError(err) {
+			return candidate
+		}
+	}
+	if len(candidates) == 0 { // a word configured with an empty singular
+		return ""
+	}
+	return candidates[0]
+}
+
+// FixtureCandidates returns model name candidates from a fixture file path (relative).
+func FixtureCandidates(rel string, p *pluralize.Pluralizer) []string {
 	slashed := filepath.ToSlash(rel)
 	slashed = strings.TrimSuffix(slashed, ".yml")
 	trimmed := strings.TrimSuffix(slashed, ".yaml")
-	dir := filepath.Dir(trimmed)
-	base := p.Singularize(filepath.Base(trimmed))
-	if dir == "." {
-		return base
-	}
-	return filepath.ToSlash(filepath.Join(dir, base))
+	return singularPaths(filepath.Dir(trimmed), filepath.Base(trimmed), p)
 }
 
 // NormalizeInput cleans a user-provided path string.

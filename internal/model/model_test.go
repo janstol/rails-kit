@@ -942,3 +942,57 @@ func TestParse_AssociationOptionsComeFromDirectArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveName_RailsSingularFallback(t *testing.T) {
+	p := pluralize.New(map[string]string{"syllabus": "syllabi"})
+	tests := []struct {
+		name   string
+		models []string
+		input  string
+		want   string
+	}{
+		{"courses", []string{"course"}, "courses", "course"},
+		{"houses", []string{"house"}, "houses", "house"},
+		{"cases", []string{"case"}, "cases", "case"},
+		{"movies", []string{"movie"}, "movies", "movie"},
+		{"responses", []string{"response"}, "responses", "response"},
+		{"last word", []string{"survey_response"}, "SurveyResponses", "survey_response"},
+		{"namespace", []string{"admin/house", "house"}, "Admin::Houses", "admin/house"},
+		{"canvases", []string{"canvas"}, "canvases", "canvas"},
+		{"media", []string{"media", "medium"}, "media", "media"},
+		{"medium", []string{"medium"}, "media", "medium"},
+		{"irregular", []string{"person"}, "people", "person"},
+		{"configured", []string{"syllabus"}, "syllabi", "syllabus"},
+		{"plural file wins", []string{"house", "houses"}, "houses", "houses"},
+		{"existing singular wins", []string{"axe", "ax", "axis"}, "axes", "ax"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, name := range tc.models {
+				testutil.WriteFile(t, filepath.Join(dir, "app", "models", filepath.FromSlash(name)+".rb"), "")
+			}
+			got, err := model.ResolveName(dir, "app/models", tc.input, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := filepath.Join(dir, "app", "models", filepath.FromSlash(tc.want)+".rb"); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+
+	dir := t.TempDir()
+	for _, name := range []string{"course", "billing/house", "crm/house"} {
+		testutil.WriteFile(t, filepath.Join(dir, "app", "models", filepath.FromSlash(name)+".rb"), "")
+	}
+	if _, err := model.ResolveName(dir, "app/models", "houses", p); !model.IsAmbiguousError(err) {
+		t.Errorf("houses: got %v, want an ambiguous-model error", err)
+	}
+	if _, err := model.ResolveName(dir, "app/models", "app/models/courses.rb", p); err == nil {
+		t.Error("courses.rb: got a match, want an error")
+	}
+	if _, err := model.ResolveName(dir, "app/models", "coarses", p); err == nil || !strings.Contains(err.Error(), "'coarses'; did you mean 'course'?") {
+		t.Errorf("coarses: got %v, want an error with the name as given and a hint", err)
+	}
+}
