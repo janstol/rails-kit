@@ -358,7 +358,7 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 	if declaration.redirect != nil {
 		helper := declaration.helper
 		if helper != "" {
-			helper = frame.helperPrefix + helper
+			helper = verbHelper(helper, mode, frame)
 		}
 		return RouteEntry{
 			Prefix:           helper,
@@ -374,11 +374,10 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 	}
 
 	helper := declaration.helper
-	if helper != "" {
-		helper = frame.helperPrefix + helper
-	} else {
-		helper = inferredVerbHelper(action, mode, frame)
+	if helper == "" {
+		helper = action
 	}
+	helper = verbHelper(helper, mode, frame)
 	return RouteEntry{
 		Prefix:           helper,
 		Verb:             declaration.verb,
@@ -476,22 +475,23 @@ func routeActionFromPath(routePath string) string {
 	return strings.TrimPrefix(action, ":")
 }
 
-func inferredVerbHelper(action, mode string, frame routeFrame) string {
+// verbHelper builds the helper of a verb route from its `as:` name or action. Like Rails, it puts the name before the resource for member and collection routes and after it for routes nested in a resource.
+func verbHelper(name, mode string, frame routeFrame) string {
 	switch mode {
 	case "member":
 		if frame.memberHelper != "" {
-			return action + "_" + frame.memberHelper
+			return name + "_" + frame.memberHelper
 		}
 	case "collection":
 		if frame.collectionHelper != "" {
-			return action + "_" + frame.collectionHelper
+			return name + "_" + frame.collectionHelper
 		}
 	case "resource":
 		if frame.memberHelper != "" {
-			return frame.memberHelper + "_" + action
+			return frame.memberHelper + "_" + name
 		}
 	}
-	return frame.helperPrefix + action
+	return frame.helperPrefix + name
 }
 
 func expandResources(controller, collectionPath, collectionHelper, memberHelper, param string, actions map[string]bool, singular bool) []RouteEntry {

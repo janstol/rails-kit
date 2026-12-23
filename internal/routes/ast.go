@@ -596,6 +596,9 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	blockFrame.collectionHelper = collectionHelper
 	blockFrame.memberHelper = memberHelper
 	blockFrame.routeMode = "resource"
+	if singularResource {
+		blockFrame.routeMode = "member" // there is no id, so Rails treats routes in the block as member routes
+	}
 	blockFrame.defaultController = resourceController
 
 	if len(options.concerns) > 0 {

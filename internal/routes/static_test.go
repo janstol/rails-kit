@@ -1249,7 +1249,7 @@ end
 		"archive": {"PATCH", "/users/:id/archive", "users", "archive_user"},
 		"preview": {"GET", "/users/:user_id/preview", "users", "user_preview"},
 		"publish": {"POST", "/users/:id/publish", "users", "publish_user"},
-		"find":    {"GET", "/users/lookup", "directory", "user_find_users"},
+		"find":    {"GET", "/users/lookup", "directory", "find_users_users"},
 	}
 	if len(result.Entries) != len(want) {
 		t.Fatalf("got %d routes, want %d: %#v", len(result.Entries), len(want), result.Entries)
@@ -2197,4 +2197,46 @@ func TestParseStatic_DynamicResourceModuleWarns(t *testing.T) {
 	if len(warnings) != 1 || !strings.Contains(warnings[0].Message, "dynamic resource module is not modeled") {
 		t.Errorf("warnings = %+v", warnings)
 	}
+}
+
+func TestParseStatic_VerbHelperOrder(t *testing.T) {
+	assertStaticRows(t, `resource :people, only: [], as: "team", controller: "people" do
+  get :avatar
+  get :photo, as: :pic
+  member { get :badge }
+  collection do
+    get :every, as: :each_one
+  end
+  get :old, on: :member, as: :older
+  get :former, as: :gone, to: redirect("/x")
+  resources :notes, only: :index do
+    get :draft
+  end
+  namespace :inner do
+    get :thing, to: "things#thing"
+  end
+  scope :extra do
+    get :bit
+  end
+end`,
+		"avatar_team GET /people/avatar people#avatar",
+		"pic_team GET /people/photo people#photo",
+		"badge_team GET /people/badge people#badge",
+		"each_one_team GET /people/every people#every",
+		"older_team GET /people/old people#old",
+		"gone_team GET /people/former redirect(301, /x)",
+		"team_notes GET /people/notes notes#index",
+		"team_note_draft GET /people/notes/:note_id/draft notes#draft",
+		"team_inner_thing GET /people/inner/thing inner/things#thing",
+		"bit_team GET /extra/people/bit people#bit",
+	)
+	assertStaticRows(t, `resources :posts, only: [] do
+  get :preview, on: :member, as: :peek
+  get :drafts, on: :collection, as: :unfinished
+  get :plain, as: :simple
+end`,
+		"peek_post GET /posts/:id/preview posts#preview",
+		"unfinished_posts GET /posts/drafts posts#drafts",
+		"post_simple GET /posts/:post_id/plain posts#plain",
+	)
 }
