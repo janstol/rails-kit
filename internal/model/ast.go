@@ -640,25 +640,25 @@ func isWordRune(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_'
 }
 
+// declarationLine strips the line ending from the text but keeps the LF or EOF offset in the original Prism source.
+func declarationLine(src []byte, start int) (string, int) {
+	end := start
+	for end < len(src) && src[end] != '\n' {
+		end++
+	}
+	return strings.TrimSuffix(string(src[start:end]), "\r"), end
+}
+
 func legacyDeclaration(src []byte, offset int) (string, int) {
 	start := offset
 	for start > 0 && src[start-1] != '\n' {
 		start--
 	}
-	end := start
-	for end < len(src) && src[end] != '\n' {
-		end++
-	}
-	line := string(src[start:end])
+	line, end := declarationLine(src, start)
 	indent := leadingIndent(line)
 	joined := line
 	for continuationLine(joined) && end < len(src) {
-		nextStart := end + 1
-		nextEnd := nextStart
-		for nextEnd < len(src) && src[nextEnd] != '\n' {
-			nextEnd++
-		}
-		next := string(src[nextStart:nextEnd])
+		next, nextEnd := declarationLine(src, end+1)
 		if leadingIndent(next) <= indent {
 			break
 		}

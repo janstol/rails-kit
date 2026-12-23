@@ -348,7 +348,7 @@ end
 }
 
 func TestParseStatic_MultilineVerbAndMatchRoutes(t *testing.T) {
-	path := writeRoutesFile(t, `
+	const source = `
 Rails.application.routes.draw do
   get "/items,archived/:id",
       to: "items#show",
@@ -370,22 +370,20 @@ Rails.application.routes.draw do
       ),
       as: :legacy # trailing comment
 end
-`)
-	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Entries) != 3 || len(result.Warnings) != 0 {
-		t.Fatalf("unexpected result: %#v", result)
-	}
+`
 	want := []routes.RouteEntry{
 		{Prefix: "item_preview", Verb: "GET", URIPattern: "/items,archived/:id", ControllerAction: "items#show {id: /[0-9]+/}"},
 		{Prefix: "items", Verb: "PUT|PATCH", URIPattern: "/items", ControllerAction: "items#update"},
 		{Prefix: "legacy", Verb: "GET", URIPattern: "/legacy", ControllerAction: "redirect(302, /items)"},
 	}
-	for index, entry := range result.Entries {
-		if entry != want[index] {
-			t.Errorf("route %d = %#v, want %#v", index, entry, want[index])
+	for _, content := range []string{source, strings.ReplaceAll(source, "\n", "\r\n")} {
+		path := writeRoutesFile(t, content)
+		result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(result.Entries, want) || len(result.Warnings) != 0 {
+			t.Fatalf("unexpected result for %q: %#v", content, result)
 		}
 	}
 }

@@ -196,3 +196,40 @@ func TestContextOnlyCompletion(t *testing.T) {
 		}
 	}
 }
+
+func TestModelAndContextCRLF(t *testing.T) {
+	const source = `class Order < ApplicationRecord
+  validates :number,
+    presence: true
+  delegate :name,
+    to: :account
+end`
+	root := writeContextRoot(t, map[string]string{"app/models/order.rb": strings.ReplaceAll(source, "\n", "\r\n")})
+	const validation = "validates :number, presence"
+	const delegate = "delegate :name, to: :account"
+	out, _, err := runCmdForTest(t, modelCmd, root, []string{"order"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "\r") || strings.Count(out, validation) != 1 || strings.Count(out, delegate) != 1 {
+		t.Errorf("unexpected model text %q", out)
+	}
+
+	out, _, err = runCmdForTestJSON(t, modelCmd, root, []string{"order"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data modelJSON
+	unwrapJSONEnvelope(t, out, "model", &data)
+	if !reflect.DeepEqual(data.Validations, []string{validation}) || !reflect.DeepEqual(data.Delegates, []string{delegate}) {
+		t.Errorf("unexpected model summary %+v", data)
+	}
+
+	stdout, stderr, code := runContext(t, root, "order", "--only=model", "--json")
+	if code != 0 {
+		t.Fatalf("context exited %d: %s", code, stderr)
+	}
+	if got := contextData(t, stdout).Model; !reflect.DeepEqual(got, &data) {
+		t.Errorf("context model = %+v, want %+v", got, data)
+	}
+}

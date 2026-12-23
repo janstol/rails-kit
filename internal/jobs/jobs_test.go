@@ -260,3 +260,20 @@ func parseTempJob(t *testing.T, relPath, content string) *jobs.Summary {
 	}
 	return s
 }
+
+func TestParse_MultilineRetryOn(t *testing.T) {
+	const source = `class SyncJob < ApplicationJob
+  retry_on StandardError,
+    wait: delay(
+      5.seconds
+    ),
+    attempts: 3
+end`
+	want := []string{"  retry_on StandardError, wait: delay( 5.seconds ), attempts: 3"}
+	for _, content := range []string{source, strings.ReplaceAll(source, "\n", "\r\n")} {
+		s := parseTempJob(t, "sync_job.rb", content)
+		if !reflect.DeepEqual(s.RetryOn, want) {
+			t.Errorf("RetryOn = %q, want %q", s.RetryOn, want)
+		}
+	}
+}

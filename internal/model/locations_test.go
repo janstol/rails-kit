@@ -55,7 +55,8 @@ const locationsModel = `class Order < ApplicationRecord
   )
 
   validates :number,
-    presence: true
+    presence: true, # required
+    uniqueness: true
   scope :recent, -> {
     order(:id)
   }
@@ -65,10 +66,11 @@ const locationsModel = `class Order < ApplicationRecord
   after_commit :sync
   enum :status,
     { open: 0 }
-  delegate :name,
+  delegate :name,` + "\t" + `
     to: :account
-end
-`
+  after_save :notify
+  self.table_name = "orders"
+end`
 
 func TestParse_Locations(t *testing.T) {
 	s := parseTempModel(t, "order.rb", locationsModel)
@@ -80,11 +82,11 @@ func TestParse_Locations(t *testing.T) {
 	}{
 		{s.Concerns, l.Concerns, []string{"Searchable @ 2-2", "Auditable @ 3-3"}},
 		{s.Assocs, l.Assocs, []string{"belongs_to :account @ 5-5", "has_many :items, dependent: destroy @ 6-11", "has_many :notes, class_name: Note @ 12-15"}},
-		{s.Valids, l.Valids, []string{"validates :number, presence @ 17-18"}},
-		{s.Scopes, l.Scopes, []string{"recent @ 19-21"}},
-		{s.Callbacks, l.Callbacks, []string{"before_save @ 22-24", "after_commit :sync @ 25-25"}},
-		{s.Enums, l.Enums, []string{"status @ 26-27"}},
-		{s.Delegates, l.Delegates, []string{"delegate :name, to: :account @ 28-29"}},
+		{s.Valids, l.Valids, []string{"validates :number, presence, uniqueness @ 17-19"}},
+		{s.Scopes, l.Scopes, []string{"recent @ 20-22"}},
+		{s.Callbacks, l.Callbacks, []string{"before_save @ 23-25", "after_commit :sync @ 26-26", "after_save :notify @ 31-31"}},
+		{s.Enums, l.Enums, []string{"status @ 27-28"}},
+		{s.Delegates, l.Delegates, []string{"delegate :name,\t to: :account @ 29-30"}},
 		{s.Methods, l.Methods, nil},
 	}
 	for _, section := range sections {
@@ -94,8 +96,8 @@ func TestParse_Locations(t *testing.T) {
 	}
 
 	crlf := parseTempModel(t, "order.rb", strings.ReplaceAll(locationsModel, "\n", "\r\n"))
-	if got, want := locationLines(crlf.Locations), locationLines(s.Locations); !reflect.DeepEqual(got, want) {
-		t.Errorf("CRLF: got %v, want %v", got, want)
+	if !reflect.DeepEqual(crlf, s) {
+		t.Errorf("CRLF summary = %+v\nLF summary = %+v", crlf, s)
 	}
 }
 
