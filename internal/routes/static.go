@@ -55,14 +55,6 @@ type StaticResult struct {
 	Warnings []StaticWarning
 	// SyntaxErrors lists the Ruby syntax errors of all route files in the order the files were read. Only ParseStaticDetailed sets it.
 	SyntaxErrors []StaticWarning
-	// corrupt signals that this result's source statement corrupted the
-	// enclosing block's frame, so the block's subsequent siblings must be
-	// walked at the outer (parent) frame. It mirrors a frame-stack bug in the
-	// old regex scanner: a `namespace :x, defaults: {...} do` line was mistaken
-	// for a malformed inline brace block, and its `end` popped the enclosing
-	// namespace too. It is not serialized and does not affect equality of the
-	// visible fields.
-	corrupt bool
 }
 
 type resourceOptions struct {
@@ -225,7 +217,7 @@ func namespaceRouteFrame(frame routeFrame, name string, declaration scopeDecl) r
 	return frame
 }
 
-func (p *staticParser) expandConcerns(names []string, routesPath string, lineNumber int, frame, outerFrame routeFrame) StaticResult {
+func (p *staticParser) expandConcerns(names []string, routesPath string, lineNumber int, frame routeFrame) StaticResult {
 	var result StaticResult
 	for _, name := range names {
 		concern, ok := p.concerns[name]
@@ -242,7 +234,7 @@ func (p *staticParser) expandConcerns(names []string, routesPath string, lineNum
 		}
 
 		p.activeConcern[name] = true
-		expanded := p.walkStatements(concern.path, concern.src, concern.nodes, frame, outerFrame, nil)
+		expanded := p.walkStatements(concern.path, concern.src, concern.nodes, frame, nil)
 		delete(p.activeConcern, name)
 		result.Entries = append(result.Entries, expanded.Entries...)
 		result.Warnings = append(result.Warnings, expanded.Warnings...)

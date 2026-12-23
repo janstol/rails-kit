@@ -57,36 +57,25 @@ func (p *staticParser) parseFileAST(routesPath string, initialFrame routeFrame) 
 	if result.Value == nil || result.Value.Statements == nil {
 		return StaticResult{}, nil
 	}
-	return p.walkStatements(routesPath, src, result.Value.Statements.Body, initialFrame, initialFrame, result.Errors), nil
+	return p.walkStatements(routesPath, src, result.Value.Statements.Body, initialFrame, result.Errors), nil
 }
 
-// walkStatements dispatches a list of AST statements under one frame,
-// accumulating entries and warnings. outerFrame is the frame one level above
-// the block being walked; when a child returns a result with corrupt set (a
-// malformed-namespace frame-stack bug, see StaticResult.corrupt), the
-// remaining siblings are walked at outerFrame. errs are the file's parse
-// errors, carried along for the unterminated-verb detection.
-func (p *staticParser) walkStatements(routesPath string, src []byte, nodes []parser.Node, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+// walkStatements dispatches a list of AST statements under one frame, accumulating entries and warnings. errs are the file's parse errors, carried along for the unterminated-verb detection.
+func (p *staticParser) walkStatements(routesPath string, src []byte, nodes []parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
 	var result StaticResult
-	current := frame
 	for _, node := range nodes {
 		var child StaticResult
 		switch n := node.(type) {
 		case *parser.IfNode:
-			child = p.handleConditional(routesPath, src, n, current, outerFrame, errs)
+			child = p.handleConditional(routesPath, src, n, frame, errs)
 		case *parser.UnlessNode:
-			child = p.handleConditional(routesPath, src, unlessAsIf(n), current, outerFrame, errs)
+			child = p.handleConditional(routesPath, src, unlessAsIf(n), frame, errs)
 		case *parser.CallNode:
-			child = p.handleCall(routesPath, src, n, current, outerFrame, errs)
+			child = p.handleCall(routesPath, src, n, frame, errs)
 		default:
 			// Unknown top-level construct: ignore.
 		}
 		result.append(child)
-		if child.corrupt {
-			// The enclosing block's frame has been "popped" for the remaining
-			// siblings; continue at the outer frame.
-			current = outerFrame
-		}
 	}
 	return result
 }
@@ -118,11 +107,11 @@ func unlessAsIf(n *parser.UnlessNode) *parser.IfNode {
 // absorbed statement is walked normally. Any other call under a modifier is
 // processed with the condition ignored, matching the old line scanner, which
 // only ever surfaced postfix conditions for mount.
-func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	stmts := prism.BlockStatements(n.Statements)
 	if len(stmts) != 1 {
 		// block if/unless: walk the body, ignoring the condition
-		return p.walkStatements(routesPath, src, stmts, frame, outerFrame, errs)
+		return p.walkStatements(routesPath, src, stmts, frame, errs)
 	}
 	stmt := stmts[0]
 	stmtLine := prism.LineAt(src, stmt.GetLocation().StartOffset)
@@ -138,7 +127,7 @@ func (p *staticParser) handleConditional(routesPath string, src []byte, n *parse
 		if malformed {
 			result := StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, keywordLine, "mount has a malformed postfix condition: "+firstLine(src, n.Location))}}
 			// The absorbed predicate is the next statement; walk it normally.
-			result.append(p.walkOne(routesPath, src, n.Predicate, frame, outerFrame, errs))
+			result.append(p.walkOne(routesPath, src, n.Predicate, frame, errs))
 			return result
 		}
 		if postfix {
@@ -150,39 +139,37 @@ func (p *staticParser) handleConditional(routesPath string, src []byte, n *parse
 
 	// Non-mount modifier (or a block if with a single statement): walk the
 	// statement, ignoring the condition. If the modifier was malformed, also
-	// walk the absorbed predicate so the next line is not lost. The statement's
-	// own corrupt flag (e.g. a postfix-modified malformed namespace) propagates
-	// to the caller via the direct assignment.
-	result := p.walkOne(routesPath, src, stmt, frame, outerFrame, errs)
+	// walk the absorbed predicate so the next line is not lost.
+	result := p.walkOne(routesPath, src, stmt, frame, errs)
 	if malformed {
-		result.append(p.walkOne(routesPath, src, n.Predicate, frame, outerFrame, errs))
+		result.append(p.walkOne(routesPath, src, n.Predicate, frame, errs))
 	}
 	return result
 }
 
 // handleCall dispatches a single route-DSL call node.
-func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	switch call.Name {
 	case "namespace":
-		return p.handleNamespace(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleNamespace(routesPath, src, call, frame, errs)
 	case "member", "collection":
-		return p.handleMemberCollection(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleMemberCollection(routesPath, src, call, frame, errs)
 	case "resources", "resource":
-		return p.handleResources(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleResources(routesPath, src, call, frame, errs)
 	case "scope":
-		return p.handleScope(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleScope(routesPath, src, call, frame, errs)
 	case "controller":
-		return p.handleController(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleController(routesPath, src, call, frame, errs)
 	case "root":
 		return p.handleRoot(routesPath, src, call, frame)
 	case "mount":
 		return p.handleMount(routesPath, src, call, frame)
 	case "draw":
-		return p.handleDraw(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleDraw(routesPath, src, call, frame, errs)
 	case "concern":
 		return p.handleConcern(routesPath, src, call, frame)
 	case "concerns":
-		return p.handleConcerns(routesPath, src, call, frame, outerFrame)
+		return p.handleConcerns(routesPath, src, call, frame)
 	case "get", "post", "put", "patch", "delete", "match":
 		return p.handleVerb(routesPath, src, call, frame, errs)
 	default:
@@ -194,7 +181,7 @@ func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.Ca
 			// push). Reproduce that so routes nested in e.g. `devise_scope` are
 			// not lost.
 			if bn, ok := call.Block.(*parser.BlockNode); ok && blockKind(src, call.Block) == "do" {
-				inner := p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, outerFrame, errs)
+				inner := p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, errs)
 				inner.Warnings = append([]StaticWarning{warning}, inner.Warnings...)
 				return inner
 			}
@@ -204,7 +191,7 @@ func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.Ca
 		// routes are not lost, matching the old scanner's fall-through.
 		if call.Block != nil {
 			if bn, ok := call.Block.(*parser.BlockNode); ok {
-				return p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, outerFrame, errs)
+				return p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, errs)
 			}
 		}
 		return StaticResult{}
@@ -314,14 +301,14 @@ func assocValue(assocs []*parser.AssocNode, key string) parser.Node {
 }
 
 // handleNamespace handles `namespace :name do ... end` and the inline `namespace(:name) { ... }` form, both with options.
-func (p *staticParser) handleNamespace(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleNamespace(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	line := prism.LineAt(src, call.Location.StartOffset)
 	block, ok := call.Block.(*parser.BlockNode)
 	if !ok {
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "namespace requires a literal block: "+firstLine(src, call.Location))}}
 	}
 	if braceMalformed(src, block) {
-		return p.malformedInlineBlock(routesPath, src, call, "namespace", frame, outerFrame, errs)
+		return p.malformedInlineBlock(routesPath, src, call, "namespace", frame, errs)
 	}
 	name, declaration, ok := parseNamespaceDeclarationAST(src, call)
 	if !ok {
@@ -338,7 +325,7 @@ func (p *staticParser) handleNamespace(routesPath string, src []byte, call *pars
 	if declaration.emptyModule {
 		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "namespace without a module depends on the Rails version, its name is used as in Rails 8.1: "+firstLine(src, call.Location)))
 	}
-	result.append(p.walkStatements(routesPath, src, body, namespaceRouteFrame(frame, name, declaration), frame, errs))
+	result.append(p.walkStatements(routesPath, src, body, namespaceRouteFrame(frame, name, declaration), errs))
 	return result
 }
 
@@ -385,7 +372,7 @@ func supportedInlineBody(body []parser.Node) bool {
 // following lines into the unterminated block body, so we walk only the body
 // statements on lines after the block's opening line (the first statement is
 // on the malformed line itself and is skipped).
-func (p *staticParser) malformedInlineBlock(routesPath string, src []byte, call *parser.CallNode, kind string, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) malformedInlineBlock(routesPath string, src []byte, call *parser.CallNode, kind string, frame routeFrame, errs []parser.ParseError) StaticResult {
 	opening := prism.LineAt(src, call.Location.StartOffset)
 	var result StaticResult
 	result.Warnings = append(result.Warnings, staticWarning(routesPath, opening, "malformed inline "+kind+" block"))
@@ -397,38 +384,37 @@ func (p *staticParser) malformedInlineBlock(routesPath string, src []byte, call 
 		if prism.LineAt(src, stmt.GetLocation().StartOffset) <= opening {
 			continue
 		}
-		result.append(p.walkOne(routesPath, src, stmt, frame, outerFrame, errs))
+		result.append(p.walkOne(routesPath, src, stmt, frame, errs))
 	}
 	return result
 }
 
 // walkOne dispatches a single node (used by malformedInlineBlock).
-func (p *staticParser) walkOne(routesPath string, src []byte, node parser.Node, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) walkOne(routesPath string, src []byte, node parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
 	if call, ok := node.(*parser.CallNode); ok {
-		return p.handleCall(routesPath, src, call, frame, outerFrame, errs)
+		return p.handleCall(routesPath, src, call, frame, errs)
 	}
 	if ifn, ok := node.(*parser.IfNode); ok {
-		return p.handleConditional(routesPath, src, ifn, frame, outerFrame, errs)
+		return p.handleConditional(routesPath, src, ifn, frame, errs)
 	}
 	if un, ok := node.(*parser.UnlessNode); ok {
-		return p.handleConditional(routesPath, src, unlessAsIf(un), frame, outerFrame, errs)
+		return p.handleConditional(routesPath, src, unlessAsIf(un), frame, errs)
 	}
 	return StaticResult{}
 }
 
-// walkBlock walks a block body under frame, threading outerFrame for the
-// frame-corruption reproduction (see walkStatements).
-func (p *staticParser) walkBlock(routesPath string, src []byte, block parser.Node, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+// walkBlock walks a block body under frame.
+func (p *staticParser) walkBlock(routesPath string, src []byte, block parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
 	bn, ok := block.(*parser.BlockNode)
 	if !ok {
 		return StaticResult{}
 	}
-	return p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, outerFrame, errs)
+	return p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, errs)
 }
 
 // handleMemberCollection handles `member do`/`collection do` and the inline
 // `member { ... }`/`collection { ... }` brace forms.
-func (p *staticParser) handleMemberCollection(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleMemberCollection(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	kind := call.Name
 	line := prism.LineAt(src, call.Location.StartOffset)
 	args := prism.ArgNodes(call)
@@ -438,7 +424,7 @@ func (p *staticParser) handleMemberCollection(routesPath string, src []byte, cal
 	}
 	if blockKind(src, call.Block) == "brace" {
 		if braceMalformed(src, call.Block) {
-			return p.malformedInlineBlock(routesPath, src, call, kind, frame, outerFrame, errs)
+			return p.malformedInlineBlock(routesPath, src, call, kind, frame, errs)
 		}
 		if len(args) > 0 {
 			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "dynamic inline "+kind+" block is not modeled")}}
@@ -450,16 +436,16 @@ func (p *staticParser) handleMemberCollection(routesPath string, src []byte, cal
 		if !supportedInlineBody(body) {
 			return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "dynamic inline "+kind+" block is not modeled")}}
 		}
-		return p.walkStatements(routesPath, src, body, memberCollectionFrame(frame, kind), frame, errs)
+		return p.walkStatements(routesPath, src, body, memberCollectionFrame(frame, kind), errs)
 	}
 	// do block
 	if len(args) > 0 {
-		return p.walkBlock(routesPath, src, call.Block, frame, outerFrame, errs)
+		return p.walkBlock(routesPath, src, call.Block, frame, errs)
 	}
 	if !frameHasScope(frame, kind) {
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, kind+" block outside a resource was skipped")}}
 	}
-	return p.walkBlock(routesPath, src, call.Block, memberCollectionFrame(frame, kind), frame, errs)
+	return p.walkBlock(routesPath, src, call.Block, memberCollectionFrame(frame, kind), errs)
 }
 
 func frameHasScope(frame routeFrame, kind string) bool {
@@ -481,7 +467,7 @@ func memberCollectionFrame(frame routeFrame, kind string) routeFrame {
 
 // handleResources handles `resources`/`resource` declarations and their
 // nested `do...end` block.
-func (p *staticParser) handleResources(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleResources(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	names := prism.ArgNodes(call)
 	var assocs []*parser.AssocNode
 	if len(names) > 1 {
@@ -586,10 +572,10 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	// Rails runs the block first, then the concerns and then the resource's own routes. The first route with a helper name gets it, so walk them in that order and only list the own routes first.
 	var nested, concerns StaticResult
 	if blockKind(src, call.Block) == "do" {
-		nested = p.walkBlock(routesPath, src, call.Block, blockFrame, frame, errs)
+		nested = p.walkBlock(routesPath, src, call.Block, blockFrame, errs)
 	}
 	if len(options.concerns) > 0 {
-		concerns = p.expandConcerns(options.concerns, routesPath, line, blockFrame, frame)
+		concerns = p.expandConcerns(options.concerns, routesPath, line, blockFrame)
 	}
 
 	entries := p.expandResources(
@@ -678,7 +664,7 @@ func actionSet(actions []string) map[string]bool {
 
 // handleScope handles `scope` blocks. Only `do...end` is modeled; a brace or
 // missing block yields "scope requires a single-line block declaration".
-func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	line := prism.LineAt(src, call.Location.StartOffset)
 	if blockKind(src, call.Block) != "do" {
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "scope requires a single-line block declaration: "+firstLine(src, call.Location))}}
@@ -714,7 +700,7 @@ func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.C
 	if declaration.unsupportedOptions {
 		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "scope options are only partially modeled"))
 	}
-	result.append(p.walkBlock(routesPath, src, call.Block, f, frame, errs))
+	result.append(p.walkBlock(routesPath, src, call.Block, f, errs))
 	return result
 }
 
@@ -826,7 +812,7 @@ func scopeScalar(src []byte, n parser.Node) (string, bool) {
 }
 
 // handleController handles `controller :name do ... end`.
-func (p *staticParser) handleController(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleController(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	line := prism.LineAt(src, call.Location.StartOffset)
 	if blockKind(src, call.Block) != "do" {
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "controller requires a single-line block declaration: "+firstLine(src, call.Location))}}
@@ -842,7 +828,7 @@ func (p *staticParser) handleController(routesPath string, src []byte, call *par
 	cf := frame
 	f := cf
 	f.controller = controller
-	return p.walkBlock(routesPath, src, call.Block, f, frame, errs)
+	return p.walkBlock(routesPath, src, call.Block, f, errs)
 }
 
 // handleRoot handles `root "c#a"` and `root to: ...`. Rails treats it as a GET route for "/" with the name `root`, so only the differences from verb routes are handled here.
@@ -991,7 +977,7 @@ func classifyMountTarget(src []byte, n parser.Node) (target string, receiverTarg
 
 // handleDraw handles `draw :name`/`draw "name"` invocations and the outer
 // `Rails.application.routes.draw do ... end` wrapper.
-func (p *staticParser) handleDraw(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) handleDraw(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	args := prism.ArgNodes(call)
 	line := prism.LineAt(src, call.Location.StartOffset)
 	if len(args) >= 1 {
@@ -1025,7 +1011,7 @@ func (p *staticParser) handleDraw(routesPath string, src []byte, call *parser.Ca
 		return drawn
 	}
 	if call.Block != nil {
-		return p.walkBlock(routesPath, src, call.Block, frame, outerFrame, errs)
+		return p.walkBlock(routesPath, src, call.Block, frame, errs)
 	}
 	return StaticResult{}
 }
@@ -1069,7 +1055,7 @@ func (p *staticParser) handleConcern(routesPath string, src []byte, call *parser
 
 // handleConcerns handles `concerns :name, :other` and `concerns [:name, :other]`
 // invocations, optionally with a trailing options hash.
-func (p *staticParser) handleConcerns(routesPath string, src []byte, call *parser.CallNode, frame, outerFrame routeFrame) StaticResult {
+func (p *staticParser) handleConcerns(routesPath string, src []byte, call *parser.CallNode, frame routeFrame) StaticResult {
 	args := prism.ArgNodes(call)
 	line := prism.LineAt(src, call.Location.StartOffset)
 	var names []string
@@ -1102,7 +1088,7 @@ func (p *staticParser) handleConcerns(routesPath string, src []byte, call *parse
 	if hasOptions {
 		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "route concern invocation options are not modeled"))
 	}
-	result.append(p.expandConcerns(names, routesPath, line, frame, outerFrame))
+	result.append(p.expandConcerns(names, routesPath, line, frame))
 	return result
 }
 
