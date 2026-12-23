@@ -74,42 +74,36 @@ func (s *Schema) sqlOwner(key, short string) string {
 	return key
 }
 
-// parseSQLBlocks extracts CREATE TABLE ... ); blocks by table key and registers each table.
+// parseSQLBlocks extracts CREATE TABLE statements by table key and registers each table. A statement ends at the first line ending with a semicolon, counted from the line that closes the column list, because clauses such as PARTITION BY, INHERITS and WITH can follow it.
 func (s *Schema) parseSQLBlocks(lines []string) map[string][]string {
 	blocks := make(map[string][]string)
 	var current string
-	skip := false
+	open, closed, skip := false, false, false
 
 	for _, line := range lines {
-		if current == "" && !skip {
+		if !open {
 			m := reSQLCreateTable.FindStringSubmatch(line)
 			if m == nil {
 				continue
 			}
 			key, short := sqlTable(m)
-			if isInternalTable(short) {
-				skip = true
-			} else {
+			skip = isInternalTable(short)
+			if !skip {
 				s.addSQLTable(key, short)
 				current = key
-				blocks[current] = []string{line}
+				blocks[current] = nil
 			}
-			continue
+			open = true
+			closed = reSQLSemicolon.MatchString(line)
+		} else if strings.HasPrefix(strings.TrimSpace(line), ")") {
+			closed = true
 		}
 
-		trimmed := strings.TrimSpace(line)
-		isEnd := strings.HasPrefix(trimmed, ")") && reSQLSemicolon.MatchString(trimmed)
-
-		if skip {
-			if isEnd {
-				skip = false
-			}
-			continue
+		if !skip {
+			blocks[current] = append(blocks[current], line)
 		}
-
-		blocks[current] = append(blocks[current], line)
-		if isEnd {
-			current = ""
+		if closed && reSQLSemicolon.MatchString(line) {
+			open = false
 		}
 	}
 	return blocks

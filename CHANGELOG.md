@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `schema` no longer leaves out the table after a partitioned table in `structure.sql`, or after one with `INHERITS` or `WITH`. Its columns used to be shown as part of the table before it.
+
 ## [0.9.0] - 2026-12-23
 
 This release adds two features: `context` shows everything about a model in one call, and `locales --missing` finds missing translations. It also fixes many cases where `model`, `schema` and `routes --static` left something out or showed it wrong. If you use `--json` in scripts, check the changed error codes for unknown tables and unmatched route filters.

@@ -2,6 +2,7 @@ package schema_test
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -311,5 +312,88 @@ func TestSQLUnqualifiedStatementsAttachToOnlyMatchingTable(t *testing.T) {
 	}
 	if strings.Contains(out, "index_unclear") {
 		t.Errorf("an index on an ambiguous table must not be attached:\n%s", out)
+	}
+}
+
+func TestSQLTableEndsAtItsOwnSemicolon(t *testing.T) {
+	const afterLogs = "CREATE TABLE public.after_logs (\n    id bigint\n);\n"
+	const last = "CREATE TABLE public.last (\n    id bigint\n);\n"
+	const partitioned = "CREATE TABLE public.logs (\n    id bigint\n)\nPARTITION BY RANGE (id);\n"
+
+	tests := []struct {
+		name string
+		sql  string
+		want map[string]string // definitions besides after_logs and last; defaults to logs with sql as its text
+	}{
+		{name: "PARTITION BY", sql: partitioned},
+		{name: "INHERITS", sql: "CREATE TABLE public.logs (\n    id bigint\n)\nINHERITS (public.events);\n"},
+		{name: "WITH", sql: "CREATE TABLE public.logs (\n    id bigint\n)\nWITH (fillfactor='70');\n"},
+		{name: "PARTITION BY and WITH", sql: "CREATE TABLE public.logs (\n    id bigint\n)\nPARTITION BY RANGE (id)\nWITH (fillfactor='70');\n"},
+		{name: "no columns", sql: "CREATE TABLE public.logs (\n)\nINHERITS (public.events);\n"},
+		{name: "one line", sql: "CREATE TABLE public.logs (id bigint);\n"},
+		{name: "semicolon in a default", sql: "CREATE TABLE public.logs (\n    body text DEFAULT 'first;\nsecond;\n'::text,\n    id bigint\n)\nPARTITION BY RANGE (id);\n"},
+		{name: "CRLF", sql: strings.ReplaceAll(partitioned, "\n", "\r\n")},
+		{
+			name: "internal table",
+			sql:  "CREATE TABLE public.schema_migrations (\n    version character varying NOT NULL\n)\nWITH (fillfactor='70');\n",
+			want: map[string]string{},
+		},
+		{
+			name: "unlogged and foreign tables",
+			sql: "CREATE UNLOGGED TABLE public.cache (\n    id bigint\n)\nWITH (fillfactor='70');\n\n" +
+				"CREATE FOREIGN TABLE public.remote (\n    id bigint\n)\nSERVER other\nOPTIONS (\n    table_name 'remote'\n);\n",
+			want: map[string]string{},
+		},
+		{
+			name: "partition with index and foreign key",
+			sql: partitioned +
+				"\nCREATE TABLE public.logs_1 (\n    id bigint\n);\n" +
+				"\nALTER TABLE ONLY public.logs ATTACH PARTITION public.logs_1 FOR VALUES FROM ('1') TO ('2');\n" +
+				"\nCREATE INDEX index_logs ON ONLY public.logs USING btree (id);\n" +
+				"\nALTER TABLE public.logs\n    ADD CONSTRAINT fk_logs FOREIGN KEY (id) REFERENCES public.last(id);\n",
+			want: map[string]string{
+				"logs": partitioned +
+					"\nCREATE INDEX index_logs ON ONLY public.logs USING btree (id);\n" +
+					"\nALTER TABLE public.logs\n    ADD CONSTRAINT fk_logs FOREIGN KEY (id) REFERENCES public.last(id);\n",
+				"logs_1": "CREATE TABLE public.logs_1 (\n    id bigint\n);\n",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := map[string]string{"after_logs": afterLogs, "last": last}
+			if tt.want == nil {
+				want["logs"] = tt.sql
+			}
+			maps.Copy(want, tt.want)
+			assertSQLDefinitions(t, tt.sql+"\n"+afterLogs+"\n"+last, want)
+		})
+	}
+
+	t.Run("unterminated last table", func(t *testing.T) {
+		const unterminated = "CREATE TABLE public.last (\n    id bigint\n)\nPARTITION BY RANGE (id)\n"
+		assertSQLDefinitions(t, partitioned+"\n"+unterminated, map[string]string{"logs": partitioned, "last": unterminated})
+	})
+}
+
+// assertSQLDefinitions checks that structure.sql with the given content has exactly the wanted tables and definitions.
+func assertSQLDefinitions(t *testing.T, content string, want map[string]string) {
+	t.Helper()
+	path := writeStructureSQL(t, content)
+	tables, err := schema.ListTables(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := slices.Sorted(maps.Keys(want)); !slices.Equal(tables, names) {
+		t.Fatalf("tables = %v, want %v", tables, names)
+	}
+	got, err := schema.ExtractTableMap(path, tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, sql := range want {
+		if got[name] != sql {
+			t.Errorf("%s =\n%q\nwant\n%q", name, got[name], sql)
+		}
 	}
 }
