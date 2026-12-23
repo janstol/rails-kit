@@ -532,6 +532,17 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	cf := frame
 
 	options := parseResourceOptionsAST(src, assocs, singularResource)
+	var result StaticResult
+	if v := assocValue(assocs, "module"); v != nil {
+		if module, literal := scopeScalar(src, v); literal {
+			// Rails wraps the resource in `scope module:`, so nested routes are affected too.
+			if module = strings.Trim(module, "/"); module != "" {
+				cf.controllerPrefix += module + "/"
+			}
+		} else {
+			result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "dynamic resource module is not modeled: "+firstLine(src, call.Location)))
+		}
+	}
 
 	pathSegment := name
 	if options.hasPath {
@@ -555,7 +566,6 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		param = "id"
 	}
 
-	var result StaticResult
 	result.Entries = append(result.Entries, expandResources(
 		resourceController,
 		collectionPath,

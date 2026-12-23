@@ -2173,3 +2173,28 @@ func TestParseStatic_SeveralResourceNamesWarnings(t *testing.T) {
 		t.Errorf("warnings = %+v", warnings)
 	}
 }
+
+func TestParseStatic_ResourceModule(t *testing.T) {
+	assertStaticRows(t, "resources :widgets, module: \"ui\", only: :index\nresources :afters, only: :index",
+		"widgets GET /widgets ui/widgets#index",
+		"afters GET /afters afters#index",
+	)
+	assertStaticRows(t, "resources :gadgets, module: :ui, controller: \"things\", only: :index", "gadgets GET /gadgets ui/things#index")
+	assertStaticRows(t, "resource :cart, module: \"ui\", controller: \"carts\", only: :create", "cart POST /cart ui/carts#create")
+	assertStaticRows(t, "resources :birds, module: \"zoo\", only: :show do\n  resources :feathers, only: :index\n  get :sing, on: :member\nend",
+		"bird GET /birds/:id zoo/birds#show",
+		"bird_feathers GET /birds/:bird_id/feathers zoo/feathers#index",
+		"sing_bird GET /birds/:id/sing zoo/birds#sing",
+	)
+	assertStaticRows(t, "namespace :admin do\n  resources :parts, module: \"a/b\", only: :index\nend", "admin_parts GET /admin/parts admin/a/b/parts#index")
+}
+
+func TestParseStatic_DynamicResourceModuleWarns(t *testing.T) {
+	rows, warnings := parseStaticRows(t, "resources :widgets, module: MODULE, only: :index")
+	if want := []string{"widgets GET /widgets widgets#index"}; !slices.Equal(rows, want) {
+		t.Errorf("routes = %v, want %v", rows, want)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Message, "dynamic resource module is not modeled") {
+		t.Errorf("warnings = %+v", warnings)
+	}
+}
