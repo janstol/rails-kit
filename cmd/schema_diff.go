@@ -12,6 +12,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/gitfile"
+	"github.com/janstol/rails-kit/internal/prism"
 	"github.com/janstol/rails-kit/internal/schema"
 	"github.com/janstol/rails-kit/internal/term"
 )
@@ -28,11 +29,7 @@ type schemaDiffBaseJSON struct {
 
 // runSchemaDiff compares the schema file at the revision in schemaDiff with the one in the working tree.
 func runSchemaDiff(cmd *cobra.Command, root, schemaPath string, names []string) error {
-	label := schemaPath
-	if rel, err := filepath.Rel(root, schemaPath); err == nil && filepath.IsLocal(rel) {
-		label = filepath.ToSlash(rel)
-	}
-
+	label := schemaLabel(root, schemaPath)
 	src, err := os.ReadFile(schemaPath)
 	if err != nil {
 		return coded(codeParseError, fmt.Errorf("cannot open schema: %w", err))
@@ -50,8 +47,8 @@ func runSchemaDiff(cmd *cobra.Command, root, schemaPath string, names []string) 
 	if err != nil {
 		return err
 	}
-	warnings := schemaWarnings(root, schemaPath, " (in the version at "+schemaDiff+")", old)
-	warnings = append(warnings, schemaWarnings(root, schemaPath, "", current)...)
+	warnings := schemaWarnings(root, schemaPath, " (in the version at "+schemaDiff+")", old.Warnings)
+	warnings = append(warnings, schemaWarnings(root, schemaPath, "", current.Warnings)...)
 	diff, err := schema.Compare(old, current, names)
 	if err != nil {
 		return withWarnings(coded(codeNotFound, fmt.Errorf("comparing schema: %w", err)), warnings)
@@ -68,6 +65,14 @@ func runSchemaDiff(cmd *cobra.Command, root, schemaPath string, names []string) 
 	fmt.Printf("Comparing %s with %s (%s)\n\n", label, schemaDiff, commit[:7])
 	fmt.Print(formatSchemaDiff(diff, stdoutStyler()))
 	return nil
+}
+
+// schemaLabel returns the schema path for messages, relative to root if the file is inside.
+func schemaLabel(root, schemaPath string) string {
+	if rel, err := filepath.Rel(root, schemaPath); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel)
+	}
+	return schemaPath
 }
 
 func inTables(names []string) string {
@@ -118,9 +123,9 @@ func parseSchemaVersion(schemaPath, label string, src []byte) (*schema.Structure
 }
 
 // schemaWarnings converts what could not be read in the schema file at path. The suffix tells versions of the same file apart.
-func schemaWarnings(root, path, suffix string, structure *schema.Structure) []jsonWarning {
+func schemaWarnings(root, path, suffix string, diagnostics []prism.Diagnostic) []jsonWarning {
 	var warnings []jsonWarning
-	for _, w := range structure.Warnings {
+	for _, w := range diagnostics {
 		warnings = append(warnings, newWarning(root, warningUnsupportedSchema, path, w.Line, w.Message+suffix))
 	}
 	return warnings

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "command": "schema",
+  "data": {
+    "tables": [
+      {
+        "name": "users",
+        "references": [
+          {
+            "direction": "incoming",
+            "from_table": "comments",
+            "from_columns": [
+              "user_id"
+            ],
+            "to_table": "users",
+            "to_columns": [
+              "id"
+            ],
+            "inferred": false
+          },
+          {
+            "direction": "incoming",
+            "from_table": "posts",
+            "from_columns": [
+              "user_id"
+            ],
+            "to_table": "users",
+            "to_columns": [
+              "id"
+            ],
+            "inferred": false
+          }
+        ]
+      },
+      {
+        "name": "posts",
+        "references": [
+          {
+            "direction": "outgoing",
+            "from_table": "posts",
+            "from_columns": [
+              "user_id"
+            ],
+            "to_table": "users",
+            "to_columns": [
+              "id"
+            ],
+            "inferred": false
+          },
+          {
+            "direction": "incoming",
+            "from_table": "comments",
+            "from_columns": [
+              "post_id"
+            ],
+            "to_table": "posts",
+            "to_columns": [
+              "id"
+            ],
+            "inferred": false
+          },
+          {
+            "direction": "incoming",
+            "from_table": "posts_tags",
+            "from_columns": [
+              "post_id"
+            ],
+            "to_table": "posts",
+            "to_columns": [
+              "id"
+            ],
+            "inferred": true
+          }
+        ]
+      }
+    ]
+  }
+}

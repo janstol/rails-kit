@@ -93,7 +93,7 @@ When rails-kit could not read part of the source, the command still succeeds wit
 |---|---|
 | `syntax_error` | A Ruby file has a syntax error. Anything in that file can be missing or wrong |
 | `unsupported_route` | `routes --static` skipped a route declaration or understood it only partly. Routes can be missing or differ |
-| `unsupported_schema` | `schema --diff` skipped a statement in `schema.rb` whose table name is not a plain string. Changes to that table are missing |
+| `unsupported_schema` | `schema --diff` skipped a statement in `schema.rb` whose table name is not a plain string, so changes to that table are missing. Or `schema --references` skipped such a statement or a foreign key with computed names, or could not find the column of a foreign key |
 
 Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
@@ -130,6 +130,36 @@ Single shape for both list and extract modes — `tables` is always an array:
   foreign keys), not structured columns. Present only when tables were named as arguments;
   absent in list mode.
 
+With `--references`, each table has a list of relationships instead of a definition:
+
+```json
+{
+  "tables": [
+    {
+      "name": "users",
+      "references": [
+        {
+          "direction": "incoming",
+          "from_table": "comments",
+          "from_columns": ["user_id"],
+          "to_table": "users",
+          "to_columns": ["id"],
+          "inferred": false,
+          "name": "fk_rails_03de2dc08c",
+          "on_delete": "cascade"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Tables are in the order given. `references` is `[]` if there are none.
+- `direction` (string): `outgoing`, `self` or `incoming`, relative to `name`. The relationships are listed in this order, and in each direction declared constraints come before inferred ones.
+- `from_columns` and `to_columns` ([string]) belong together by position. A list is `[]` if the columns are unknown.
+- `inferred` (boolean): `true` if only the column name suggests the relationship and no constraint is declared.
+- `name` and `on_delete` (strings, omitempty): `schema.rb` does not contain names that Rails generates. `on_delete` is `cascade`, `nullify`, `restrict` or `set_default`.
+
 With `--diff`, the shape is different:
 
 ```json
@@ -156,7 +186,9 @@ With `--diff`, the shape is different:
 - `default`, option values, `from`, `to` and `definition` are source text in the format of the schema file, so a Ruby string keeps its quotes. `from` or `to` is `null` when the attribute is not set.
 - `kind` is `index`, `primary_key`, `foreign_key`, `check_constraint`, `unique_constraint`, `exclusion_constraint` or, less often, another word such as `partition` or `join_table`.
 
-Errors: `invalid_argument` if the revision is empty or not a commit, `not_found` for an unknown or ambiguous table or if the revision does not have the schema file in the same format, `parse_error` if either version cannot be parsed or the current file is missing, and `internal` with Git's message for other Git problems.
+Errors with `--references`: `invalid_argument` without a table or together with `--diff`, `not_found` for an unknown or ambiguous table, and `parse_error` if the schema file is missing or cannot be parsed.
+
+Errors with `--diff`: `invalid_argument` if the revision is empty or not a commit, `not_found` for an unknown or ambiguous table or if the revision does not have the schema file in the same format, `parse_error` if either version cannot be parsed or the current file is missing, and `internal` with Git's message for other Git problems.
 
 Skipped statements are listed in the envelope's [`warnings`](#warnings). For the old version, the message ends with `(in the version at main)`, and the line refers to that version of the file.
 

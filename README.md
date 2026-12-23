@@ -46,7 +46,7 @@ rails-kit --root /path/to/app schema users --json
 | Command | Description |
 |---------|-------------|
 | `rails-kit about` | Summarize application, dependency, runtime, and database metadata |
-| `rails-kit schema [table...]` | Inspect `db/schema.rb` or `db/structure.sql`, or compare it with a Git revision with `--diff main` |
+| `rails-kit schema [table...]` | Inspect `db/schema.rb` or `db/structure.sql`, list foreign keys from and to a table with `--references`, or compare it with a Git revision with `--diff main` |
 | `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing (with source lines using `--locations`), or `--watch` re-render |
 | `rails-kit related <name>` | Find files related to a model |
 | `rails-kit fixtures [name]` | Inspect test fixtures |

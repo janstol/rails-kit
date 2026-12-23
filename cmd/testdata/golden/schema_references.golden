@@ -1,0 +1,11 @@
+users
+  Incoming:
+    comments(user_id) -> users(id)
+    posts(user_id) -> users(id)
+
+posts
+  Outgoing:
+    posts(user_id) -> users(id)
+  Incoming:
+    comments(post_id) -> posts(id)
+    posts_tags(post_id) -> posts(id)  inferred from the column name, no declared constraint

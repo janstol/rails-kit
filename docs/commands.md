@@ -25,6 +25,7 @@ rails-kit schema
 rails-kit schema users
 rails-kit schema users posts
 rails-kit schema users --json
+rails-kit schema users --references
 rails-kit schema --diff main
 rails-kit schema users --diff HEAD~5
 ```
@@ -32,6 +33,31 @@ rails-kit schema users --diff HEAD~5
 Supports both Ruby schema files and PostgreSQL `structure.sql` output. If the configured format is absent, rails-kit tries the alternate conventional format.
 
 In `structure.sql`, a table name that exists in several PostgreSQL schemas is listed with its schema and must be requested that way, such as `rails-kit schema audit.users`. The short name alone fails and names the choices. Names that exist in only one schema are listed short and accepted in either form.
+
+### Foreign keys from and to a table
+
+`--references` lists the relationships of the named tables in both directions, instead of their definitions.
+
+```text
+users
+  Outgoing:
+    users(company_id) -> companies(id)  on_delete: nullify
+  Self-references:
+    users(manager_id) -> users(id)
+  Incoming:
+    comments(user_id) -> users(id)  on_delete: cascade
+    posts(reviewer_id) -> users(id)  name: "fk_posts_reviewer"
+    logins(user_id) -> users(id)  inferred from the column name, no declared constraint
+```
+
+The arrow points from the table that holds the foreign key to the table it references. A relationship between two named tables appears under both. Names that Rails generates, such as `fk_rails_03de2dc08c`, are only in the `--json` output.
+
+- **Declared:** foreign key constraints in the schema file. `(?)` stands for columns that the file does not make clear. `schema.rb` leaves out a column with the default name, so rails-kit looks for it among the columns of the table. If the plural is irregular and it finds none, it prints a warning. Add the word to `plurals` in [`.rails-kit.yml`](configuration.md) then.
+- **Inferred:** a column `user_id` without a constraint, if there is a table `users` with an `id` column of a matching type. The name must match in full, so `billing_user_id` does not point to `users`. Nothing is inferred if the table also has a `user_type` column (a polymorphic association), if several PostgreSQL schemas have a matching table and none of them is the schema of the column, or for partitions in `structure.sql`. Irregular plurals must be known here too.
+- **What is missing:** associations without a constraint and without such a column name, because models are not read. In `structure.sql`, a partition does not show the constraints of its parent table.
+- **Formats:** `schema.rb` of any database, and `structure.sql` from PostgreSQL. A MySQL or SQLite `structure.sql` is an error. Calls to `add_foreign_key` with computed names are skipped with a warning, and `t.foreign_key` and `t.references` are not read. Rails writes neither.
+
+`--references` needs at least one table and cannot be combined with `--diff`.
 
 ### Comparing with a Git revision
 

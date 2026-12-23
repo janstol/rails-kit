@@ -32,6 +32,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		{name: "version", cmd: versionCmd},
 		{name: "schema_list", cmd: schemaCmd},
 		{name: "schema_extract", cmd: schemaCmd, args: []string{"users"}},
+		{name: "schema_references", cmd: schemaCmd, args: []string{"users"}, flags: map[string]string{"references": "true"}},
 		{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}},
 		{name: "routes_static_locations", cmd: routesCmd, flags: map[string]string{"static": "true", "locations": "true"}},
 		{name: "model", cmd: modelCmd, args: []string{"user"}},

@@ -12,6 +12,8 @@ type Structure struct {
 	// Warnings describe statements that could not be read.
 	Warnings []prism.Diagnostic
 
+	foreignKeyWarnings []prism.Diagnostic // foreign keys that only References cannot use
+
 	names  *Schema // table names only
 	tables map[string]*Table
 }
@@ -21,6 +23,12 @@ type Table struct {
 	Columns     []*Column
 	Options     map[string]Value
 	Definitions []Definition
+
+	// Used by References only. Definitions has the same keys as text.
+	foreignKeys []foreignKey
+	primaryKey  []string   // set for structure.sql only
+	partition   bool       // set for structure.sql only
+	join        *joinTable // set for create_join_table only
 }
 
 // Column is a table column. Default is the zero Value if the column has none or it is null.

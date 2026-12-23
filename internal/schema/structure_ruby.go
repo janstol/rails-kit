@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,8 +100,14 @@ func (r *rubyReader) readTable(call *parser.CallNode) {
 			}
 			delete(options, "table_name")
 		}
-		// Rails derives the two column names by singularizing the table names, which is not possible without the inflections of the project.
-		sort.Strings(names)
+		// Rails derives the two column names by singularizing the table names, which is not possible without the inflections of the project. References makes a guess.
+		table.join = &joinTable{tables: names, columnType: Value{Source: "bigint"}}
+		if columnOptions, ok := options["column_options"].(*parser.HashNode); ok {
+			if node, ok := r.options([]parser.Node{columnOptions})["type"]; ok {
+				table.join.columnType = r.typeValue(node)
+			}
+		}
+		names = slices.Sorted(slices.Values(names))
 		table.define("join_table", Value{
 			Source:     strconv.Quote(names[0]) + ", " + strconv.Quote(names[1]),
 			normalized: names[0] + "\x00" + names[1],
@@ -233,7 +240,50 @@ func (r *rubyReader) readTableDefinition(call *parser.CallNode, kind string) {
 	// The table is missing for indexes on materialized views.
 	if table := r.tables[name]; table != nil {
 		table.define(kind, r.definition(args[1:], options))
+		if kind == "foreign_key" {
+			r.readForeignKey(table, call, args[1:], options)
+		}
 	}
+}
+
+func (r *rubyReader) readForeignKey(table *Table, call *parser.CallNode, args []parser.Node, options map[string]parser.Node) {
+	fk := foreignKey{line: prism.LineAt(r.src, call.Location.StartOffset), toColumns: []string{"id"}}
+	problem := ""
+	if len(args) == 0 {
+		problem = "it has no referenced table"
+	} else if name, ok := rubyName(args[0]); ok {
+		fk.toTable, fk.toShort = name, name
+	} else {
+		problem = "its referenced table is not a plain string"
+	}
+	for _, option := range []string{"column", "primary_key", "name", "on_delete"} {
+		node := options[option]
+		if _, isNil := node.(*parser.NilNode); node == nil || isNil {
+			continue
+		}
+		values, ok := rubyNames(node)
+		isList := option == "column" || option == "primary_key"
+		switch {
+		case !ok || (!isList && len(values) != 1):
+			problem = "its " + option + " is not a plain value"
+		case option == "column":
+			fk.columns = values
+		case option == "primary_key":
+			fk.toColumns = values
+		case option == "name":
+			fk.name = values[0]
+		case option == "on_delete":
+			fk.onDelete = values[0]
+		}
+	}
+	if problem != "" {
+		r.foreignKeyWarnings = append(r.foreignKeyWarnings, prism.Diagnostic{
+			Line:    fk.line,
+			Message: call.Name + " was skipped because " + problem,
+		})
+		return
+	}
+	table.foreignKeys = append(table.foreignKeys, fk)
 }
 
 func (r *rubyReader) skip(call *parser.CallNode) {
@@ -366,6 +416,23 @@ func rubyName(node parser.Node) (string, bool) {
 		return s, true
 	}
 	return prism.SymbolValue(node)
+}
+
+// rubyNames returns the texts of a string or symbol literal, or of an array of them.
+func rubyNames(node parser.Node) ([]string, bool) {
+	nodes := []parser.Node{node}
+	if array, ok := node.(*parser.ArrayNode); ok {
+		nodes = array.Elements
+	}
+	names := make([]string, len(nodes))
+	for i, n := range nodes {
+		name, ok := rubyName(n)
+		if !ok {
+			return nil, false
+		}
+		names[i] = name
+	}
+	return names, len(names) > 0
 }
 
 func sortedKeys[V any](m map[string]V) []string {

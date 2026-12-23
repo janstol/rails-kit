@@ -86,6 +86,12 @@ func (p *Pluralizer) Pluralize(word string) string {
 	return p.pluralizeRegular(lower)
 }
 
+// IrregularSingular returns the singular of a known irregular plural.
+func (p *Pluralizer) IrregularSingular(word string) (string, bool) {
+	singular, ok := p.singulars[strings.ToLower(word)]
+	return singular, ok
+}
+
 // Singularize returns the singular form of a plural word when it matches a
 // supported irregular or suffix rule. Non-plural words are returned unchanged.
 func (p *Pluralizer) Singularize(word string) string {

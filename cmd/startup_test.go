@@ -89,6 +89,7 @@ func TestStartupBudget(t *testing.T) {
 		{name: "presenters", args: []string{"--root", fixtureRoot, "presenters"}, ceiling: startupCeiling, delta: startupDelta},
 		// validators (no arg) only lists filenames -- same reasoning as the other readers.
 		{name: "validators", args: []string{"--root", fixtureRoot, "validators"}, ceiling: startupCeiling, delta: startupDelta},
+		{name: "schema users --references", args: []string{"--root", fixtureRoot, "schema", "users", "--references"}, ceiling: prismStartupCeiling, delta: prismStartupDelta},
 		{name: "routes --static", args: []string{"--root", fixtureRoot, "routes", "--static"}, ceiling: prismStartupCeiling, delta: prismStartupDelta},
 		{name: "model", args: []string{"--root", fixtureRoot, "model", "user"}, ceiling: prismStartupCeiling, delta: prismStartupDelta},
 		{name: "concerns searchable", args: []string{"--root", fixtureRoot, "concerns", "searchable"}, ceiling: prismStartupCeiling, delta: prismStartupDelta},

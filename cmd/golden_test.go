@@ -38,6 +38,9 @@ func TestGolden(t *testing.T) {
 		{name: "schema_extract", cmd: schemaCmd, args: []string{"users", "posts"}},
 		{name: "schema_extract_json", cmd: schemaCmd, args: []string{"users", "posts"}, json: true},
 
+		{name: "schema_references", cmd: schemaCmd, args: []string{"users", "posts"}, flags: map[string]string{"references": "true"}},
+		{name: "schema_references_json", cmd: schemaCmd, args: []string{"users", "posts"}, flags: map[string]string{"references": "true"}, json: true},
+
 		{name: "model_user", cmd: modelCmd, args: []string{"user"}},
 		{name: "model_user_json", cmd: modelCmd, args: []string{"user"}, json: true},
 		{name: "model_user_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},

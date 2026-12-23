@@ -58,13 +58,15 @@ func writeDiffApp(t *testing.T, schemaFile, old, current string) string {
 	return root
 }
 
-// runSchema runs `schema` through the top-level entry point. The --diff flag keeps its value and Changed state between runs, so both are reset.
+// runSchema runs `schema` through the top-level entry point. Its flags keep their value and Changed state between runs, so both are reset.
 func runSchema(t *testing.T, root string, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 	defer func() {
-		f := schemaCmd.Flags().Lookup("diff")
-		_ = f.Value.Set("")
-		f.Changed = false
+		for _, name := range []string{"diff", "references"} {
+			f := schemaCmd.Flags().Lookup(name)
+			_ = f.Value.Set(f.DefValue)
+			f.Changed = false
+		}
 	}()
 	return runTopLevelForTest(t, append([]string{"--root", root, "schema"}, args...))
 }

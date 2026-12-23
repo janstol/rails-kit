@@ -77,7 +77,7 @@ func (s *Structure) readSQLTable(tokens sqlTokens, unlogged bool) {
 		items := rest[1:end].splitCommas()
 		for _, item := range items {
 			if len(item) > 0 && !isSQLConstraint(item) {
-				table.Columns = append(table.Columns, readSQLColumn(item))
+				table.readSQLColumn(item)
 			}
 		}
 		for _, item := range items {
@@ -141,10 +141,68 @@ func (t *Table) addSQLConstraint(tokens sqlTokens) {
 		}
 	}
 	t.define(kind, tokens.value())
+	t.readSQLKey(tokens, "")
+}
+
+// readSQLKey reads a primary or foreign key from a table constraint or, if column is not empty, from a constraint of that column. Other constraints are ignored.
+func (t *Table) readSQLKey(tokens sqlTokens, column string) {
+	fk := foreignKey{}
+	if tokens.match("CONSTRAINT") && len(tokens) > 2 {
+		fk.name = unquoteSQLIdent(tokens[1].text)
+		tokens = tokens[2:]
+	}
+	if column != "" {
+		fk.columns = []string{column}
+	}
+	switch {
+	case tokens.match("PRIMARY", "KEY"):
+		if t.primaryKey = fk.columns; column == "" {
+			t.primaryKey, _ = tokens[2:].columnNames()
+		}
+		return
+	case tokens.match("FOREIGN", "KEY"):
+		fk.columns, tokens = tokens[2:].columnNames()
+	}
+	if !tokens.match("REFERENCES") {
+		return
+	}
+	fk.toTable, fk.toShort, tokens = tokens[1:].tableName()
+	fk.toColumns, tokens = tokens.columnNames()
+	action := tokens[tokens.index(0, func(i int) bool { return tokens[i:].match("ON", "DELETE") }):].after("ON", "DELETE")
+	switch {
+	case action.match("CASCADE"):
+		fk.onDelete = "cascade"
+	case action.match("RESTRICT"):
+		fk.onDelete = "restrict"
+	case action.match("SET", "NULL"):
+		fk.onDelete = "nullify"
+	case action.match("SET", "DEFAULT"):
+		fk.onDelete = "set_default"
+	}
+	t.foreignKeys = append(t.foreignKeys, fk)
+}
+
+// columnNames reads a list of column names in parentheses and returns the remaining tokens. The names are nil if there is no list.
+func (ts sqlTokens) columnNames() ([]string, sqlTokens) {
+	if !ts.match("(") {
+		return nil, ts
+	}
+	end := ts.index(1, func(i int) bool { return ts[i].is(")") })
+	var names []string
+	for _, item := range ts[1:end].splitCommas() {
+		// The last column of a temporal key is written as PERIOD valid_at in a foreign key and as valid_at WITHOUT OVERLAPS in a primary key.
+		if len(item) > 1 {
+			item = item.after("PERIOD")
+		}
+		if len(item) > 0 {
+			names = append(names, unquoteSQLIdent(item[0].text))
+		}
+	}
+	return names, ts[min(end+1, len(ts)):]
 }
 
 // readSQLColumn reads a column from the column list: its name, its type and then clauses such as DEFAULT 0 or NOT NULL.
-func readSQLColumn(tokens sqlTokens) *Column {
+func (t *Table) readSQLColumn(tokens sqlTokens) {
 	column := &Column{Name: unquoteSQLIdent(tokens[0].text), Options: make(map[string]Value)}
 	rest := tokens[1:]
 	end := rest.nextColumnClause()
@@ -152,8 +210,9 @@ func readSQLColumn(tokens sqlTokens) *Column {
 	for rest = rest[end:]; len(rest) > 0; rest = rest[end:] {
 		end = rest.nextColumnClause()
 		column.addSQLClause(rest[:end])
+		t.readSQLKey(rest[:end], column.Name)
 	}
-	return column
+	t.Columns = append(t.Columns, column)
 }
 
 // nextColumnClause returns the position where the next column clause starts. The type or clause at the start of ts does not count.
@@ -231,6 +290,9 @@ func (s *Structure) readSQLAlterTable(tokens sqlTokens) {
 			table.addSQLConstraint(action[1:])
 		case action.match("ATTACH", "PARTITION"):
 			table.define("partition", action[2:].value())
+			if partition, _ := s.sqlOwner(action[2:]); partition != nil {
+				partition.partition = true
+			}
 		case action.match("ALTER"):
 			action = action[1:].after("COLUMN")
 			if len(action) < 2 {
