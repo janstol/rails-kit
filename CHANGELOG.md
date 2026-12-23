@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `model` shows macros written with parentheses, such as `has_many(:entries, dependent: :destroy)`, on one line or several. They used to be left out without a warning.
 - `model` shows long `delegate` declarations in full. They used to be cut at 80 characters, in `--json` output too, which could hide the target and options such as `allow_nil`.
 - `skeleton` accepts namespaced model names such as `Admin::Dashboard` on Windows, where they used to fail with an invalid file name error.
+- `skeleton` finds model names and single-level globs such as `'app/models/*.rb'` when `--root` is a relative path. They used to fail with a "file or directory not found" error.
 
 ## [0.8.0] - 2026-12-05
 

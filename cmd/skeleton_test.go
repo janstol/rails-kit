@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,50 @@ func TestResolveSkeletonPathsAcceptsPluralModelNames(t *testing.T) {
 	_, err := resolveSkeletonPaths(root, cfg, []string{"usr"})
 	if err == nil || !strings.Contains(err.Error(), "did you mean 'user'?") {
 		t.Fatalf("error = %v, want a hint for 'user'", err)
+	}
+}
+
+func TestResolveSkeletonPathsAcceptsRelativeRoot(t *testing.T) {
+	parent := t.TempDir()
+	t.Chdir(parent)
+	absRoot, err := filepath.Abs("project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, relPath := range []string{"app/models/user.rb", "app/models/admin/dashboard.rb"} {
+		testutil.WriteFile(t, filepath.Join(absRoot, filepath.FromSlash(relPath)), "class Example; end\n")
+	}
+
+	user := "app/models/user.rb"
+	dashboard := "app/models/admin/dashboard.rb"
+	tests := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{"model", "user", []string{user}},
+		{"namespaced model", "Admin::Dashboard", []string{dashboard}},
+		{"file", user, []string{user}},
+		{"directory", "app/models", []string{dashboard, user}},
+		{"glob", "app/models/*.rb", []string{user}},
+		{"recursive glob", "app/**/*.rb", []string{dashboard, user}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := make([]skeletonInput, len(tt.want))
+			for i, relPath := range tt.want {
+				want[i] = skeletonInput{path: filepath.Join(absRoot, filepath.FromSlash(relPath)), relPath: relPath}
+			}
+			for _, root := range []string{"project", absRoot} {
+				got, err := resolveSkeletonPaths(root, config.Defaults(), []string{tt.input})
+				if err != nil {
+					t.Fatalf("root %q: %v", root, err)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("root %q: got %+v, want %+v", root, got, want)
+				}
+			}
+		})
 	}
 }
 

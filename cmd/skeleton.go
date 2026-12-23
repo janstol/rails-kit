@@ -125,6 +125,11 @@ func resolveSkeletonPaths(root string, cfg config.Config, inputs []string) ([]sk
 }
 
 func resolveSkeletonPathsWithExcludes(root string, cfg config.Config, inputs, excludes []string) ([]skeletonInput, error) {
+	// Model lookup and filepath.Glob return paths that include root, and resolveRubyPath would join a relative root onto them a second time.
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolving Rails root: %w", err)
+	}
 	normalizedExcludes, err := validateSkeletonExcludes(excludes)
 	if err != nil {
 		return nil, err
