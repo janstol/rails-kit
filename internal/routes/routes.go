@@ -17,6 +17,12 @@ import (
 
 var reRouteLine = regexp.MustCompile(`^\s*(?:(\S+)\s+)?([A-Z][A-Z0-9_/\-|]*)\s+(\S+)\s+(.+?)\s*$`)
 
+// ErrNoMatch reports that valid routes contain nothing matching the filter.
+var ErrNoMatch = errors.New("no routes matching")
+
+// ErrNotTabular reports routes output without the standard header, so it is not a usable routes table.
+var ErrNotTabular = errors.New("routes output is not in the standard tabular format")
+
 // Run executes `bundle exec rails routes` and returns the output.
 // If ctx has no deadline, a 60-second timeout is applied automatically.
 // No cache is read or written.
@@ -164,12 +170,17 @@ func Cache(ctx context.Context, railsRoot string, stderr io.Writer) (string, err
 	return generate(ctx, railsRoot, stderr)
 }
 
+// isTableHeader reports whether line has the canonical Rails routes columns.
+func isTableHeader(line string) bool {
+	return strings.Contains(line, "Prefix") && strings.Contains(line, "Verb") && strings.Contains(line, "URI Pattern")
+}
+
 // findHeaderLine returns the index of the routes header line in lines.
 // It looks for the canonical Rails columns first, then falls back to the
 // first non-empty line. Returns -1 if no suitable line is found.
 func findHeaderLine(lines []string) int {
 	for i, l := range lines {
-		if strings.Contains(l, "Prefix") && strings.Contains(l, "Verb") && strings.Contains(l, "URI Pattern") {
+		if isTableHeader(l) {
 			return i
 		}
 	}
@@ -182,16 +193,16 @@ func findHeaderLine(lines []string) int {
 }
 
 // Filter returns header + matching body lines from routes output.
-// Returns error if no lines match.
+// If no lines match, it returns ErrNoMatch, or ErrNotTabular when the output has no standard header.
 func Filter(output string, patterns []string) (string, error) {
 	lines := strings.Split(output, "\n")
 	if len(lines) == 0 {
-		return "", fmt.Errorf("empty routes output")
+		return "", fmt.Errorf("empty routes output: %w", ErrNotTabular)
 	}
 
 	headerIdx := findHeaderLine(lines)
 	if headerIdx < 0 {
-		return "", fmt.Errorf("empty routes output")
+		return "", fmt.Errorf("empty routes output: %w", ErrNotTabular)
 	}
 	header := lines[headerIdx]
 	body := lines[headerIdx+1:]
@@ -212,7 +223,10 @@ func Filter(output string, patterns []string) (string, error) {
 		}
 	}
 	if len(matching) == 0 {
-		return "", fmt.Errorf("no routes matching: %s", strings.Join(patterns, ", "))
+		if !isTableHeader(header) {
+			return "", ErrNotTabular
+		}
+		return "", fmt.Errorf("%w: %s", ErrNoMatch, strings.Join(patterns, ", "))
 	}
 	return header + "\n" + strings.Join(matching, "\n") + "\n", nil
 }
@@ -235,13 +249,13 @@ func ParseTable(output string) ([]RouteEntry, error) {
 	// since callers need a guaranteed structured format.
 	headerIdx := -1
 	for i, l := range lines {
-		if strings.Contains(l, "Prefix") && strings.Contains(l, "Verb") && strings.Contains(l, "URI Pattern") {
+		if isTableHeader(l) {
 			headerIdx = i
 			break
 		}
 	}
 	if headerIdx < 0 {
-		return nil, fmt.Errorf("routes output is not in the standard tabular format")
+		return nil, ErrNotTabular
 	}
 
 	var entries []RouteEntry
@@ -285,7 +299,7 @@ func FormatTable(entries []RouteEntry) string {
 
 // FilterEntries returns entries whose Prefix, Verb, URIPattern, or ControllerAction
 // contains any of the given patterns (case-insensitive).
-// Returns an error if no entries match.
+// Returns ErrNoMatch if no entries match.
 func FilterEntries(entries []RouteEntry, patterns []string) ([]RouteEntry, error) {
 	lowered := make([]string, len(patterns))
 	for i, p := range patterns {
@@ -303,7 +317,7 @@ func FilterEntries(entries []RouteEntry, patterns []string) ([]RouteEntry, error
 		}
 	}
 	if len(matching) == 0 {
-		return nil, fmt.Errorf("no routes matching: %s", strings.Join(patterns, ", "))
+		return nil, fmt.Errorf("%w: %s", ErrNoMatch, strings.Join(patterns, ", "))
 	}
 	return matching, nil
 }

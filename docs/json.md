@@ -55,7 +55,7 @@ rather than a fabricated taxonomy.
 | Code | Meaning |
 |---|---|
 | `not_a_rails_root` | `--root` or auto-detection did not find a Rails project (`config/application.rb` missing) |
-| `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous; the message ends with `did you mean ...?` when close names exist |
+| `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous, or a `routes` filter matched nothing; for named lookups, the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
 | `internal` | Fallback for any error not covered above |
@@ -98,6 +98,8 @@ Single shape for both list and extract modes — `tables` is always an array:
 Each entry: `prefix`, `verb`, `uri_pattern`, `controller_action` (all strings, no omitempty —
 Rails' own `rails routes` output can have blank prefixes/verbs, e.g. for `match ... via: :all`
 or mount points).
+
+A filter that matches no routes fails with `not_found`, with or without `--static`. Output from `rails routes` that is not a routes table fails with `parse_error`.
 
 ### `related`
 

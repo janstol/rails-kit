@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -107,7 +108,7 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 		if len(args) > 0 {
 			entries, err = routes.FilterEntries(entries, args)
 			if err != nil {
-				return fmt.Errorf("filtering routes: %w", err)
+				return routesFilterError(err)
 			}
 		}
 		if jsonFlag {
@@ -148,7 +149,7 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 
 	filtered, err := routes.Filter(output, args)
 	if err != nil {
-		return fmt.Errorf("filtering routes: %w", err)
+		return routesFilterError(err)
 	}
 	if jsonFlag {
 		entries, err := routes.ParseTable(filtered)
@@ -159,6 +160,19 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 	}
 	fmt.Print(filtered)
 	return nil
+}
+
+// routesFilterError adds context and the matching JSON error code to an error from filtering routes.
+func routesFilterError(err error) error {
+	wrapped := fmt.Errorf("filtering routes: %w", err)
+	switch {
+	case errors.Is(err, routes.ErrNoMatch):
+		return coded(codeNotFound, wrapped)
+	case errors.Is(err, routes.ErrNotTabular):
+		return coded(codeParseError, wrapped)
+	default:
+		return wrapped
+	}
 }
 
 // runRoutesWatch renders routes once, then keeps polling config/routes.rb and

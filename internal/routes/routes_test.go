@@ -2,6 +2,7 @@ package routes_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -693,6 +694,46 @@ func TestFilter(t *testing.T) {
 	})
 }
 
+func TestFilterNoMatchErrors(t *testing.T) {
+	const want = "no routes matching: posts, comments"
+	patterns := []string{"posts", "comments"}
+
+	_, err := routes.Filter(sampleRoutes, patterns)
+	if !errors.Is(err, routes.ErrNoMatch) || err.Error() != want {
+		t.Errorf("Filter error = %v, want ErrNoMatch with message %q", err, want)
+	}
+
+	_, err = routes.FilterEntries([]routes.RouteEntry{{Prefix: "root", Verb: "GET", URIPattern: "/"}}, patterns)
+	if !errors.Is(err, routes.ErrNoMatch) || err.Error() != want {
+		t.Errorf("FilterEntries error = %v, want ErrNoMatch with message %q", err, want)
+	}
+}
+
+func TestFilterNonTabularOutput(t *testing.T) {
+	for name, output := range map[string]string{
+		"no header": "Loading app...\nno tabular routes here\n",
+		"empty":     "",
+		"blank":     "\n  \n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := routes.Filter(output, []string{"posts"})
+			if !errors.Is(err, routes.ErrNotTabular) || errors.Is(err, routes.ErrNoMatch) {
+				t.Errorf("error = %v, want ErrNotTabular", err)
+			}
+		})
+	}
+
+	t.Run("matching line is still returned", func(t *testing.T) {
+		out, err := routes.Filter("Loading app...\nposts here\n", []string{"posts"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "Loading app...\nposts here\n"; out != want {
+			t.Errorf("output = %q, want %q", out, want)
+		}
+	})
+}
+
 func TestParseTable(t *testing.T) {
 	entries, err := routes.ParseTable(sampleRoutesWithNoise)
 	if err != nil {
@@ -724,7 +765,7 @@ func TestParseTableReturnsErrorWithoutHeader(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "standard tabular format") {
+	if !errors.Is(err, routes.ErrNotTabular) || !strings.Contains(err.Error(), "standard tabular format") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
