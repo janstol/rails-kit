@@ -40,7 +40,7 @@ type sourceFile struct {
 	parsed      *astutil.Parsed
 	err         error // set if the file can't be read; the other fields are empty then
 	definitions []definition
-	assigned    map[string]bool // full names of constants set with `Base = ...`
+	assigned    map[string][]parser.Node // values of the constants set with `Base = ...`, by full name
 }
 
 // constant is the result of a lookup. A namespace that exists only as a directory has no file. A constant that is assigned a value has a file, but no definitions.
@@ -116,9 +116,13 @@ func (c *constants) load(path string) *sourceFile {
 	return file
 }
 
-// assignedConstants returns the full names of the constants set with `Base = ...` or `Base ||= ...`.
-func assignedConstants(src []byte, program *parser.ProgramNode) map[string]bool {
-	assigned := map[string]bool{}
+// assignedConstants returns the values of the constants set with `Base = ...` or `Base ||= ...`, by full name.
+func assignedConstants(src []byte, program *parser.ProgramNode) map[string][]parser.Node {
+	assigned := map[string][]parser.Node{}
+	add := func(nesting []string, name string, value parser.Node) {
+		name = nestedName(nesting, name)
+		assigned[name] = append(assigned[name], value)
+	}
 	var collect func(node parser.Node, nesting []string)
 	collect = func(node parser.Node, nesting []string) {
 		if node == nil {
@@ -130,13 +134,13 @@ func assignedConstants(src []byte, program *parser.ProgramNode) map[string]bool 
 		case *parser.ModuleNode:
 			nesting = append(nesting[:len(nesting):len(nesting)], nestedName(nesting, prism.Slice(src, n.ConstantPath.GetLocation())))
 		case *parser.ConstantWriteNode:
-			assigned[nestedName(nesting, n.Name)] = true
+			add(nesting, n.Name, n.Value)
 		case *parser.ConstantOrWriteNode:
-			assigned[nestedName(nesting, n.Name)] = true
+			add(nesting, n.Name, n.Value)
 		case *parser.ConstantPathWriteNode:
-			assigned[nestedName(nesting, prism.Slice(src, n.Target.GetLocation()))] = true
+			add(nesting, prism.Slice(src, n.Target.GetLocation()), n.Value)
 		case *parser.ConstantPathOrWriteNode:
-			assigned[nestedName(nesting, prism.Slice(src, n.Target.GetLocation()))] = true
+			add(nesting, prism.Slice(src, n.Target.GetLocation()), n.Value)
 		}
 		for _, child := range node.CompactChildNodes() {
 			collect(child, nesting)
@@ -154,7 +158,7 @@ func (f *sourceFile) constant(name string) *constant {
 			found.definitions = append(found.definitions, d)
 		}
 	}
-	if len(found.definitions) == 0 && !f.assigned[name] {
+	if len(found.definitions) == 0 && len(f.assigned[name]) == 0 {
 		return nil
 	}
 	return found
@@ -194,34 +198,41 @@ func (c *constants) resolve(ref reference, self string, ancestors []string, acce
 		namespaces = append(namespaces, ancestors...)
 	}
 	for _, namespace := range append(namespaces, "") {
-		name := segments[0]
+		first := segments[0]
 		if namespace != "" {
-			name = namespace + "::" + name
+			first = namespace + "::" + first
 		}
-		if name == self {
+		if first == self {
 			continue
 		}
-		found, reason := c.find(name, ref)
-		if reason != "" {
-			return constant{}, reason
-		}
-		if found == nil {
-			continue
-		}
-		for _, segment := range segments[1:] {
-			if found.isAssigned() {
-				break
-			}
-			name += "::" + segment
+		name := first
+		found, reason := c.find(name, segments[:1], ref)
+		for i := 1; i < len(segments) && found != nil && !found.isAssigned(); i++ {
+			name += "::" + segments[i]
 			if name == self {
 				return constant{}, ReasonNotFound
 			}
-			if found, reason = c.find(name, ref); reason != "" {
-				return constant{}, reason
+			found, reason = c.find(name, segments[:i+1], ref)
+		}
+		if reason != "" {
+			return constant{}, reason
+		}
+		// A namespace can be missing or assigned a value although a file defines the constant inside it.
+		if full := strings.Join(append([]string{first}, segments[1:]...), "::"); name != full {
+			var near *constant
+			if full != self {
+				near = c.findNearby(full, segments, ref)
 			}
-			if found == nil {
-				return constant{}, ReasonNotFound
+			if near == nil && found != nil {
+				return constant{}, ReasonDynamic
 			}
+			found = near
+		}
+		if found == nil {
+			if name == first {
+				continue
+			}
+			return constant{}, ReasonNotFound
 		}
 		if found.isAssigned() {
 			return *found, ReasonDynamic
@@ -254,8 +265,8 @@ func constantPath(node parser.Node) (segments []string, topLevel, ok bool) {
 	return nil, false, false
 }
 
-// find looks for the constant with exactly this full name: in the file of the reference, then in the file that its name implies, and then in the files of its namespaces. It returns nil if there is none. A reason means that the search must not go on with other names, because the constant belongs in a file that doesn't define it or can't be read.
-func (c *constants) find(name string, ref reference) (*constant, Reason) {
+// find looks for the constant with exactly this full name: in the file of the reference, then in the file that its name implies, then near the file of the reference, and then in the files of its namespaces. It returns nil if there is none. The constant is written in ref with the names in written. A reason means that the search must not go on with other names, because the constant belongs in a file that doesn't define it or can't be read.
+func (c *constants) find(name string, written []string, ref reference) (*constant, Reason) {
 	own := ref.file.constant(name)
 	// An enclosing statement can be there only to open the namespace, as in `class User; class Vip < User`.
 	if own != nil && !slices.Contains(ref.nesting, name) {
@@ -272,6 +283,8 @@ func (c *constants) find(name string, ref reference) (*constant, Reason) {
 			}
 			return nil, ReasonNotFound
 		}
+	} else if found := c.findNearby(name, written, ref); found != nil {
+		return found, ""
 	}
 	if own != nil {
 		return own, ""
@@ -293,6 +306,43 @@ func (c *constants) find(name string, ref reference) (*constant, Reason) {
 		return &constant{name: name}, ""
 	}
 	return nil, ""
+}
+
+// findNearby looks for the constant in files called like it is written in ref, in the directory of ref's file and then in those above it up to the autoload directory. This finds constants whose path doesn't follow from the full name, because of a custom inflection such as OAuth or a collapsed directory. It returns nil if there is none.
+func (c *constants) findNearby(name string, written []string, ref reference) *constant {
+	own, err := filepath.Abs(ref.file.path)
+	if err != nil {
+		return nil
+	}
+	top := c.autoloadDir(own)
+	file := filepath.FromSlash(astutil.Underscore(strings.Join(written, "::"))) + ".rb"
+	for dir := filepath.Dir(own); ; dir = filepath.Dir(dir) {
+		path := filepath.Join(dir, file)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() && path != own {
+			if found := c.load(path).constant(name); found != nil {
+				return found
+			}
+		}
+		if dir == top || top == "" { // not in an autoload directory
+			return nil
+		}
+	}
+}
+
+// autoloadDir returns the innermost autoload directory that path is in, or "". The path must be absolute.
+func (c *constants) autoloadDir(path string) string {
+	innermost := ""
+	for _, dir := range c.dirs {
+		if abs, err := filepath.Abs(dir); err == nil && len(abs) > len(innermost) && isBelow(abs, path) {
+			innermost = abs
+		}
+	}
+	return innermost
+}
+
+func isBelow(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func namespaceOf(name string) string {

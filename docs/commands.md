@@ -243,7 +243,7 @@ Not followed:
 - **The model's own file:** a parent or module defined there has no block, because its declarations are already listed with the model. Its own parent and includes are followed.
 - **Not followed:** constants that are not in the project, such as a parent from a gem, or that are defined dynamically, such as `Struct.new(:a)`. This is not an error, and the exit status is 0. Constants of Rails itself, such as `ActiveRecord::Base`, are not listed.
 
-Constants are looked up like in Ruby, so `class Admin::Order < Base` uses `::Base`, while `module Admin; class Order < Base` tries `Admin::Base` first. The file is found by the Rails naming conventions in `models_path`, `model_concerns_path` and all `app/*` and `app/*/concerns` directories, and it must define exactly that constant. Classes in `lib`, engines and packs, custom inflections (`OAuth` in `oauth.rb`) and collapsed directories are reported as not found. So are constants that `A::B` takes from a parent of `A`.
+Constants are looked up like in Ruby, so `class Admin::Order < Base` uses `::Base`, while `module Admin; class Order < Base` tries `Admin::Base` first. The file is found by the Rails naming conventions in `models_path`, `model_concerns_path` and all `app/*` and `app/*/concerns` directories, and it must define exactly that constant. With a custom inflection (`OAuth` in `oauth.rb`) or a collapsed directory, it is found only in the directory of the file that uses it and in those above it. So `class Order < Base` in `oauth/order.rb` finds `OAuth::Base` in `oauth/base.rb`, but `OAuth::Base` is not found from elsewhere. Classes in `lib`, engines and packs are reported as not found. So are constants that `A::B` takes from a parent of `A`.
 
 `--inherited` and `--locations` can be combined. The lines then refer to the file in the title of the block.
 
@@ -260,7 +260,7 @@ Combines `model`, the model's table from `schema`, its routes from `routes --sta
 
 Except for a table name set in the model, tables, routes and files are matched by name, and the output marks them as inferred:
 
-- **Table:** `self.table_name` is used if the model sets it to a plain string. If it is set in another way, no table is shown instead of a guess. Otherwise the conventional name is looked up in the schema, for `Admin::Order` first `admin_orders` and then `orders`. If both exist, the first is shown and the other is named, because `table_name_prefix` is not evaluated. A model without its own table uses the table of its parent model (single-table inheritance).
+- **Table:** `self.table_name` is used if the model sets it to a plain string. If it is set in another way, no table is shown instead of a guess. Otherwise the conventional name is looked up in the schema, for `Admin::Order` first `admin_orders` and then `orders`. If both exist, the first is shown and the other is named, because `table_name_prefix` is not evaluated. A model without its own table uses the table of its parent model (single-table inheritance). The parent is looked up as in [`model --inherited`](#model), up to `ApplicationRecord`. If it is not in the project and no table was found, the output names it.
 - **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply.
 - **Related files:** as in `related`. Formers and services are matched by a part of their name and marked as partial matches.
 

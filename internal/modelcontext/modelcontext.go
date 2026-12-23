@@ -34,19 +34,13 @@ type Context struct {
 	Name              string // model name derived from its path, such as "admin/order"
 	ModelPath         string
 	Model             *model.Summary // always set
-	Parents           []ParentModel  // parent models read to find the table
+	Parents           []model.File   // other files read to find the table of a parent model
 	Schema            *Schema
 	Routes            *Routes
 	Related           []related.Category // without the model file itself
 	RouteSyntaxErrors []routes.StaticWarning
 	RouteWarnings     []routes.StaticWarning
 	Unavailable       []Unavailable
-}
-
-// ParentModel is a parent model that was parsed to find the table.
-type ParentModel struct {
-	Path        string
-	ParseErrors []model.ParseDiagnostic
 }
 
 // Schema is the model's table with its definition.
@@ -139,18 +133,12 @@ func (c *Context) collectSchema(root string, cfg config.Config, p *pluralize.Plu
 		return err
 	}
 
-	r := tableResolver{schema: s, pluralizer: p, parse: func(name string) (*model.Summary, error) {
-		modelPath := filepath.Join(config.ResolvePath(root, cfg.ModelsPath), filepath.FromSlash(name)+".rb")
-		if _, err := os.Stat(modelPath); err != nil {
-			return nil, err
-		}
-		parent, err := model.Parse(modelPath, root, cfg.ModelsPath)
-		if err == nil {
-			c.Parents = append(c.Parents, ParentModel{Path: modelPath, ParseErrors: parent.ParseErrors})
-		}
-		return parent, err
-	}}
-	table, err := r.resolve(c.Name, c.Model)
+	r := tableResolver{schema: s, pluralizer: p}
+	table, err := r.resolve(c.Name, c.Model, func(visit func(model.Parent) bool) (*model.Unresolved, error) {
+		files, unresolved, err := model.WalkParents(c.ModelPath, root, cfg, visit)
+		c.Parents = files
+		return unresolved, err
+	})
 	if err != nil {
 		return err
 	}

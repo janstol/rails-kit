@@ -113,6 +113,9 @@ func TestParseInherited(t *testing.T) {
 		{"parent inside a class with the same name", "admin/order.rb", map[string]string{
 			"admin/order.rb": "module Admin\n  class Order < Order::Base\n  end\nend\n", "order.rb": "class Order\n  class Base\n    has_many :items\n  end\nend\n",
 		}, []string{"Order::Base (order.rb): has_many :items"}},
+		{"custom inflection", "oauth/order.rb", map[string]string{
+			"oauth/order.rb": "module OAuth\n  class Order < Base\n  end\nend\n", "oauth/base.rb": "class OAuth::Base\n  has_many :tokens\nend\n", "base.rb": topBase,
+		}, []string{"OAuth::Base (oauth/base.rb): has_many :tokens"}},
 		{"namespace reopened around the class", "user/vip.rb", map[string]string{
 			"user/vip.rb": "class User\n  class Vip < User\n  end\nend\n", "user.rb": "class User\n  has_many :posts\nend\n",
 		}, []string{"User (user.rb): has_many :posts"}},

@@ -1,11 +1,11 @@
 package modelcontext
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"strings"
 
-	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/model"
 	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/schema"
@@ -33,42 +33,64 @@ func (t Table) Inferred() bool { return t.Source != SourceDeclared }
 type tableResolver struct {
 	schema     *schema.Schema
 	pluralizer *pluralize.Pluralizer
-	parse      func(name string) (*model.Summary, error) // parses the model with exactly this name
 }
 
+// walkParents calls visit for the parent classes of the model, like model.WalkParents.
+type walkParents func(visit func(model.Parent) bool) (*model.Unresolved, error)
+
 // resolve finds the table of a model. A declared name is returned even if the schema doesn't have it, so that it is never replaced by a guess. Otherwise the naming convention is tried against the schema, first for the model and then for its parent models.
-func (r tableResolver) resolve(name string, summary *model.Summary) (Table, error) {
+func (r tableResolver) resolve(name string, summary *model.Summary, walk walkParents) (Table, error) {
 	var tried []string
-	visited := map[string]bool{}
-	source, declaredSource := SourceClassName, SourceDeclared
-
-	for {
-		visited[name] = true
-		if summary.TableNameDynamic {
-			return Table{}, fmt.Errorf("%s sets table_name to something other than a plain string", summary.RelPath)
-		}
-		if summary.TableName != "" {
-			return Table{Name: summary.TableName, Source: declaredSource, OtherCandidates: []string{}}, nil
-		}
-
-		matches := []string{}
-		for _, candidate := range r.candidates(name) {
-			if r.schema.HasTable(candidate) {
-				matches = append(matches, candidate)
-			}
-			tried = append(tried, candidate)
-		}
-		if len(matches) > 0 {
-			return Table{Name: matches[0], Source: source, OtherCandidates: matches[1:]}, nil
-		}
-
-		parentName, parent := r.parent(name, summary.ParentClass, visited)
-		if parent == nil {
-			return Table{}, fmt.Errorf("no matching table in the schema (tried %s)", strings.Join(tried, ", "))
-		}
-		name, summary = parentName, parent
-		source, declaredSource = SourceParentModel, SourceParentModel
+	table, err := r.find(name, summary, &tried)
+	if err != nil {
+		return Table{}, err
 	}
+	if table != nil {
+		return *table, nil
+	}
+	unresolved, walkErr := walk(func(parent model.Parent) bool {
+		table, err = r.find(parent.PathName, parent.Summary, &tried)
+		return table == nil && err == nil
+	})
+	if err = errors.Join(err, walkErr); err != nil {
+		return Table{}, err
+	}
+	if table != nil {
+		table.Source = SourceParentModel
+		return *table, nil
+	}
+
+	reason := fmt.Sprintf("no matching table in the schema (tried %s)", strings.Join(tried, ", "))
+	if unresolved != nil {
+		switch unresolved.Reason {
+		case model.ReasonNotFound:
+			reason += "; parent class " + unresolved.Name + " was not found in the project"
+		case model.ReasonUnreadable:
+			reason += "; the file of parent class " + unresolved.Name + " can't be read"
+		}
+	}
+	return Table{}, errors.New(reason)
+}
+
+// find returns the table of one class, without its parents. It is nil if there is none. The conventional names are added to tried.
+func (r tableResolver) find(name string, summary *model.Summary, tried *[]string) (*Table, error) {
+	if summary.TableNameDynamic {
+		return nil, fmt.Errorf("%s sets table_name to something other than a plain string", summary.RelPath)
+	}
+	if summary.TableName != "" {
+		return &Table{Name: summary.TableName, Source: SourceDeclared, OtherCandidates: []string{}}, nil
+	}
+	matches := []string{}
+	for _, candidate := range r.candidates(name) {
+		if r.schema.HasTable(candidate) {
+			matches = append(matches, candidate)
+		}
+		*tried = append(*tried, candidate)
+	}
+	if len(matches) == 0 {
+		return nil, nil
+	}
+	return &Table{Name: matches[0], Source: SourceClassName, OtherCandidates: matches[1:]}, nil
 }
 
 // candidates returns the conventional table names. Whether Rails uses the namespace depends on table_name_prefix, which is not evaluated.
@@ -78,29 +100,4 @@ func (r tableResolver) candidates(name string) []string {
 		return []string{strings.ReplaceAll(namespace, "/", "_") + "_" + table, table}
 	}
 	return []string{table}
-}
-
-// parent finds the model file of a parent class. Like Ruby, it looks in the model's own namespace first and then outwards, or only at the top level for a name such as ::User. It returns nil if there is none, as for ApplicationRecord, or if the class was already visited.
-func (r tableResolver) parent(name, parentClass string, visited map[string]bool) (string, *model.Summary) {
-	constant, topLevel := strings.CutPrefix(parentClass, "::")
-	if constant == "" || constant == "ApplicationRecord" {
-		return "", nil
-	}
-	constant = astutil.Underscore(constant)
-	namespace := path.Dir(name)
-	if topLevel {
-		namespace = "."
-	}
-	for {
-		candidate := path.Join(namespace, constant)
-		if !visited[candidate] {
-			if summary, err := r.parse(candidate); err == nil {
-				return candidate, summary
-			}
-		}
-		if namespace == "." {
-			return "", nil
-		}
-		namespace = path.Dir(namespace)
-	}
 }

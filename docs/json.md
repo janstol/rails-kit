@@ -323,7 +323,7 @@ Syntax errors in every file that was read are in `warnings`, also if the file do
 
 `model`, `schema`, `routes` and `related` are absent when they are not selected with `--only` or are listed in `unavailable`. A partial result is still a success.
 
-The envelope's [`warnings`](#warnings) list problems in the model first, then in parent models read to find the table, then in the routes files.
+The envelope's [`warnings`](#warnings) list problems in the model first, then in the files read to find the table of a parent model, then in the routes files.
 
 ### `fixtures`
 
