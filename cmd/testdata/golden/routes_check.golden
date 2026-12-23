@@ -1,0 +1,21 @@
+Only in Rails, missing from --static (2):
+  GET   /users/sign_in  devise/sessions#new     new_user_session
+  POST  /users/sign_in  devise/sessions#create  user_session
+
+Only in --static, not in Rails (1):
+  GET  /users  users#index  users
+
+Different targets (1):
+  GET /
+    static: home#index
+    rails:  landing#show
+
+Different helpers (1):
+  /logout
+    static: logout
+    rails:  sign_out
+
+Not compared: 1 route added by Rails itself (Active Storage).
+--- stderr ---
+Running rails routes (this may take a moment)...
+Error: static routes differ from Rails: 2 only in Rails, 1 only in --static, 1 different target, 1 different helper

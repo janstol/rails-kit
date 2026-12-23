@@ -90,6 +90,7 @@ rails-kit routes --refresh
 rails-kit routes --no-cache
 rails-kit routes --static
 rails-kit routes --static --locations
+rails-kit routes --static --check
 rails-kit routes --json
 rails-kit routes --watch
 rails-kit routes --static --watch
@@ -98,9 +99,11 @@ rails-kit routes --watch --watch-interval 2s
 
 The default command runs `bundle exec rails routes` and caches output in `tmp/routes_cache.txt`. Changes under `config/routes.rb` or `config/routes/` invalidate the cache. `--refresh` forces regeneration; `--no-cache` bypasses it. If those sources change while `rails routes` is running, the result is printed but not cached, so the next invocation regenerates instead of serving stale output.
 
-`--static` reads route files without Ruby, Bundler, or a Rails boot. It is fast but approximate and cannot be combined with `--refresh` or `--no-cache`. See [Static Routes](static-routes.md) for supported DSL forms and limitations.
+`--static` reads route files without Ruby, Bundler, or a Rails boot (except with `--check`). It is fast but approximate and cannot be combined with `--refresh` or `--no-cache`. See [Static Routes](static-routes.md) for supported DSL forms and limitations.
 
 `--locations` adds a last column with the file and line that declares each route, such as `config/routes/admin.rb:1`. It requires `--static`, because `rails routes` does not print source lines in its table. See [Locations](static-routes.md#locations).
+
+`--check` compares the static result with Rails and exits with status 1 if verbs, paths, targets or helper names differ. It requires `--static`, but unlike the rest of `--static` it needs an app that can boot, because it runs `bundle exec rails routes`. It ignores the cache and cannot be combined with `--locations` or `--watch`. Patterns limit the report. See [Comparing with Rails](static-routes.md#comparing-with-rails).
 
 `--watch` keeps rails-kit running and reprints whenever `config/routes.rb` or any file under `config/routes/` changes, polling mtimes at `--watch-interval` (default `1s`, minimum `100ms`). It composes with `--static`, patterns, and `--json`. On a TTY the screen clears before each reprint; otherwise output is appended with a timestamped header, so it stays pipe-safe. A render error (e.g. a syntax error while editing routes) is reported on stderr but does not stop watching. Exit with Ctrl-C.
 

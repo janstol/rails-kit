@@ -1,12 +1,13 @@
 # Static Routes
 
-`rails-kit routes --static` parses route files directly in Go. It does not run Bundler, boot Rails, evaluate route conditions, or write the route cache. Use it when Rails cannot boot or when a fast approximate answer is more useful than exact runtime output.
+`rails-kit routes --static` parses route files directly in Go. It does not run Bundler, boot Rails, evaluate route conditions, or write the route cache. The only exception is [`--check`](#comparing-with-rails), which boots Rails to compare the result. Use it when Rails cannot boot or when a fast approximate answer is more useful than exact runtime output.
 
 ```sh
 rails-kit routes --static
 rails-kit routes users --static
 rails-kit routes --static --locations
 rails-kit routes --static --json
+rails-kit routes --static --check   # boots Rails
 ```
 
 ## Supported route DSL
@@ -48,6 +49,42 @@ admin_user   GET   /admin/users/:id  admin/users#show   config/routes/admin.rb:1
 
 The table has only the first line of the declaration. With `--json` there is also the last one, see [JSON output](json.md#routes). Filters do not search the location, so `rails-kit routes admin --static --locations` does not match every route in `config/routes/admin.rb`.
 
+## Comparing with Rails
+
+`--check` shows where the static result differs from Rails, so you know whether you can rely on it for your app. Unlike the rest of `--static`, it needs an app that can boot: it runs `bundle exec rails routes` once, for up to 60 seconds. It neither reads nor writes the route cache.
+
+```text
+$ rails-kit routes --static --check
+Only in Rails, missing from --static (2):
+  GET   /users/sign_in  devise/sessions#new     new_user_session
+  POST  /users/sign_in  devise/sessions#create  user_session
+
+Different targets (1):
+  GET /reports
+    static: reports#index
+    rails:  admin/reports#index
+
+Different helpers (1):
+  /blog
+    static: blorgh_engine
+    rails:  blorgh
+
+Not compared: 26 routes added by Rails itself (Active Storage, Action Mailbox, Turbo).
+```
+
+If nothing differs, it prints `Static routes match Rails (17 routes).` and exits with status 0. Differences exit with status 1, and so does every failure, for example when Rails does not boot. Use the [error code](json.md#error-codes) of `--json` to tell them apart: it is `check_failed` only for differences.
+
+- Verbs, paths, targets and helper names are compared. Different spellings of the same route are equal, such as `GET|POST` and two routes with one verb each, or `/(:locale)/books` and `(/:locale)/books`. `(.:format)` is ignored.
+- Helper names are compared per path, because the row that shows the name can differ. A name that belongs to a missing route is not reported again.
+- The order of routes is not compared, although Rails uses the first one that matches. Neither are constraints, defaults and the `format` option.
+- For mounted engines, only the mount point is compared. If Rails prints a mounted app as an object, `#<...>`, only its verb and path are.
+- Routes that Active Storage, Action Mailbox, Turbo and Sprockets add on their own are counted but are not differences. Routes from other gems, such as `devise_for`, are, because your route files declare them.
+- Patterns limit the report to routes that match on either side. A pattern without any match is an error.
+- Rails runs in the current environment. Routes that exist only in `development` can differ with `RAILS_ENV=test`.
+- Lines in the output of Rails that are not routes are skipped with a warning. A regular expression over several lines causes this and is harmless.
+
+`--check` cannot be combined with `--locations`, `--watch`, `--refresh` or `--no-cache`.
+
 ## Limitations
 
 Static output is an approximation, not a replacement for `rails routes`. The parser does not fully model:
@@ -66,4 +103,4 @@ Conditional mounts are retained with warnings because conditions are not evaluat
 
 With `--json`, the same warnings are also in the `warnings` array of the output, with their file and line. See [JSON output](json.md#warnings).
 
-Use runtime `rails-kit routes` when exact route output is required for CI, production audits, or behavior that depends on executable application code.
+To see what is missing or different in your app, use [`--check`](#comparing-with-rails), which boots Rails. Use runtime `rails-kit routes` when exact route output is required for CI, production audits, or behavior that depends on executable application code.

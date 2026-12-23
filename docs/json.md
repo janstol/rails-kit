@@ -87,17 +87,18 @@ When rails-kit could not read part of the source, the command still succeeds wit
 - `warnings` is absent when there are none. That means no known problem, not that the result is complete: other schema statements the parser does not recognize and routes added by gems, for example, are not reported.
 - `code` (string): see the table below. Use it rather than the message, which can change between versions.
 - `message` (string): the same text as on stderr, without the `Warning:` prefix and the location.
-- `location` (optional): `path` is relative to the Rails root, with forward slashes. A file outside the root has its absolute path. `start_line` starts at 1.
+- `location` (optional): absent when the problem is not in a file. `path` is relative to the Rails root, with forward slashes. A file outside the root has its absolute path. `start_line` starts at 1.
 
 | Code | Meaning |
 |---|---|
 | `syntax_error` | A Ruby file has a syntax error. Anything in that file can be missing or wrong |
 | `unsupported_route` | `routes --static` skipped a route declaration or understood it only partly. Routes can be missing or differ |
 | `unsupported_schema` | `schema --diff` skipped a statement in `schema.rb` whose table name is not a plain string, so changes to that table are missing. Or `schema --references` skipped such a statement or a foreign key with computed names, or could not find the column of a foreign key |
+| `unreadable_output` | `routes --static --check` skipped lines in the output of `rails routes` that are not routes. Has no `location` |
 
 Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
-On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
+On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When `routes --static --check` finds differences, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
 
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 
@@ -213,6 +214,27 @@ With `--static --locations`, each entry also has a `location`:
 `path` is relative to the Rails root, with forward slashes. Lines start at 1, and `end_line` is the last line of the declaration. If the declaration has a block, `end_line` is the line where the block opens.
 
 With `--static`, skipped routes and Ruby syntax errors are listed in the envelope's [`warnings`](#warnings), also when the filter matches nothing.
+
+With `--static --check`, which boots Rails, `data` is a comparison instead:
+
+```json
+{
+  "matching": 15,
+  "only_in_rails": [ { "prefix": "new_user_session", "verb": "GET", "uri_pattern": "/users/sign_in", "controller_action": "devise/sessions#new" } ],
+  "only_in_static": [],
+  "target_differences": [ { "verb": "GET", "uri_pattern": "/reports", "static": "reports#index", "rails": "admin/reports#index" } ],
+  "helper_differences": [ { "uri_pattern": "/blog", "static": ["blorgh_engine"], "rails": ["blorgh"] } ],
+  "framework_routes": []
+}
+```
+
+- `matching` (int): routes with the same verb, path and target on both sides.
+- `only_in_rails`, `only_in_static`: routes that the other side does not have. Every entry has one verb, so `GET|POST` becomes two entries. Paths have no `(.:format)`, targets no constraints, and mounted objects are shortened to their class, such as `#<Sprockets::Environment>`.
+- `target_differences`: routes with the same verb and path but different targets.
+- `helper_differences`: helper names per path, for paths that both sides have. A side without a name has `[]`.
+- `framework_routes`: routes that Rails and its standard gems add on their own. They do not fail the check.
+
+All lists are sorted by path and are `[]` when empty. If there are differences, a `check_failed` error is also written to stderr. If Rails cannot run, or the route files change during the run, the code is `internal` and there is no report. Output without a readable routes table fails with `parse_error`.
 
 ### `related`
 

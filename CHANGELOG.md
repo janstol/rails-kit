@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `model --locations` shows the line numbers of associations, callbacks and all other entries, and also lists the model's methods. With `--json`, the lines are in a separate `locations` object.
 - `model --inherited` also shows what a model gets from its parent classes and included concerns, with one block for each class or module and its file. It lists those it could not follow, such as a parent from a gem. It works without loading Rails and can be combined with `--locations` and `--json`.
 - `routes --static --locations` shows the file and line that declares each route, also for routes from drawn files and concerns.
+- `routes --static --check` compares the static routes with `rails routes` and exits with status 1 if verbs, paths, targets or helper names differ. Unlike the rest of `--static`, it boots Rails. The new warning code `unreadable_output` is for lines from Rails that are not routes, and has no `location`.
 
 ### Changed
 
@@ -30,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `model` and `context` list every module of `include A, B`. Only the first one used to be shown, and nothing if it was a framework module such as `Comparable`. Arguments such as `Registry.lookup(:a, :b)` are no longer cut off at the first space.
 - `model` and `context` show a parent class written with a leading `::`, such as `::User`. `context` also uses it to find the table.
 - `model` and `context` show the parent of the model itself when its file contains other classes. A nested class used to replace the parent or remove it.
+- `routes --json` includes routes without a verb, which Rails prints for `match ... via: :all` and `mount`. They used to be left out.
+- `routes` says that `rails routes` timed out instead of only `signal: killed`.
 
 ## [0.9.0] - 2026-12-23
 

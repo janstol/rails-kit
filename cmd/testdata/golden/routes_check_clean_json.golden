@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": {
+    "matching": 17,
+    "only_in_rails": [],
+    "only_in_static": [],
+    "target_differences": [],
+    "helper_differences": [],
+    "framework_routes": []
+  }
+}

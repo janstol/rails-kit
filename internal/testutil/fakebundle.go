@@ -114,6 +114,26 @@ func writeWindowsBundleEditing(t *testing.T, dir, target, newContent, stdout str
 	return path
 }
 
+// WriteFakeBundleFailing writes an executable stub that prints stderr verbatim
+// to standard error and exits with exitCode, like a Rails app that cannot
+// boot. Returns the stub's full path.
+func WriteFakeBundleFailing(t *testing.T, dir, stderr string, exitCode int) string {
+	t.Helper()
+	path := filepath.Join(dir, "bundle")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s' %s >&2\nexit %d\n", shellQuote(stderr), exitCode)
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(dir, "bundle_stderr.dat"), []byte(stderr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		path = filepath.Join(dir, "bundle.bat")
+		script = fmt.Sprintf("@echo off\r\ntype \"%%~dp0bundle_stderr.dat\" 1>&2\r\nexit /b %d\r\n", exitCode)
+	}
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // WriteFakeBundleSleep writes an executable stub that blocks for
 // approximately d before exiting, for exercising command timeouts. Returns
 // the stub's full path.

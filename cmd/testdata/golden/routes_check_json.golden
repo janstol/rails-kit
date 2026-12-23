@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": {
+    "matching": 15,
+    "only_in_rails": [
+      {
+        "prefix": "new_user_session",
+        "verb": "GET",
+        "uri_pattern": "/users/sign_in",
+        "controller_action": "devise/sessions#new"
+      },
+      {
+        "prefix": "user_session",
+        "verb": "POST",
+        "uri_pattern": "/users/sign_in",
+        "controller_action": "devise/sessions#create"
+      }
+    ],
+    "only_in_static": [
+      {
+        "prefix": "users",
+        "verb": "GET",
+        "uri_pattern": "/users",
+        "controller_action": "users#index"
+      }
+    ],
+    "target_differences": [
+      {
+        "verb": "GET",
+        "uri_pattern": "/",
+        "static": "home#index",
+        "rails": "landing#show"
+      }
+    ],
+    "helper_differences": [
+      {
+        "uri_pattern": "/logout",
+        "static": [
+          "logout"
+        ],
+        "rails": [
+          "sign_out"
+        ]
+      }
+    ],
+    "framework_routes": [
+      {
+        "prefix": "rails_direct_uploads",
+        "verb": "POST",
+        "uri_pattern": "/rails/active_storage/direct_uploads",
+        "controller_action": "active_storage/direct_uploads#create"
+      }
+    ]
+  }
+}
+--- stderr ---
+{
+  "schema_version": 1,
+  "command": "routes",
+  "error": {
+    "code": "check_failed",
+    "message": "static routes differ from Rails: 2 only in Rails, 1 only in --static, 1 different target, 1 different helper"
+  }
+}

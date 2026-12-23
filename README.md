@@ -47,7 +47,7 @@ rails-kit --root /path/to/app schema users --json
 |---------|-------------|
 | `rails-kit about` | Summarize application, dependency, runtime, and database metadata |
 | `rails-kit schema [table...]` | Inspect `db/schema.rb` or `db/structure.sql`, list foreign keys from and to a table with `--references`, or compare it with a Git revision with `--diff main` |
-| `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing (with source lines using `--locations`), or `--watch` re-render |
+| `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing (with source lines using `--locations`, or compared with Rails using `--check`, which boots Rails), or `--watch` re-render |
 | `rails-kit related <name>` | Find files related to a model |
 | `rails-kit fixtures [name]` | Inspect test fixtures |
 | `rails-kit locales [scope]` | Browse locale keys and values, or find missing translations with `--missing cs --against en` |
@@ -88,7 +88,7 @@ See the [command reference](docs/commands.md) for examples, JSON shapes, require
 
 Most commands are pure Go and do not boot Rails. The main exceptions are:
 
-- `routes` runs `bundle exec rails routes`; use `routes --static` for a fast offline approximation, or `routes --watch` to re-render on file change.
+- `routes` runs `bundle exec rails routes`; use `routes --static` for a fast offline approximation, or `routes --watch` to re-render on file change. `routes --static --check` boots Rails too, to compare both results.
 - `about --runtime` boots Rails to obtain active runtime values; plain `about` is static.
 
 `skeleton` parses Ruby through an embedded in-process Prism parser (pure-Go WASM) — no Ruby install required, and it does not load the Rails application.

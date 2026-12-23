@@ -23,6 +23,7 @@ var (
 	routesNoCache       bool
 	routesStatic        bool
 	routesLocations     bool
+	routesCheck         bool
 	routesWatch         bool
 	routesWatchInterval time.Duration
 )
@@ -46,8 +47,8 @@ The cache is stored in tmp/routes_cache.txt and is invalidated when
 	output.
 
 --static parses config/routes.rb directly in pure Go, without booting
-Rails or shelling out to bundler. It's fast and works even when the app
-can't boot, but it's an approximation: it understands resources/resource,
+Rails or shelling out to bundler (except with --check, see below). It's
+fast and works even when the app can't boot, but it's an approximation: it understands resources/resource,
 resource path/controller/helper/parameter options, namespaces, static
 path/module/helper/controller scopes, standard or parenthesized namespaces,
 static controller blocks, root, recursively drawn route files,
@@ -69,6 +70,13 @@ and produce warnings. Use it for a quick answer, not as a replacement for
 route. A route from a drawn file or a concern shows the line in that file or
 in the concern. Patterns do not search the location.
 
+--check, only with --static, compares the result with "rails routes" and
+exits with status 1 if they differ. Unlike the rest of --static, it needs an
+app that can boot, because it runs "bundle exec rails routes". It neither
+reads nor writes the cache. Verbs, paths, targets and helper names are
+compared, but not the order of routes, constraints, defaults or the routes
+inside mounted engines. Patterns limit the report.
+
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
 file under config/routes/ changes, polling mtimes at --watch-interval
 (default 1s). It composes with --static, patterns, and --json. On a TTY the
@@ -84,6 +92,16 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 		}
 		if routesLocations && !routesStatic {
 			return coded(codeInvalidArgument, fmt.Errorf("--locations requires --static"))
+		}
+		if routesCheck {
+			switch {
+			case !routesStatic:
+				return coded(codeInvalidArgument, fmt.Errorf("--check requires --static"))
+			case routesWatch:
+				return coded(codeInvalidArgument, fmt.Errorf("--check cannot be combined with --watch, it would boot Rails on every change"))
+			case routesLocations:
+				return coded(codeInvalidArgument, fmt.Errorf("--check cannot be combined with --locations"))
+			}
 		}
 		if routesWatchInterval < 100*time.Millisecond {
 			return coded(codeInvalidArgument, fmt.Errorf("--watch-interval must be at least 100ms"))
@@ -104,23 +122,14 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 }
 
 func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []string) error {
+	if routesCheck {
+		return runRoutesCheck(ctx, cmd, root, args)
+	}
 	if routesStatic {
-		routesPath := filepath.Join(root, "config", "routes.rb")
-		cfg, err := config.Load(root)
+		entries, warnings, err := parseStaticRoutes(root)
 		if err != nil {
-			return fmt.Errorf("loading config: %w", err)
+			return err
 		}
-		var result routes.StaticResult
-		if routesLocations {
-			result, err = routes.ParseStaticWithLocations(routesPath, root, pluralize.New(cfg.Plurals))
-		} else {
-			result, err = routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
-		}
-		if err != nil {
-			return coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
-		}
-		warnings := routeWarnings(root, result.SyntaxErrors, result.Warnings)
-		entries := result.Entries
 		if len(args) > 0 {
 			entries, err = routes.FilterEntries(entries, args)
 			if err != nil {
@@ -181,6 +190,25 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 	}
 	fmt.Print(filtered)
 	return nil
+}
+
+// parseStaticRoutes reads the route files for `routes --static`.
+func parseStaticRoutes(root string) ([]routes.RouteEntry, []jsonWarning, error) {
+	routesPath := filepath.Join(root, "config", "routes.rb")
+	cfg, err := config.Load(root)
+	if err != nil {
+		return nil, nil, fmt.Errorf("loading config: %w", err)
+	}
+	var result routes.StaticResult
+	if routesLocations {
+		result, err = routes.ParseStaticWithLocations(routesPath, root, pluralize.New(cfg.Plurals))
+	} else {
+		result, err = routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
+	}
+	if err != nil {
+		return nil, nil, coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
+	}
+	return result.Entries, routeWarnings(root, result.SyntaxErrors, result.Warnings), nil
 }
 
 // routeWarnings converts what `routes --static` reports. Syntax errors come first.
@@ -249,6 +277,7 @@ func init() {
 	routesCmd.Flags().BoolVar(&routesNoCache, "no-cache", false, "Skip cache entirely (don't read or write)")
 	routesCmd.Flags().BoolVar(&routesStatic, "static", false, "Parse config/routes.rb directly (offline, pure Go, approximate)")
 	routesCmd.Flags().BoolVar(&routesLocations, "locations", false, "Show the file and line of each route (requires --static)")
+	routesCmd.Flags().BoolVar(&routesCheck, "check", false, "Compare with rails routes and exit with status 1 on differences (requires --static, boots Rails)")
 	routesCmd.Flags().BoolVar(&routesWatch, "watch", false, "Watch config/routes.rb and config/routes/, reprinting on change")
 	routesCmd.Flags().DurationVar(&routesWatchInterval, "watch-interval", time.Second, "Poll interval for --watch (minimum 100ms)")
 }

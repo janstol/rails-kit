@@ -35,6 +35,7 @@ const (
 	warningSyntaxError       = "syntax_error"
 	warningUnsupportedRoute  = "unsupported_route"
 	warningUnsupportedSchema = "unsupported_schema"
+	warningUnreadableOutput  = "unreadable_output"
 )
 
 // jsonEnvelope wraps every successful --json payload written to stdout.
@@ -76,11 +77,11 @@ func coded(code string, err error) error {
 func (e *codedError) Error() string { return e.err.Error() }
 func (e *codedError) Unwrap() error { return e.err }
 
-// jsonWarning says why a result may be incomplete. It must stay comparable, see uniqueWarnings.
+// jsonWarning says why a result may be incomplete. It must stay comparable, see uniqueWarnings. Location is empty if the problem is not in a file.
 type jsonWarning struct {
 	Code     string          `json:"code"`
 	Message  string          `json:"message"`
-	Location source.Location `json:"location"`
+	Location source.Location `json:"location,omitzero"`
 
 	path string // path as shown on stderr
 }
@@ -124,6 +125,10 @@ func uniqueWarnings(warnings []jsonWarning) []jsonWarning {
 func formatWarnings(warnings []jsonWarning) string {
 	var sb strings.Builder
 	for _, w := range uniqueWarnings(warnings) {
+		if w.path == "" {
+			_, _ = fmt.Fprintf(&sb, "Warning: %s\n", w.Message)
+			continue
+		}
 		_, _ = fmt.Fprintf(&sb, "Warning: %s:%d: %s\n", w.path, w.Location.StartLine, w.Message)
 	}
 	return sb.String()

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -19,11 +20,19 @@ import (
 
 var reRouteLine = regexp.MustCompile(`^\s*(?:(\S+)\s+)?([A-Z][A-Z0-9_/\-|]*)\s+(\S+)\s+(.+?)\s*$`)
 
+// reAnyVerbLine matches a row without a verb, which Rails prints for `match ... via: :all` and `mount`. Only a route name can precede the path.
+var reAnyVerbLine = regexp.MustCompile(`^\s*(?:([A-Za-z_]\w*)\s+)?([/(]\S*)\s+(\S.*?)\s*$`)
+
+// reRoutesSection matches the line that Rails prints above the routes of the app or of a mounted engine.
+var reRoutesSection = regexp.MustCompile(`^Routes for (.+):\s*$`)
+
 // ErrNoMatch reports that valid routes contain nothing matching the filter.
 var ErrNoMatch = errors.New("no routes matching")
 
 // ErrNotTabular reports routes output without the standard header, so it is not a usable routes table.
 var ErrNotTabular = errors.New("routes output is not in the standard tabular format")
+
+var errNoRows = errors.New("routes output header found, but no route rows could be parsed")
 
 // Run executes `bundle exec rails routes` and returns the output.
 // If ctx has no deadline, a 60-second timeout is applied automatically.
@@ -42,8 +51,12 @@ func Run(ctx context.Context, railsRoot string, stderr io.Writer) (string, error
 	_, _ = fmt.Fprintln(stderr, "Running rails routes (this may take a moment)...")
 	cmd := exec.CommandContext(ctx, "bundle", "exec", "rails", "routes")
 	cmd.Dir = railsRoot
+	start := time.Now()
 	out, err := cmd.Output()
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("timed out after %.0fs: %w", time.Since(start).Seconds(), err)
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			return "", fmt.Errorf("running rails routes: %w\nstderr: %s", err, exitErr.Stderr)
@@ -251,13 +264,7 @@ func ParseTable(output string) ([]RouteEntry, error) {
 
 	// Find header line with canonical columns only — no fallback for ParseTable
 	// since callers need a guaranteed structured format.
-	headerIdx := -1
-	for i, l := range lines {
-		if isTableHeader(l) {
-			headerIdx = i
-			break
-		}
-	}
+	headerIdx := slices.IndexFunc(lines, isTableHeader)
 	if headerIdx < 0 {
 		return nil, ErrNotTabular
 	}
@@ -271,14 +278,43 @@ func ParseTable(output string) ([]RouteEntry, error) {
 		entries = append(entries, entry)
 	}
 	if len(entries) == 0 {
-		return nil, fmt.Errorf("routes output header found, but no route rows could be parsed")
+		return nil, errNoRows
 	}
 	return entries, nil
+}
+
+// ParseAppTable is ParseTable without the routes of mounted engines, which Rails prints in sections of their own.
+// It also returns the lines that are not routes. The rest of a multi-line constraint is an ordinary example.
+func ParseAppTable(output string) (entries []RouteEntry, skipped []string, err error) {
+	lines := strings.Split(output, "\n")
+	headerIdx := slices.IndexFunc(lines, isTableHeader)
+	if headerIdx < 0 {
+		return nil, nil, ErrNotTabular
+	}
+	for _, line := range lines[headerIdx+1:] {
+		if m := reRoutesSection.FindStringSubmatch(line); m != nil && m[1] != "application" {
+			break
+		}
+		entry, ok := parseLine(line)
+		switch {
+		case ok && strings.IndexAny(entry.URIPattern, "/(") == 0:
+			entries = append(entries, entry)
+		case strings.TrimSpace(line) != "":
+			skipped = append(skipped, strings.TrimSpace(line))
+		}
+	}
+	if len(entries) == 0 {
+		return nil, nil, errNoRows
+	}
+	return entries, skipped, nil
 }
 
 func parseLine(line string) (RouteEntry, bool) {
 	m := reRouteLine.FindStringSubmatch(line)
 	if m == nil {
+		if m := reAnyVerbLine.FindStringSubmatch(line); m != nil {
+			return RouteEntry{Prefix: m[1], URIPattern: m[2], ControllerAction: m[3]}, true
+		}
 		return RouteEntry{}, false
 	}
 	return RouteEntry{
@@ -322,25 +358,21 @@ func formatTable(entries []RouteEntry, locations bool) string {
 // contains any of the given patterns (case-insensitive).
 // Returns ErrNoMatch if no entries match.
 func FilterEntries(entries []RouteEntry, patterns []string) ([]RouteEntry, error) {
-	lowered := make([]string, len(patterns))
-	for i, p := range patterns {
-		lowered[i] = strings.ToLower(p)
-	}
-
 	var matching []RouteEntry
 	for _, e := range entries {
-		haystack := strings.ToLower(e.Prefix + " " + e.Verb + " " + e.URIPattern + " " + e.ControllerAction)
-		for _, p := range lowered {
-			if strings.Contains(haystack, p) {
-				matching = append(matching, e)
-				break
-			}
+		if e.matches(patterns) {
+			matching = append(matching, e)
 		}
 	}
 	if len(matching) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNoMatch, strings.Join(patterns, ", "))
 	}
 	return matching, nil
+}
+
+func (e RouteEntry) matches(patterns []string) bool {
+	haystack := strings.ToLower(e.Prefix + " " + e.Verb + " " + e.URIPattern + " " + e.ControllerAction)
+	return slices.ContainsFunc(patterns, func(p string) bool { return strings.Contains(haystack, strings.ToLower(p)) })
 }
 
 func CacheValid(cacheFile, routesRb, routesDir string) bool {
