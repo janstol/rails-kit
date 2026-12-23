@@ -54,7 +54,7 @@ rather than a fabricated taxonomy.
 | Code | Meaning |
 |---|---|
 | `not_a_rails_root` | `--root` or auto-detection did not find a Rails project (`config/application.rb` missing) |
-| `not_found` | A named lookup (model, gem, concern, fixture, locale scope) had no match; the message ends with `did you mean ...?` when close names exist |
+| `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous; the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
 | `internal` | Fallback for any error not covered above |
@@ -83,7 +83,7 @@ Single shape for both list and extract modes — `tables` is always an array:
 { "tables": [ { "name": "users", "definition": "create_table \"users\" ...\n" } ] }
 ```
 
-- `name` (string)
+- `name` (string) — qualified with the PostgreSQL schema (`audit.users`) only when `structure.sql` has the same table name in several schemas. Extract mode reports the name used in list mode, so requesting `public.users` returns `users` when that name is unique.
 - `definition` (string, omitempty) — the raw DDL block text (`create_table` plus its indexes and
   foreign keys), not structured columns. Present only when tables were named as arguments;
   absent in list mode.

@@ -29,6 +29,8 @@ rails-kit schema users --json
 
 Supports both Ruby schema files and PostgreSQL `structure.sql` output. If the configured format is absent, rails-kit tries the alternate conventional format.
 
+In `structure.sql`, a table name that exists in several PostgreSQL schemas is listed with its schema and must be requested that way, such as `rails-kit schema audit.users`. The short name alone fails and names the choices. Names that exist in only one schema are listed short and accepted in either form.
+
 ## `routes`
 
 ```sh

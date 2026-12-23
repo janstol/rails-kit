@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -33,7 +34,10 @@ tried automatically. The path can also be set via schema_path in .rails-kit.yml.
 
 With no arguments, lists all table names.
 With table names, prints the full table definition plus associated
-indexes and foreign keys for each table.`,
+indexes and foreign keys for each table.
+
+A table name that exists in several PostgreSQL schemas is listed with its
+schema and must be requested that way, for example audit.users.`,
 	ValidArgsFunction: completeSchemaArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -63,7 +67,7 @@ indexes and foreign keys for each table.`,
 		if jsonFlag {
 			result, err := schema.ExtractTableMap(schemaPath, args)
 			if err != nil {
-				return coded(codeParseError, fmt.Errorf("extracting schema: %w", err))
+				return schemaExtractError(err)
 			}
 			names := make([]string, 0, len(result))
 			for name := range result {
@@ -79,11 +83,20 @@ indexes and foreign keys for each table.`,
 
 		out, err := schema.ExtractTables(schemaPath, args)
 		if err != nil {
-			return coded(codeParseError, fmt.Errorf("extracting schema: %w", err))
+			return schemaExtractError(err)
 		}
 		fmt.Print(schema.Highlight(schemaPath, out, stdoutStyler()))
 		return nil
 	},
+}
+
+func schemaExtractError(err error) error {
+	code := codeParseError
+	var lookupErr *schema.LookupError
+	if errors.As(err, &lookupErr) {
+		code = codeNotFound
+	}
+	return coded(code, fmt.Errorf("extracting schema: %w", err))
 }
 
 func init() {

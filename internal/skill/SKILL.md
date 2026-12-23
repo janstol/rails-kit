@@ -83,6 +83,7 @@ Extract table definitions from `db/schema.rb` or `db/structure.sql`. Both format
 rails-kit schema                    # list all table names
 rails-kit schema users              # show users table columns, indexes, foreign keys
 rails-kit schema users orders       # show multiple tables
+rails-kit schema audit.users        # qualify a table name that exists in several PostgreSQL schemas
 ```
 
 Use this before reading a model file when you need to know column names and types.

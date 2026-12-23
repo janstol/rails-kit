@@ -5,10 +5,16 @@ import (
 	"strings"
 )
 
+// sqlIdent matches a quoted or plain SQL identifier. sqlTableRef matches a table name with an optional schema, capturing the schema in the first group and the table in the second.
+const (
+	sqlIdent    = `(?:"(?:[^"]|"")+"|\w+)`
+	sqlTableRef = `(?:(` + sqlIdent + `)\.)?(` + sqlIdent + `)`
+)
+
 var (
-	reSQLCreateTable = regexp.MustCompile(`(?i)^\s*CREATE\s+TABLE\s+(?:\w+\.)?("?\w+"?)\s*\(`)
-	reSQLCreateIndex = regexp.MustCompile(`(?i)^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(?:ONLY\s+)?(?:\w+\.)?("?\w+"?)[\s(]`)
-	reSQLAlterTable  = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?(?:\w+\.)?("?\w+"?)\s*$`)
+	reSQLCreateTable = regexp.MustCompile(`(?i)^\s*CREATE\s+TABLE\s+` + sqlTableRef + `\s*\(`)
+	reSQLCreateIndex = regexp.MustCompile(`(?i)^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(?:ONLY\s+)?` + sqlTableRef + `[\s(]`)
+	reSQLAlterTable  = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?` + sqlTableRef + `\s*$`)
 	reSQLForeignKey  = regexp.MustCompile(`(?i)FOREIGN\s+KEY`)
 	reSQLSemicolon   = regexp.MustCompile(`;\s*$`)
 )
@@ -22,26 +28,54 @@ func isInternalTable(name string) bool {
 	return sqlInternalTables[name]
 }
 
-func cleanSQLTableName(raw string) string {
-	return strings.Trim(raw, `"`)
+func unquoteSQLIdent(raw string) string {
+	if !strings.HasPrefix(raw, `"`) {
+		return raw
+	}
+	return strings.ReplaceAll(raw[1:len(raw)-1], `""`, `"`)
+}
+
+// sqlTable returns the key and short name for a sqlTableRef match. The key is "schema.table", or just the table name when the statement has no schema.
+func sqlTable(m []string) (key, short string) {
+	short = unquoteSQLIdent(m[2])
+	if m[1] == "" {
+		return short, short
+	}
+	return unquoteSQLIdent(m[1]) + "." + short, short
 }
 
 // parseSQLFile parses a PostgreSQL structure.sql file and returns a populated Schema.
 func parseSQLFile(lines []string) *Schema {
 	s := &Schema{
-		tables:  make(map[string]bool),
-		blocks:  parseSQLBlocks(lines),
-		indexes: collectSQLIndexes(lines),
-		fkeys:   collectSQLForeignKeys(lines),
+		tables:     make(map[string]bool),
+		shortNames: make(map[string]string),
+		byShort:    make(map[string][]string),
 	}
-	for name := range s.blocks {
-		s.tables[name] = true
-	}
+	s.blocks = s.parseSQLBlocks(lines)
+	s.indexes = s.collectSQLIndexes(lines)
+	s.fkeys = s.collectSQLForeignKeys(lines)
 	return s
 }
 
-// parseSQLBlocks extracts CREATE TABLE ... ); blocks keyed by table name.
-func parseSQLBlocks(lines []string) map[string][]string {
+func (s *Schema) addSQLTable(key, short string) {
+	if s.tables[key] {
+		return
+	}
+	s.tables[key] = true
+	s.shortNames[key] = short
+	s.byShort[short] = append(s.byShort[short], key)
+}
+
+// sqlOwner returns the key of the table that an index or ALTER TABLE statement belongs to. A statement without a schema falls back to the only table with that name.
+func (s *Schema) sqlOwner(key, short string) string {
+	if !s.tables[key] && key == short && len(s.byShort[short]) == 1 {
+		return s.byShort[short][0]
+	}
+	return key
+}
+
+// parseSQLBlocks extracts CREATE TABLE ... ); blocks by table key and registers each table.
+func (s *Schema) parseSQLBlocks(lines []string) map[string][]string {
 	blocks := make(map[string][]string)
 	var current string
 	skip := false
@@ -52,11 +86,12 @@ func parseSQLBlocks(lines []string) map[string][]string {
 			if m == nil {
 				continue
 			}
-			name := cleanSQLTableName(m[1])
-			if isInternalTable(name) {
+			key, short := sqlTable(m)
+			if isInternalTable(short) {
 				skip = true
 			} else {
-				current = name
+				s.addSQLTable(key, short)
+				current = key
 				blocks[current] = []string{line}
 			}
 			continue
@@ -80,29 +115,30 @@ func parseSQLBlocks(lines []string) map[string][]string {
 	return blocks
 }
 
-// collectSQLIndexes groups CREATE [UNIQUE] INDEX lines by table name.
-func collectSQLIndexes(lines []string) map[string][]string {
+// collectSQLIndexes groups CREATE [UNIQUE] INDEX lines by table key.
+func (s *Schema) collectSQLIndexes(lines []string) map[string][]string {
 	result := make(map[string][]string)
 	for _, line := range lines {
 		m := reSQLCreateIndex.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		name := cleanSQLTableName(m[1])
-		if isInternalTable(name) {
+		key, short := sqlTable(m)
+		if isInternalTable(short) {
 			continue
 		}
-		result[name] = append(result[name], line)
+		owner := s.sqlOwner(key, short)
+		result[owner] = append(result[owner], line)
 	}
 	return result
 }
 
-// collectSQLForeignKeys groups multi-line ALTER TABLE ... FOREIGN KEY statements by table name.
+// collectSQLForeignKeys groups multi-line ALTER TABLE ... FOREIGN KEY statements by table key.
 // In pg_dump output these are typically split across two lines:
 //
 //	ALTER TABLE ONLY tablename
 //	    ADD CONSTRAINT name FOREIGN KEY (col) REFERENCES other(id);
-func collectSQLForeignKeys(lines []string) map[string][]string {
+func (s *Schema) collectSQLForeignKeys(lines []string) map[string][]string {
 	result := make(map[string][]string)
 	var bufTable string
 	var bufLines []string
@@ -113,14 +149,14 @@ func collectSQLForeignKeys(lines []string) map[string][]string {
 			if m == nil {
 				continue
 			}
-			name := cleanSQLTableName(m[1])
-			if isInternalTable(name) {
+			key, short := sqlTable(m)
+			if isInternalTable(short) {
 				// skip — but the statement continues on the next line; consume until ;
 				bufTable = "\x00"
 				bufLines = []string{line}
 				continue
 			}
-			bufTable = name
+			bufTable = s.sqlOwner(key, short)
 			bufLines = []string{line}
 			continue
 		}

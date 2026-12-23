@@ -9,9 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `skeleton` accepts plural model names such as `users` or `Admin::Dashboards`, like `model` and `related` already do.
+- `schema --json` reports unknown tables with the error code `not_found`, as documented and like other lookups. It used to be `parse_error`.
 
 ### Fixed
 
+- `schema` keeps tables with the same name in different PostgreSQL schemas apart when reading `structure.sql`. It used to show one table with the indexes and foreign keys of both. Such tables are now listed as `audit.users` and `public.users`, and asking for just `users` fails and names both.
+- `schema` finds tables with quoted names such as `"odd-name"` in `structure.sql`. They used to be left out.
 - `model` shows macros written with parentheses, such as `has_many(:entries, dependent: :destroy)`, on one line or several. They used to be left out without a warning.
 - `model` shows long `delegate` declarations in full. They used to be cut at 80 characters, in `--json` output too, which could hide the target and options such as `allow_nil`.
 - `skeleton` accepts namespaced model names such as `Admin::Dashboard` on Windows, where they used to fail with an invalid file name error.
