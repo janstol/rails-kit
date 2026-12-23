@@ -49,6 +49,9 @@ Errors if the configured fixtures path does not exist or is not a directory.`,
 				return fmt.Errorf("listing fixtures: %w", err)
 			}
 			if jsonFlag {
+				if names == nil {
+					names = []string{}
+				}
 				return printJSON(cmd, fixturesListJSON{Files: names})
 			}
 			for _, n := range names {

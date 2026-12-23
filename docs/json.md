@@ -34,6 +34,7 @@ never parsed from the arguments.
    `{"files": [...]}`.
 3. **Unknown fields must be ignored by consumers.** Adding a field to `data` or `error`, adding
    an error code, or adding a new command is not a breaking change.
+4. **An empty list result is `[]`, never `null`.** Detail values can still be `null` when the source value is, such as a locale key without a translation.
 
 ## Stability policy
 

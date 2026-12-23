@@ -111,6 +111,9 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 			}
 		}
 		if jsonFlag {
+			if entries == nil {
+				entries = []routes.RouteEntry{}
+			}
 			return printJSON(cmd, routesJSON{Routes: entries})
 		}
 		fmt.Print(routes.FormatTable(entries))

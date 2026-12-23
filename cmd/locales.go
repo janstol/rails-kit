@@ -43,6 +43,9 @@ With a scope like en.views.users, prints all keys under that scope.`,
 		if len(args) == 0 {
 			scopes := locales.ListScopes(merged)
 			if jsonFlag {
+				if scopes == nil {
+					scopes = []string{}
+				}
 				return printJSON(cmd, localesListJSON{Scopes: scopes})
 			}
 			for _, scope := range scopes {

@@ -50,6 +50,13 @@ func TestJSONContractInvariants(t *testing.T) {
 		{name: "mailers_detail", cmd: mailersCmd, args: []string{"user"}},
 		{name: "services_list", cmd: servicesCmd},
 		{name: "services_detail", cmd: servicesCmd, args: []string{"user_export_service"}},
+		{name: "jobs_list", cmd: jobsCmd},
+		{name: "datagrids_list", cmd: datagridsCmd},
+		{name: "helpers_list", cmd: helpersCmd},
+		{name: "decorators_list", cmd: decoratorsCmd},
+		{name: "formers_list", cmd: formersCmd},
+		{name: "presenters_list", cmd: presentersCmd},
+		{name: "validators_list", cmd: validatorsCmd},
 	}
 
 	for _, tc := range cases {
@@ -64,6 +71,102 @@ func TestJSONContractInvariants(t *testing.T) {
 			var data map[string]any
 			unwrapJSONEnvelope(t, out, tc.cmd.Name(), &data)
 		})
+	}
+}
+
+// TestJSONEmptyListsAreArrays compares raw JSON because null and [] both decode to an empty Go slice.
+func TestJSONEmptyListsAreArrays(t *testing.T) {
+	writeRoot := func(t *testing.T, schemaFile string) string {
+		t.Helper()
+		root := t.TempDir()
+		testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+		testutil.WriteFile(t, filepath.Join(root, "config", "routes.rb"), "Rails.application.routes.draw do\nend\n")
+		testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), "")
+		testutil.WriteFile(t, filepath.Join(root, "db", schemaFile), "")
+		for _, dir := range []string{"config/locales", "test/fixtures"} {
+			if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return root
+	}
+
+	cases := []struct {
+		name       string
+		cmd        *cobra.Command
+		flags      map[string]string
+		schemaFile string
+		fields     []string
+	}{
+		{name: "schema_rb", cmd: schemaCmd, fields: []string{"tables"}},
+		{name: "structure_sql", cmd: schemaCmd, schemaFile: "structure.sql", fields: []string{"tables"}},
+		{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}, fields: []string{"routes"}},
+		{name: "fixtures", cmd: fixturesCmd, fields: []string{"files"}},
+		{name: "locales", cmd: localesCmd, fields: []string{"scopes"}},
+		{name: "gem", cmd: gemCmd, fields: []string{"gems"}},
+		{name: "concerns", cmd: concernsCmd, fields: []string{"model_concerns", "controller_concerns"}},
+		{name: "controllers", cmd: controllersCmd, fields: []string{"controllers"}},
+		{name: "mailers", cmd: mailersCmd, fields: []string{"mailers"}},
+		{name: "jobs", cmd: jobsCmd, fields: []string{"jobs"}},
+		{name: "services", cmd: servicesCmd, fields: []string{"services"}},
+		{name: "datagrids", cmd: datagridsCmd, fields: []string{"datagrids"}},
+		{name: "helpers", cmd: helpersCmd, fields: []string{"helpers"}},
+		{name: "decorators", cmd: decoratorsCmd, fields: []string{"decorators"}},
+		{name: "formers", cmd: formersCmd, fields: []string{"formers"}},
+		{name: "presenters", cmd: presentersCmd, fields: []string{"presenters"}},
+		{name: "validators", cmd: validatorsCmd, fields: []string{"validators"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			applyGoldenFlags(t, tc.cmd, tc.flags)
+			schemaFile := tc.schemaFile
+			if schemaFile == "" {
+				schemaFile = "schema.rb"
+			}
+			out, errOut, err := runCmdForTestJSON(t, tc.cmd, writeRoot(t, schemaFile), nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v\nstderr:%s", err, errOut)
+			}
+			var data map[string]json.RawMessage
+			unwrapJSONEnvelope(t, out, tc.cmd.Name(), &data)
+			if len(data) != len(tc.fields) {
+				t.Errorf("data = %s, want only %v", out, tc.fields)
+			}
+			for _, field := range tc.fields {
+				if got := string(data[field]); got != "[]" {
+					t.Errorf("%s = %q, want []", field, got)
+				}
+			}
+		})
+	}
+}
+
+func TestJSONDetailKeepsNullValues(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+	testutil.WriteFile(t, filepath.Join(root, "config", "locales", "en.yml"), "en:\n  foo: ~\n")
+	testutil.WriteFile(t, filepath.Join(root, "test", "fixtures", "users.yml"), "alice:\n")
+
+	out, _, err := runCmdForTestJSON(t, localesCmd, root, []string{"en.foo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var locale map[string]json.RawMessage
+	unwrapJSONEnvelope(t, out, "locales", &locale)
+	if got := string(locale["value"]); got != "null" {
+		t.Errorf("value = %q, want null", got)
+	}
+
+	out, _, err = runCmdForTestJSON(t, fixturesCmd, root, []string{"users"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Entries map[string]json.RawMessage `json:"entries"`
+	}
+	unwrapJSONEnvelope(t, out, "fixtures", &fixture)
+	if got := string(fixture.Entries["alice"]); got != "null" {
+		t.Errorf("alice = %q, want null", got)
 	}
 }
 
