@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/routes"
 	"github.com/janstol/rails-kit/internal/term"
@@ -97,7 +98,11 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []string) error {
 	if routesStatic {
 		routesPath := filepath.Join(root, "config", "routes.rb")
-		result, err := routes.ParseStaticDetailed(routesPath, pluralize.Default())
+		cfg, err := config.Load(root)
+		if err != nil {
+			return fmt.Errorf("loading config: %w", err)
+		}
+		result, err := routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
 		if err != nil {
 			return coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
 		}

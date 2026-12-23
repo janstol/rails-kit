@@ -26,6 +26,17 @@ func TestPluralize(t *testing.T) {
 		{"series", "series"},
 		{"sheep", "sheep"},
 		{"fish", "fish"},
+		{"quiz", "quizzes"},
+		{"quizzes", "quizzes"},
+		{"equipment", "equipment"},
+		{"information", "information"},
+		{"jeans", "jeans"},
+		{"media", "media"},
+		{"metadata", "metadata"},
+		{"money", "money"},
+		{"police", "police"},
+		{"rice", "rice"},
+		{"species", "species"},
 		// Suffix rules: es
 		{"match", "matches"},
 		{"box", "boxes"},
@@ -105,5 +116,17 @@ func TestSingularize(t *testing.T) {
 				t.Fatalf("Singularize(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSingularizeBuiltinWords(t *testing.T) {
+	p := pluralize.Default()
+	for in, want := range map[string]string{
+		"quizzes": "quiz", "equipment": "equipment", "information": "information", "jeans": "jeans", "media": "media",
+		"metadata": "metadata", "money": "money", "police": "police", "rice": "rice", "species": "species",
+	} {
+		if got := p.Singularize(in); got != want {
+			t.Errorf("Singularize(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

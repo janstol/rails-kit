@@ -125,3 +125,31 @@ func TestRoutesFilterKeepsParseErrors(t *testing.T) {
 		assertRoutesJSONError(t, stdout, stderr, exitCode, codeParseError, "routes.rb")
 	})
 }
+
+func TestRoutesStaticUsesConfiguredPlurals(t *testing.T) {
+	root := writeRoutesFilterRoot(t, filterTestTable)
+	testutil.WriteFile(t, filepath.Join(root, "config", "routes.rb"), "Rails.application.routes.draw do\n  resource :cactus, only: :show\nend\n")
+	testutil.WriteFile(t, filepath.Join(root, ".rails-kit.yml"), "plurals:\n  cactus: cacti\n")
+
+	stdout, stderr, exitCode := runRoutesFilter(t, root, "--static", "--json")
+	if exitCode != 0 {
+		t.Fatalf("exit = %d, stderr = %q", exitCode, stderr)
+	}
+	var data routesJSON
+	unwrapJSONEnvelope(t, stdout, "routes", &data)
+	if len(data.Routes) != 1 || data.Routes[0].ControllerAction != "cacti#show" {
+		t.Errorf("routes = %+v, want cacti#show", data.Routes)
+	}
+}
+
+func TestRoutesInvalidConfigOnlyAffectsStaticMode(t *testing.T) {
+	root := writeRoutesFilterRoot(t, filterTestTable)
+	testutil.WriteFile(t, filepath.Join(root, ".rails-kit.yml"), "unknown_key: 1\n")
+
+	if stdout, stderr, exitCode := runRoutesFilter(t, root, "--static"); exitCode != 1 || stdout != "" || !strings.Contains(stderr, "loading config") {
+		t.Errorf("static: exit = %d, stdout = %q, stderr = %q", exitCode, stdout, stderr)
+	}
+	if stdout, stderr, exitCode := runRoutesFilter(t, root); exitCode != 0 || stdout != filterTestTable || stderr != "" {
+		t.Errorf("runtime: exit = %d, stdout = %q, stderr = %q", exitCode, stdout, stderr)
+	}
+}

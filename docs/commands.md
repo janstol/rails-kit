@@ -136,7 +136,7 @@ Combines `model`, the model's table from `schema`, its routes from `routes --sta
 Except for a table name set in the model, tables, routes and files are matched by name, and the output marks them as inferred:
 
 - **Table:** `self.table_name` is used if the model sets it to a plain string. If it is set in another way, no table is shown instead of a guess. Otherwise the conventional name is looked up in the schema, for `Admin::Order` first `admin_orders` and then `orders`. If both exist, the first is shown and the other is named, because `table_name_prefix` is not evaluated. A model without its own table uses the table of its parent model (single-table inheritance).
-- **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply. Routes of a singular `resource :order` are currently missing, because the static parser gives them the controller `order` instead of `orders`.
+- **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply.
 - **Related files:** as in `related`. Formers and services are matched by a part of their name and marked as partial matches.
 
 If a section can't be filled, for example because there is no schema file, the output says why and the exit status is still 0. An unknown model is an error.

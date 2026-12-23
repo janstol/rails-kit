@@ -182,6 +182,7 @@ func TestCollect_Routes(t *testing.T) {
 		"config/routes.rb": `Rails.application.routes.draw do
   resources :orders, only: [:index, :show], constraints: { id: /\d+/ }
   resources :purchase_orders, only: :index
+  resource :order, only: :show
   namespace(:admin) { resources :ignored }
   namespace :admin do
     resources :orders, only: :index
@@ -193,7 +194,7 @@ end
 		controller string
 		paths      []string
 	}{
-		"order":        {"orders", []string{"/orders", "/orders/:id"}},
+		"order":        {"orders", []string{"/orders", "/orders/:id", "/order"}},
 		"Admin::Order": {"admin/orders", []string{"/admin/orders"}},
 		"tag":          {"tags", []string{}},
 	} {

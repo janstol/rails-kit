@@ -871,7 +871,7 @@ end
 		switch splitCA(entry.ControllerAction)[0] {
 		case "users":
 			userEntries = append(userEntries, entry)
-		case "profile":
+		case "profiles":
 			profileEntries = append(profileEntries, entry)
 		}
 	}
@@ -1119,24 +1119,24 @@ end
 		got[routeKey{controllerAction[0], controllerAction[1], entry.Verb}] = entry.Prefix
 	}
 	want := map[routeKey]string{
-		{"users", "index", "GET"}:         "users",
-		{"users", "create", "POST"}:       "",
-		{"users", "show", "GET"}:          "user",
-		{"users", "update", "PATCH"}:      "",
-		{"users", "update", "PUT"}:        "",
-		{"users", "destroy", "DELETE"}:    "",
-		{"photos", "create", "POST"}:      "photos",
-		{"records", "update", "PATCH"}:    "record",
-		{"records", "update", "PUT"}:      "",
-		{"logs", "destroy", "DELETE"}:     "log",
-		{"profile", "show", "GET"}:        "profile",
-		{"profile", "create", "POST"}:     "",
-		{"profile", "update", "PATCH"}:    "",
-		{"profile", "update", "PUT"}:      "",
-		{"profile", "destroy", "DELETE"}:  "",
-		{"session", "create", "POST"}:     "session",
-		{"preference", "update", "PATCH"}: "preference",
-		{"preference", "update", "PUT"}:   "",
+		{"users", "index", "GET"}:          "users",
+		{"users", "create", "POST"}:        "",
+		{"users", "show", "GET"}:           "user",
+		{"users", "update", "PATCH"}:       "",
+		{"users", "update", "PUT"}:         "",
+		{"users", "destroy", "DELETE"}:     "",
+		{"photos", "create", "POST"}:       "photos",
+		{"records", "update", "PATCH"}:     "record",
+		{"records", "update", "PUT"}:       "",
+		{"logs", "destroy", "DELETE"}:      "log",
+		{"profiles", "show", "GET"}:        "profile",
+		{"profiles", "create", "POST"}:     "",
+		{"profiles", "update", "PATCH"}:    "",
+		{"profiles", "update", "PUT"}:      "",
+		{"profiles", "destroy", "DELETE"}:  "",
+		{"sessions", "create", "POST"}:     "session",
+		{"preferences", "update", "PATCH"}: "preference",
+		{"preferences", "update", "PUT"}:   "",
 	}
 	for key, prefix := range want {
 		if got[key] != prefix {
@@ -2239,4 +2239,47 @@ end`,
 		"unfinished_posts GET /posts/drafts posts#drafts",
 		"post_simple GET /posts/:post_id/plain posts#plain",
 	)
+}
+
+func TestParseStatic_SingularResourceController(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		want []string
+	}{
+		{"resource :order, only: [:show, :new]", []string{"new_order GET /order/new orders#new", "order GET /order orders#show"}},
+		{"resource :person, only: :show", []string{"person GET /person people#show"}},
+		{"resource :media, only: :show", []string{"media GET /media media#show"}},
+		{"resource :settings, only: :show", []string{"settings GET /settings settings#show"}},
+		{"resource :news, only: :show", []string{"news GET /news news#show"}},
+		{"resource :status, only: :show", []string{"status GET /status statuses#show"}},
+		{"resource :cart, controller: \"basket\", only: :show", []string{"cart GET /cart basket#show"}},
+		{"resource :invoice, path: \"bill\", as: \"receipt\", only: :show", []string{"receipt GET /bill invoices#show"}},
+		{"resource :widget, module: \"ui\", only: :show", []string{"widget GET /widget ui/widgets#show"}},
+		{"resource :login, :registration, only: :new", []string{"new_login GET /login/new logins#new", "new_registration GET /registration/new registrations#new"}},
+		{"namespace :admin do\n  resource :account, only: :show\nend", []string{"admin_account GET /admin/account admin/accounts#show"}},
+		{"scope module: \"api\" do\n  resource :token, only: :create\nend", []string{"token POST /token api/tokens#create"}},
+		{
+			"resource :status, only: [] do\n  get :history\n  member { get :badge }\n  collection { get :all }\n  resources :photos, only: :index\n  resource :address, only: :show\nend",
+			[]string{
+				"history_status GET /status/history statuses#history",
+				"badge_status GET /status/badge statuses#badge",
+				"all_status GET /status/all statuses#all",
+				"status_photos GET /status/photos photos#index",
+				"status_address GET /status/address addresses#show",
+			},
+		},
+	} {
+		assertStaticRows(t, tt.body, tt.want...)
+	}
+}
+
+func TestParseStatic_SingularResourceCustomPlural(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  resource :cactus, only: :show\nend\n")
+	entries, err := routes.ParseStatic(path, pluralize.New(map[string]string{"cactus": "cacti"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].ControllerAction != "cacti#show" || entries[0].Prefix != "cactus" {
+		t.Errorf("entries = %+v, want cactus with the controller cacti", entries)
+	}
 }

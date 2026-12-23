@@ -16,6 +16,18 @@ var builtinIrregulars = map[string]string{
 	"series":    "series",
 	"sheep":     "sheep",
 	"fish":      "fish",
+	"quiz":      "quizzes",
+
+	// Same in singular and plural
+	"equipment":   "equipment",
+	"information": "information",
+	"jeans":       "jeans",
+	"media":       "media",
+	"metadata":    "metadata",
+	"money":       "money",
+	"police":      "police",
+	"rice":        "rice",
+	"species":     "species",
 }
 
 // Pluralizer holds the irregular map merged with any project-specific overrides.

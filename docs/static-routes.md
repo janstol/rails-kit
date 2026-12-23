@@ -23,6 +23,8 @@ The parser models:
 
 Generated resource helpers follow Rails inspector output: only the first enabled route sharing a helper displays its prefix. Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
 
+A singular `resource :order` uses the plural controller `orders`, as in Rails. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
+
 ## Limitations
 
 Static output is an approximation, not a replacement for `rails routes`. The parser does not fully model:

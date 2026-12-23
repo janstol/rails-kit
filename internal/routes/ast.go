@@ -549,7 +549,13 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		pathSegment = options.path
 	}
 	collectionPath := joinRoutePath(cf.pathPrefix, pathSegment)
+	// Rails gives a singular resource the plural controller but uses its name as written for helpers.
 	resourceController := name
+	singularize := p.pluralizer.Singularize
+	if singularResource {
+		resourceController = p.pluralizer.Pluralize(name)
+		singularize = func(name string) string { return name }
+	}
 	if options.controller != "" {
 		resourceController = options.controller
 	}
@@ -560,7 +566,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		helperBase = options.helper
 	}
 	collectionHelper := cf.helperPrefix + helperBase
-	memberHelper := cf.helperPrefix + p.pluralizer.Singularize(helperBase)
+	memberHelper := cf.helperPrefix + singularize(helperBase)
 	param := options.param
 	if param == "" {
 		param = "id"
@@ -576,7 +582,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		singularResource,
 	)...)
 
-	singularName := p.pluralizer.Singularize(name)
+	singularName := singularize(name)
 	memberPath := collectionPath
 	nestedPath := collectionPath
 	if !singularResource {
@@ -590,7 +596,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	blockFrame.memberPath = memberPath
 	blockFrame.resourcePath = nestedPath
 	blockFrame.resourceName = helperBase
-	blockFrame.resourceSingular = p.pluralizer.Singularize(helperBase)
+	blockFrame.resourceSingular = singularize(helperBase)
 	blockFrame.resourceParam = param
 	blockFrame.resourceController = resourceController
 	blockFrame.collectionHelper = collectionHelper

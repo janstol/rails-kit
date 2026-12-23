@@ -298,7 +298,7 @@ rails-kit context Admin::Order
 rails-kit context order --only schema,routes   # sections: model, schema, routes, related
 ```
 
-Tables, routes and files marked `inferred` are matched by name. Check them before relying on them: another controller may serve the model, and services with a partial name match may be unrelated. Only routes in the model's own namespace are shown, so look for `admin/orders` with `rails-kit routes --static admin/orders`. Routes of a singular `resource :order` are currently missing. A section shown as `not available` gives the reason, and the exit status is still 0.
+Tables, routes and files marked `inferred` are matched by name. Check them before relying on them: another controller may serve the model, and services with a partial name match may be unrelated. Only routes in the model's own namespace are shown, so look for `admin/orders` with `rails-kit routes --static admin/orders`. A section shown as `not available` gives the reason, and the exit status is still 0.
 
 ---
 
