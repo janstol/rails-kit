@@ -22,7 +22,12 @@ The parser models:
 - inline regular-expression constraints for named path parameters
 - single-declaration inline blocks and comma-continued verb declarations
 
-Generated resource helpers follow Rails inspector output: only the first enabled route sharing a helper displays its prefix. Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
+Helper names follow Rails:
+
+- A verb route without `as:` is named after its path, not after its target: `post "/login", to: "sessions#create"` is `login`. A path with a parameter, such as `/pages/:slug`, gives no name of its own.
+- A name appears only on the first route that has it, also across drawn files and concerns. After `get "login"`, the prefix of `post "login"` is blank. Names from `as:`, `root` and `mount` are always shown.
+
+Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
 
 A singular `resource :order` uses the plural controller `orders`, as in Rails. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
 

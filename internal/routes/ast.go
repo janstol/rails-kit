@@ -575,21 +575,6 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		param = "id"
 	}
 
-	entries := expandResources(
-		resourceController,
-		collectionPath,
-		collectionHelper,
-		memberHelper,
-		param,
-		options.actions,
-		singularResource,
-	)
-	location := p.locate(routesPath, src, call)
-	for i := range entries {
-		entries[i].Location = location
-	}
-	result.Entries = append(result.Entries, entries...)
-
 	singularName := singularize(name)
 	memberPath := collectionPath
 	nestedPath := collectionPath
@@ -615,13 +600,31 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	}
 	blockFrame.defaultController = resourceController
 
+	// Rails runs the block first, then the concerns and then the resource's own routes. The first route with a helper name gets it, so walk them in that order and only list the own routes first.
+	var nested, concerns StaticResult
+	if blockKind(src, call.Block) == "do" {
+		nested = p.walkBlock(routesPath, src, call.Block, blockFrame, frame, errs)
+	}
 	if len(options.concerns) > 0 {
-		result.append(p.expandConcerns(options.concerns, routesPath, line, blockFrame, frame))
+		concerns = p.expandConcerns(options.concerns, routesPath, line, blockFrame, frame)
 	}
 
-	if blockKind(src, call.Block) == "do" {
-		result.append(p.walkBlock(routesPath, src, call.Block, blockFrame, frame, errs))
+	entries := p.expandResources(
+		resourceController,
+		collectionPath,
+		collectionHelper,
+		memberHelper,
+		param,
+		options.actions,
+		singularResource,
+	)
+	location := p.locate(routesPath, src, call)
+	for i := range entries {
+		entries[i].Location = location
 	}
+	result.Entries = append(result.Entries, entries...)
+	result.append(concerns)
+	result.append(nested)
 	return result
 }
 
@@ -859,8 +862,10 @@ func (p *staticParser) handleRoot(routesPath string, src []byte, call *parser.Ca
 		return StaticResult{}
 	}
 	cf := frame
+	helper := cf.helperPrefix + "root"
+	p.reserveHelper(helper)
 	return StaticResult{Entries: []RouteEntry{{
-		Prefix:           cf.helperPrefix + "root",
+		Prefix:           helper,
 		Verb:             "GET",
 		URIPattern:       rootRoutePath(cf.pathPrefix),
 		ControllerAction: qualifyController(cf.controllerPrefix, parts[0]) + "#" + parts[1],
@@ -931,6 +936,7 @@ func (p *staticParser) handleMount(routesPath string, src []byte, call *parser.C
 		}
 	}
 	entry := resolveMountDeclaration(declaration, frame)
+	p.reserveHelper(entry.Prefix)
 	entry.Location = p.locate(routesPath, src, call)
 	return StaticResult{Entries: []RouteEntry{entry}}
 }
@@ -1128,6 +1134,7 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 	}
 	declaration.routePath = routePath
 	declaration.symbolic = symbolic
+	_, declaration.dynamicPath = pathNode.(*parser.InterpolatedStringNode)
 
 	var toNode parser.Node
 	for _, a := range optionAssocs {
@@ -1140,7 +1147,12 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 		case "action":
 			declaration.action = scalar(src, a.Value)
 		case "as":
-			declaration.helper = scalar(src, a.Value)
+			declaration.hasHelper = true
+			if v, ok := stringOrSymbol(a.Value); ok {
+				declaration.helper = normalizeHelper(v)
+			} else if _, ok := a.Value.(*parser.NilNode); !ok {
+				declaration.helper, declaration.dynamicHelper = scalar(src, a.Value), true
+			}
 		case "on":
 			declaration.on = scalar(src, a.Value)
 		case "constraints":
@@ -1180,6 +1192,11 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, resolveErr.Error())}}
 	}
 	entry.Location = p.locate(routesPath, src, call)
+	if !declaration.hasHelper {
+		entry.Prefix = p.claimHelper(entry.Prefix)
+	} else if !declaration.dynamicHelper {
+		p.reserveHelper(entry.Prefix)
+	}
 	var result StaticResult
 	result.Entries = append(result.Entries, entry)
 	if constraintWarning != "" {

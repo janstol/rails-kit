@@ -13,6 +13,6 @@ post             GET     /posts/:id                    posts#show             co
 post_comments    POST    /posts/:post_id/comments      comments#create        config/routes.rb:7
 post_comment     DELETE  /posts/:post_id/comments/:id  comments#destroy       config/routes.rb:7
 admin_dashboard  GET     /admin/dashboards/:id         admin/dashboards#show  config/routes.rb:11
-show             GET     /pages/:slug                  pages#show             config/routes.rb:14
-create           POST    /login                        sessions#create        config/routes.rb:15
-destroy          DELETE  /logout                       sessions#destroy       config/routes.rb:16
+                 GET     /pages/:slug                  pages#show             config/routes.rb:14
+login            POST    /login                        sessions#create        config/routes.rb:15
+logout           DELETE  /logout                       sessions#destroy       config/routes.rb:16

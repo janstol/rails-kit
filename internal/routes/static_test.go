@@ -203,8 +203,8 @@ end
 	want := []routes.RouteEntry{
 		{Prefix: "admin_reports", Verb: "POST", URIPattern: "/admin/reports", ControllerAction: "admin/reports#create"},
 		{Prefix: "new_admin_report", Verb: "GET", URIPattern: "/admin/reports/new", ControllerAction: "admin/reports#new"},
-		{Prefix: "api_show", Verb: "GET", URIPattern: "/api/status/{ready}", ControllerAction: "api/status#show"},
-		{Prefix: "v1_show", Verb: "GET", URIPattern: "/v1/items/:id", ControllerAction: "v1/items#show {id: /[0-9]{2}/}"},
+		{Prefix: "api", Verb: "GET", URIPattern: "/api/status/{ready}", ControllerAction: "api/status#show"},
+		{Prefix: "v1", Verb: "GET", URIPattern: "/v1/items/:id", ControllerAction: "v1/items#show {id: /[0-9]{2}/}"},
 		{Prefix: "preview_user", Verb: "GET", URIPattern: "/users/:id/preview", ControllerAction: "users#preview"},
 		{Prefix: "search_users", Verb: "POST", URIPattern: "/users/search", ControllerAction: "users#search"},
 	}
@@ -498,12 +498,13 @@ end
 			ControllerAction: "admin/reports#index",
 		},
 		"/admin/events": {
-			Prefix:           "admin_create",
+			Prefix:           "admin_events",
 			Verb:             "POST|OPTIONS",
 			URIPattern:       "/admin/events",
 			ControllerAction: "admin/events#create",
 		},
 		"/admin/legacy": {
+			Prefix:           "admin_legacy",
 			Verb:             "GET|HEAD",
 			URIPattern:       "/admin/legacy",
 			ControllerAction: "redirect(301, /new)",
@@ -515,7 +516,7 @@ end
 			ControllerAction: `users#preview {id: /\d+/}`,
 		},
 		"/fallback": {
-			Prefix:           "show",
+			Prefix:           "fallback",
 			Verb:             "",
 			URIPattern:       "/fallback",
 			ControllerAction: "fallback#show",
@@ -1285,10 +1286,10 @@ end
 		t.Fatalf("got %d routes, want 4: %#v", len(result.Entries), result.Entries)
 	}
 	want := map[string]routes.RouteEntry{
-		"profile":             {Prefix: "profile", Verb: "GET", URIPattern: "/users/profile", ControllerAction: "users#profile"},
+		"profile":             {Prefix: "users_profile", Verb: "GET", URIPattern: "/users/profile", ControllerAction: "users#profile"},
 		"show":                {Prefix: "health", Verb: "GET", URIPattern: "/health", ControllerAction: "health#show"},
 		"update {id: /\\d+/}": {Prefix: "update_user", Verb: "PATCH", URIPattern: "/users/:id", ControllerAction: `users#update {id: /\d+/}`},
-		"":                    {Prefix: "", Verb: "GET", URIPattern: "/legacy", ControllerAction: "redirect(301, /new)"},
+		"":                    {Prefix: "legacy", Verb: "GET", URIPattern: "/legacy", ControllerAction: "redirect(301, /new)"},
 	}
 	for _, entry := range result.Entries {
 		action := splitCA(entry.ControllerAction)[1]
@@ -1328,16 +1329,19 @@ end
 			ControllerAction: "redirect(301, /new?from=old#details)",
 		},
 		"/admin/docs/:id": {
+			Prefix:           "admin",
 			Verb:             "GET",
 			URIPattern:       "/admin/docs/:id",
 			ControllerAction: "redirect(307, /wiki/%{id})",
 		},
 		"/admin/external": {
+			Prefix:           "admin_external",
 			Verb:             "GET",
 			URIPattern:       "/admin/external",
 			ControllerAction: "redirect(301, https://example.test/new)",
 		},
 		"/admin/relative": {
+			Prefix:           "admin_relative",
 			Verb:             "GET",
 			URIPattern:       "/admin/relative",
 			ControllerAction: "redirect(301, current,page)",
@@ -1367,7 +1371,7 @@ end
 		t.Fatalf("unexpected result: %#v", result)
 	}
 	entry := result.Entries[0]
-	if entry.Prefix != "" || entry.Verb != "GET" ||
+	if entry.Prefix != "legacy_user" || entry.Verb != "GET" ||
 		entry.URIPattern != "/users/:id/legacy" ||
 		entry.ControllerAction != `redirect(308, /users) {id: /\d+/}` {
 		t.Fatalf("unexpected resource redirect: %#v", entry)
@@ -1546,7 +1550,7 @@ end
 		t.Fatalf("unexpected result: %#v", result)
 	}
 	want := []routes.RouteEntry{
-		{Prefix: "admin_api_index", Verb: "GET", URIPattern: "/admin/api/reports", ControllerAction: "admin/v1/reports#index"},
+		{Prefix: "admin_api_reports", Verb: "GET", URIPattern: "/admin/api/reports", ControllerAction: "admin/v1/reports#index"},
 		{Prefix: "admin_api_ops_status", Verb: "GET", URIPattern: "/admin/api/status", ControllerAction: "admin/v1/health#status"},
 	}
 	for index, entry := range result.Entries {
@@ -1580,10 +1584,10 @@ end
 	}
 	if result.Entries[0].URIPattern != "/public/items" ||
 		result.Entries[0].ControllerAction != "api/items#index" ||
-		result.Entries[0].Prefix != "public_index" ||
+		result.Entries[0].Prefix != "public_items" ||
 		result.Entries[1].URIPattern != "/public/reports" ||
 		result.Entries[1].ControllerAction != "api/reports#index" ||
-		result.Entries[1].Prefix != "public_index" {
+		result.Entries[1].Prefix != "public_reports" {
 		t.Fatalf("scope context was not inherited: %#v", result.Entries)
 	}
 }
@@ -1621,7 +1625,7 @@ end
 	}
 	want := []routes.RouteEntry{
 		{Prefix: "show", Verb: "GET", URIPattern: "/show", ControllerAction: "items#show"},
-		{Prefix: "index", Verb: "GET", URIPattern: "/explicit", ControllerAction: "other#index"},
+		{Prefix: "explicit", Verb: "GET", URIPattern: "/explicit", ControllerAction: "other#index"},
 		{Prefix: "latest", Verb: "GET", URIPattern: "/latest", ControllerAction: "previews#latest"},
 		{Prefix: "admin_api_status", Verb: "GET", URIPattern: "/admin/api/status", ControllerAction: "admin/v1/items#status"},
 		{Prefix: "preview_user", Verb: "GET", URIPattern: "/users/:id/preview", ControllerAction: "previews#preview"},
@@ -2305,5 +2309,254 @@ func TestParseStaticDetailed_SyntaxErrors(t *testing.T) {
 	}
 	if last.Path != drawnPath || last.Line != 1 {
 		t.Errorf("last = %+v, want %s:1", last, drawnPath)
+	}
+}
+
+func TestParseStatic_VerbHelpersFromPath(t *testing.T) {
+	assertStaticRows(t, `get "/a/b", to: "x#y"
+get "c/d/", to: "x#y"
+get "foo-bar/baz", to: "x#y"
+get :"d-e", to: "x#y"
+get "posts/search"
+get "old" => redirect("/x")
+get "sitemap.xml", to: "x#y"
+get "x(/:id)", to: "x#y"
+get "404", to: "x#y"
+get "pages/:slug", to: "pages#show"
+get "/", to: "x#y"
+post "login", to: "sessions#create"
+get "plain", to: "x#y", as: nil
+get "dash", to: "x#y", as: "with-dash"
+match "both", to: "x#y", via: [:get, :post]
+match "any", to: "x#y", via: :all
+get "*path", to: "x#y"`,
+		"a_b GET /a/b x#y",
+		"c_d GET /c/d x#y",
+		"foo_bar_baz GET /foo-bar/baz x#y",
+		"d_e GET /d-e x#y",
+		"posts_search GET /posts/search posts#search",
+		"old GET /old redirect(301, /x)",
+		"GET /sitemap.xml x#y",
+		"GET /x(/:id) x#y",
+		"GET /404 x#y",
+		"GET /pages/:slug pages#show",
+		"GET / x#y",
+		"login POST /login sessions#create",
+		"GET /plain x#y",
+		"with_dash GET /dash x#y",
+		"both GET|POST /both x#y",
+		"any  /any x#y",
+		"GET /*path x#y",
+	)
+	// The first route without a name of its own gets the name of its scope.
+	assertStaticRows(t, `scope "(:locale)" do
+  get "books", to: "books#index"
+  get ":id", to: "books#show"
+end
+scope path: "p", module: "m" do
+  get "q", to: "x#y"
+end
+scope as: "named" do
+  get "/", to: "x#y"
+  get "r", to: "x#y"
+end
+namespace :admin do
+  get "items/:id", to: "items#show"
+  get "other/:id", to: "other#show"
+  get "404", to: "errors#show"
+end
+namespace :api do
+  get "/", to: "docs#show"
+end`,
+		"books GET /(:locale)/books books#index",
+		"GET /(:locale)/:id books#show",
+		"q GET /p/q m/x#y",
+		"named GET / x#y",
+		"named_r GET /r x#y",
+		"admin GET /admin/items/:id admin/items#show",
+		"GET /admin/other/:id admin/other#show",
+		"admin_404 GET /admin/404 admin/errors#show",
+		"api GET /api api/docs#show",
+	)
+}
+
+// The values of these names are only known at runtime.
+func TestParseStatic_DynamicVerbHelpers(t *testing.T) {
+	assertStaticRows(t, `namespace :admin do
+  get "#{prefix}/y", to: "x#y"
+  get "a", to: "x#y", as: name
+  get "b", to: "x#y", as: name
+  get "name", to: "x#y"
+end`,
+		"GET /admin/#{prefix}/y admin/x#y",
+		"admin_name GET /admin/a admin/x#y",
+		"admin_name GET /admin/b admin/x#y",
+		"admin_name GET /admin/name admin/x#y",
+	)
+}
+
+func TestParseStatic_VerbHelpersInResources(t *testing.T) {
+	assertStaticRows(t, `resources :posts, only: [] do
+  get "a-b/c", to: "x#y"
+  get "raw/:x", to: "x#y"
+  get "/", to: "x#y"
+  member do
+    get "a-b/c", to: "x#y"
+    get "raw/:x", to: "x#y"
+    get "/", to: "x#y"
+  end
+  collection do
+    get "a-b/c", to: "x#y"
+    get "raw/:x", to: "x#y"
+    get "/", to: "x#y"
+  end
+  namespace :adm do
+    get "a/b", to: "x#y"
+    get ":x", to: "x#y"
+    get "/", to: "x#y"
+  end
+end
+resources :cats, only: [] do
+  get "d/e", to: "x#y", on: :member
+  get "raw/:x", to: "x#y", on: :member
+  get "/", to: "x#y", on: :member
+  get "d/e", to: "x#y", on: :collection
+  get "raw/:x", to: "x#y", on: :collection
+  get "/", to: "x#y", on: :collection
+end`,
+		"post_a_b_c GET /posts/:post_id/a-b/c x#y",
+		"GET /posts/:post_id/raw/:x x#y",
+		"post GET /posts/:post_id x#y",
+		"a_b_c_post GET /posts/:id/a-b/c x#y",
+		"GET /posts/:id/raw/:x x#y",
+		"GET /posts/:id x#y",
+		"a_b_c_posts GET /posts/a-b/c x#y",
+		"GET /posts/raw/:x x#y",
+		"posts GET /posts x#y",
+		"post_adm_a_b GET /posts/:post_id/adm/a/b adm/x#y",
+		"GET /posts/:post_id/adm/:x adm/x#y",
+		"post_adm GET /posts/:post_id/adm adm/x#y",
+		"d_e_cat GET /cats/:id/d/e x#y",
+		"GET /cats/:id/raw/:x x#y",
+		"cat GET /cats/:id x#y",
+		"d_e_cats GET /cats/d/e x#y",
+		"GET /cats/raw/:x x#y",
+		"cats GET /cats x#y",
+	)
+}
+
+func TestParseStatic_CanonicalActions(t *testing.T) {
+	assertStaticRows(t, `resources :posts, only: [] do
+  delete :destroy, on: :collection
+  get :edit, on: :collection
+  get :show, on: :member
+  get :show
+end
+resources :cats, only: [] do
+  get "create", to: "x#y", on: :collection
+  get "update", to: "x#y", on: :member
+  get "/show", to: "x#y", on: :member
+  get "index", to: "x#y"
+end
+resource :cart, only: [] do
+  delete :destroy
+end`,
+		"posts DELETE /posts posts#destroy",
+		"edit_posts GET /posts/edit posts#edit",
+		"post GET /posts/:id posts#show",
+		"post_show GET /posts/:post_id/show posts#show",
+		"cats GET /cats/create x#y",
+		"cat GET /cats/:id/update x#y",
+		"show_cat GET /cats/:id/show x#y",
+		"cat_index GET /cats/:cat_id/index x#y",
+		"cart DELETE /cart carts#destroy",
+	)
+}
+
+func TestParseStatic_HelperNamesAreUsedOnce(t *testing.T) {
+	assertStaticRows(t, `root to: "home#index"
+mount Blog::Engine => "/blog"
+get "root", to: "x#y"
+get "blog/engine", to: "x#y"
+get "login", to: "sessions#new"
+post "login", to: "sessions#create"
+get "a_b", to: "x#y"
+get "a/b", to: "x#y"
+get "first", to: "x#y", as: :second
+get "second", to: "x#y"
+get "third", to: "x#y", as: nil
+post "third", to: "x#y"`,
+		"root GET / home#index",
+		"blog_engine  /blog Blog::Engine",
+		"GET /root x#y",
+		"GET /blog/engine x#y",
+		"login GET /login sessions#new",
+		"POST /login sessions#create",
+		"a_b GET /a_b x#y",
+		"GET /a/b x#y",
+		"second GET /first x#y",
+		"GET /second x#y",
+		"GET /third x#y",
+		"third POST /third x#y",
+	)
+	assertStaticRows(t, `get "users", to: "x#y"
+resources :users, only: [:index, :show]
+get "user", to: "x#y"
+resources :users, only: [:index, :edit]
+namespace :admin do
+  resources :users, only: :index
+end`,
+		"users GET /users x#y",
+		"GET /users users#index",
+		"user GET /users/:id users#show",
+		"GET /user x#y",
+		"GET /users users#index",
+		"edit_user GET /users/:id/edit users#edit",
+		"admin_users GET /admin/users admin/users#index",
+	)
+}
+
+// Rails runs the block, then the concerns and then the resource's own routes, so names go to them in that order. The rows start with the own routes.
+func TestParseStatic_HelperNamesInResourceOrder(t *testing.T) {
+	assertStaticRows(t, `concern :listed do
+  get "/", to: "concern#list", on: :collection
+  get "/", to: "concern#one", on: :member
+end
+resources :posts, only: [:index, :show], concerns: :listed do
+  collection { delete :destroy }
+end
+resources :cats, only: [:index, :show] do
+  concerns :listed
+end`,
+		"GET /posts posts#index",
+		"GET /posts/:id posts#show",
+		"GET /posts concern#list",
+		"post GET /posts/:id concern#one",
+		"posts DELETE /posts posts#destroy",
+		"GET /cats cats#index",
+		"GET /cats/:id cats#show",
+		"cats GET /cats concern#list",
+		"cat GET /cats/:id concern#one",
+	)
+}
+
+func TestParseStatic_HelperNamesAcrossDrawnFiles(t *testing.T) {
+	root := writeRouteFiles(t, map[string]string{
+		"routes.rb":       "Rails.application.routes.draw do\n  get \"before\", to: \"x#y\"\n  draw :extra\n  get \"after\", to: \"x#y\"\nend\n",
+		"routes/extra.rb": "get \"before\", to: \"x#y\"\nget \"after\", to: \"x#y\"\n",
+	})
+	want := []string{"before /before", " /before", "after /after", " /after"}
+	for range 2 { // names from one run must not leak into the next
+		entries, err := routes.ParseStatic(filepath.Join(root, "config", "routes.rb"), pluralize.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range entries {
+			got = append(got, e.Prefix+" "+e.URIPattern)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
 	}
 }

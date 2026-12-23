@@ -13,6 +13,6 @@ post             GET     /posts/:id                    posts#show
 post_comments    POST    /posts/:post_id/comments      comments#create
 post_comment     DELETE  /posts/:post_id/comments/:id  comments#destroy
 admin_dashboard  GET     /admin/dashboards/:id         admin/dashboards#show
-show             GET     /pages/:slug                  pages#show
-create           POST    /login                        sessions#create
-destroy          DELETE  /logout                       sessions#destroy
+                 GET     /pages/:slug                  pages#show
+login            POST    /login                        sessions#create
+logout           DELETE  /logout                       sessions#destroy

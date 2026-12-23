@@ -158,7 +158,7 @@
         }
       },
       {
-        "prefix": "show",
+        "prefix": "",
         "verb": "GET",
         "uri_pattern": "/pages/:slug",
         "controller_action": "pages#show",
@@ -169,7 +169,7 @@
         }
       },
       {
-        "prefix": "create",
+        "prefix": "login",
         "verb": "POST",
         "uri_pattern": "/login",
         "controller_action": "sessions#create",
@@ -180,7 +180,7 @@
         }
       },
       {
-        "prefix": "destroy",
+        "prefix": "logout",
         "verb": "DELETE",
         "uri_pattern": "/logout",
         "controller_action": "sessions#destroy",

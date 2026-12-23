@@ -84,7 +84,10 @@ type verbDeclaration struct {
 	redirect        *redirectDeclaration
 	controller      string
 	action          string
-	helper          string
+	helper          string // from `as:`, empty for `as: nil`
+	hasHelper       bool
+	dynamicHelper   bool // helper is the source text of a value that is not a literal
+	dynamicPath     bool
 	on              string
 	constraints     []pathConstraint
 	hasConstraints  bool
@@ -117,6 +120,7 @@ type staticParser struct {
 	active        map[string]bool
 	concerns      map[string]routeConcern
 	activeConcern map[string]bool
+	usedHelpers   map[string]bool // helper names of the routes so far, in all files
 	prismParser   *prism.Parser
 	ctx           context.Context
 	syntaxErrors  []StaticWarning
@@ -169,6 +173,7 @@ func parseStatic(routesPath, locationRoot string, p *pluralize.Pluralizer) (Stat
 		active:        make(map[string]bool),
 		concerns:      make(map[string]routeConcern),
 		activeConcern: make(map[string]bool),
+		usedHelpers:   make(map[string]bool),
 		prismParser:   prismParser,
 		ctx:           ctx,
 		locationRoot:  locationRoot,
@@ -391,14 +396,15 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 	default:
 		return RouteEntry{}, "", fmt.Errorf("unsupported route location: %s", mode)
 	}
-	routePath := joinRoutePath(basePath, declaration.routePath)
+	segment := declaration.routePath
+	if declaration.symbolic && isCanonicalAction(segment, mode) {
+		segment = ""
+	}
+	routePath := joinRoutePath(basePath, segment)
+	helper := verbRouteHelper(declaration, mode, frame)
 	constraintSuffix, constraintWarning := resolvePathConstraints(declaration, routePath)
 
 	if declaration.redirect != nil {
-		helper := declaration.helper
-		if helper != "" {
-			helper = verbHelper(helper, mode, frame)
-		}
 		return RouteEntry{
 			Prefix:           helper,
 			Verb:             declaration.verb,
@@ -412,11 +418,6 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 		return RouteEntry{}, "", fmt.Errorf("could not infer controller/action for route: %s %s", declaration.verb, declaration.routePath)
 	}
 
-	helper := declaration.helper
-	if helper == "" {
-		helper = action
-	}
-	helper = verbHelper(helper, mode, frame)
 	return RouteEntry{
 		Prefix:           helper,
 		Verb:             declaration.verb,
@@ -514,26 +515,99 @@ func routeActionFromPath(routePath string) string {
 	return strings.TrimPrefix(action, ":")
 }
 
-// verbHelper builds the helper of a verb route from its `as:` name or action. Like Rails, it puts the name before the resource for member and collection routes and after it for routes nested in a resource.
+// reserveHelper records a helper name that a route declares explicitly.
+func (p *staticParser) reserveHelper(name string) {
+	if name != "" {
+		p.usedHelpers[name] = true
+	}
+}
+
+// claimHelper reserves a helper name that Rails derives itself and returns it. Like Rails, it returns an empty string if the name is not valid or an earlier route has it.
+func (p *staticParser) claimHelper(name string) string {
+	if name == "" || name[0] >= '0' && name[0] <= '9' || p.usedHelpers[name] {
+		return ""
+	}
+	p.usedHelpers[name] = true
+	return name
+}
+
+// verbRouteHelper returns the helper of a verb route. Without `as:`, Rails names the route after its path, never after its target.
+func verbRouteHelper(declaration verbDeclaration, mode string, frame routeFrame) string {
+	if declaration.hasHelper {
+		if declaration.helper == "" {
+			return ""
+		}
+		return verbHelper(declaration.helper, mode, frame)
+	}
+	if declaration.dynamicPath {
+		return ""
+	}
+	name := ""
+	if isHelperPath(declaration.routePath) {
+		if !isCanonicalAction(declaration.routePath, mode) {
+			name = normalizeHelper(declaration.routePath)
+		}
+	} else if frame.resourceController != "" {
+		return "" // outside resources, such a route gets the name of its scope
+	}
+	return verbHelper(name, mode, frame)
+}
+
+// isCanonicalAction reports whether a member or collection route is for an action that Rails adds neither to the helper nor, if it is a symbol, to the path.
+func isCanonicalAction(action, mode string) bool {
+	if mode != "member" && mode != "collection" {
+		return false
+	}
+	switch action {
+	case "index", "create", "new", "show", "update", "destroy":
+		return true
+	}
+	return false
+}
+
+// isHelperPath reports whether Rails can name a route after path. Parameters, globs, optional segments and dots prevent it.
+func isHelperPath(path string) bool {
+	for i := range len(path) {
+		if !isRouteWordByte(path[i]) && path[i] != '-' && path[i] != '/' {
+			return false
+		}
+	}
+	return path != ""
+}
+
+// normalizeHelper turns a path or an `as:` value into a helper name, for example "/foo-bar/baz" into "foo_bar_baz".
+func normalizeHelper(value string) string {
+	segments := strings.FieldsFunc(value, func(r rune) bool { return r == '/' })
+	return strings.ReplaceAll(strings.Join(segments, "_"), "-", "_")
+}
+
+// verbHelper adds the scope and resource names to the name of a verb route, which can be empty. Like Rails, it puts the name before the resource for member and collection routes and after it for routes nested in a resource.
 func verbHelper(name, mode string, frame routeFrame) string {
 	switch mode {
 	case "member":
 		if frame.memberHelper != "" {
-			return name + "_" + frame.memberHelper
+			return joinHelper(name, frame.memberHelper)
 		}
 	case "collection":
 		if frame.collectionHelper != "" {
-			return name + "_" + frame.collectionHelper
+			return joinHelper(name, frame.collectionHelper)
 		}
 	case "resource":
 		if frame.memberHelper != "" {
-			return frame.memberHelper + "_" + name
+			return joinHelper(frame.memberHelper, name)
 		}
 	}
-	return frame.helperPrefix + name
+	return joinHelper(strings.TrimSuffix(frame.helperPrefix, "_"), name)
 }
 
-func expandResources(controller, collectionPath, collectionHelper, memberHelper, param string, actions map[string]bool, singular bool) []RouteEntry {
+func joinHelper(first, second string) string {
+	if first == "" || second == "" {
+		return first + second
+	}
+	return first + "_" + second
+}
+
+func (p *staticParser) expandResources(controller, collectionPath, collectionHelper, memberHelper, param string, actions map[string]bool, singular bool) []RouteEntry {
 	type routeDef struct {
 		verb, path, action, helper string
 	}
@@ -562,17 +636,10 @@ func expandResources(controller, collectionPath, collectionHelper, memberHelper,
 		}
 	}
 	var entries []RouteEntry
-	emittedHelpers := make(map[string]bool)
 	for _, definition := range defs {
 		if actions[definition.action] {
-			helper := definition.helper
-			if emittedHelpers[helper] {
-				helper = ""
-			} else {
-				emittedHelpers[helper] = true
-			}
 			entries = append(entries, RouteEntry{
-				Prefix:           helper,
+				Prefix:           p.claimHelper(definition.helper),
 				Verb:             definition.verb,
 				URIPattern:       definition.path,
 				ControllerAction: controller + "#" + definition.action,

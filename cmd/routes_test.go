@@ -385,7 +385,7 @@ end
 	unwrapJSONEnvelope(t, out, "routes", &routesPayload)
 	got := routesPayload.Routes
 	if len(got) != 1 ||
-		got[0]["prefix"] != "api_index" ||
+		got[0]["prefix"] != "api_items" ||
 		got[0]["uri_pattern"] != "/api/items" ||
 		got[0]["controller_action"] != "v1/items#index" {
 		t.Fatalf("unexpected scoped route: %#v", got)
@@ -488,7 +488,7 @@ end
 	unwrapJSONEnvelope(t, out, "routes", &routesPayload)
 	got := routesPayload.Routes
 	if len(got) != 1 ||
-		got[0]["prefix"] != "admin_show" ||
+		got[0]["prefix"] != "admin_status" ||
 		got[0]["uri_pattern"] != "/admin/status" ||
 		got[0]["controller_action"] != "admin/status#show" {
 		t.Fatalf("unexpected inline namespace route: %#v", got)

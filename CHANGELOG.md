@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `routes --static` and `context` name verb routes after their path, as Rails does. `post "/login", to: "sessions#create"` is now `login` instead of `create`, redirects without `as:` have a name too, and a name used by several routes is shown only on the first one. Member and collection routes for actions such as `delete :destroy, on: :collection` have the right path, `/posts` instead of `/posts/destroy`.
 - `schema` no longer leaves out the table after a partitioned table in `structure.sql`, or after one with `INHERITS` or `WITH`. Its columns used to be shown as part of the table before it.
 - `routes --static` and `context` warn about Ruby syntax errors in the routes files. Routes after such an error used to be missing without a warning.
 - `context` warns about Ruby syntax errors in the parent models it reads to find the table.
