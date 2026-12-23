@@ -230,17 +230,18 @@ func (f *follower) summary(c constant) *Summary {
 
 // declarationNodes returns the calls and methods that d, one of the definitions of c, evaluates in the class of the model, in source order. For a class that is its body. For a module it is the blocks run by the included hook, and in a concern also the include calls in its body.
 func declarationNodes(c constant, d definition) []parser.Node {
+	src := c.file.parsed.Src
 	if isClass(d) {
-		return classBodyNodes(d.body)
+		return classBodyNodes(src, d.body)
 	}
-	concern := slices.ContainsFunc(c.definitions, func(d definition) bool { return extendsConcern(c.file.parsed.Src, d.body) })
+	concern := slices.ContainsFunc(c.definitions, func(d definition) bool { return extendsConcern(src, d.body) })
 	var nodes []parser.Node
 	walkModuleBody(d.body, func(node parser.Node) {
 		switch n := node.(type) {
 		case *parser.DefNode:
 			if _, onSelf := n.Receiver.(*parser.SelfNode); onSelf && n.Name == "included" {
 				for _, block := range classEvalBlocks(n.Body) {
-					nodes = append(nodes, classBodyNodes(block)...)
+					nodes = append(nodes, classBodyNodes(src, block)...)
 				}
 			}
 		case *parser.CallNode:
@@ -249,7 +250,7 @@ func declarationNodes(c constant, d definition) []parser.Node {
 			}
 			block, hasBlock := n.Block.(*parser.BlockNode)
 			if n.Name == "included" && hasBlock {
-				nodes = append(nodes, classBodyNodes(block.Body)...)
+				nodes = append(nodes, classBodyNodes(src, block.Body)...)
 			} else if n.Name == "include" && concern {
 				nodes = append(nodes, n)
 			}
@@ -302,8 +303,8 @@ func classEvalBlocks(node parser.Node) []parser.Node {
 	return blocks
 }
 
-// classBodyNodes returns the calls and methods in the body of a class in source order, without the contents of methods and of nested classes and modules. An include in `class << self` is left out, because it doesn't add the module to the class itself.
-func classBodyNodes(body parser.Node) []parser.Node {
+// classBodyNodes returns the calls and methods in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. An include in `class << self` is left out, because it doesn't add the module to the class itself.
+func classBodyNodes(src []byte, body parser.Node) []parser.Node {
 	var nodes []parser.Node
 	var collect func(node parser.Node, singleton bool)
 	collect = func(node parser.Node, singleton bool) {
@@ -316,6 +317,9 @@ func classBodyNodes(body parser.Node) []parser.Node {
 		case *parser.SingletonClassNode:
 			singleton = true
 		case *parser.CallNode:
+			if isClassNew(src, n) {
+				return
+			}
 			if !singleton || n.Name != "include" {
 				nodes = append(nodes, n)
 			}

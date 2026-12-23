@@ -107,6 +107,40 @@ func TestParse_MainDefinition(t *testing.T) {
 	}
 }
 
+func TestParse_TableNameOfMainDefinition(t *testing.T) {
+	const row = "  class Row < Base\n    self.table_name = \"rows\"\n  end\n"
+	tests := []struct {
+		name, path, content string
+		table               string
+		dynamic             bool
+	}{
+		{"nested class after own table", "order.rb", "class Order < Base\n  self.table_name = \"own\"\n" + row + "end\n", "own", false},
+		{"nested class before own table", "order.rb", "class Order < Base\n" + row + "  self.table_name = \"own\"\nend\n", "own", false},
+		{"nested class only", "order.rb", "class Order < Base\n" + row + "end\n", "", false},
+		{"nested class with a computed name", "order.rb", "class Order < Base\n  self.table_name = \"own\"\n  class Row < Base\n    self.table_name = PREFIX + \"rows\"\n  end\nend\n", "own", false},
+		{"nested class with a method", "order.rb", "class Order < Base\n  class Row < Base\n    def self.table_name = compute\n  end\nend\n", "", false},
+		{"own method", "order.rb", "class Order < Base\n" + row + "  def self.table_name = compute\nend\n", "", true},
+		{"nested module", "order.rb", "class Order < Base\n  self.table_name = \"own\"\n  module Rows\n    included do\n      self.table_name = \"rows\"\n    end\n  end\nend\n", "own", false},
+		{"class after the model", "order.rb", "class Order < Base\n  self.table_name = \"own\"\nend\n" + row, "own", false},
+		{"opened twice", "order.rb", "class Order < Base\nend\nclass Order\n  self.table_name = \"own\"\nend\n" + row, "own", false},
+		{"Class.new in the model", "order.rb", "class Order < Base\n  self.table_name = \"own\"\n  Row = Class.new(Base) do\n    self.table_name = \"rows\"\n  end\nend\n", "own", false},
+		{"::Class.new with a method", "order.rb", "class Order < Base\n  Row = ::Class.new(Base) do\n    def self.table_name = compute\n  end\nend\n", "", false},
+		{"Class.new at the top level", "order.rb", "Order = Class.new(Base) do\n  self.table_name = \"own\"\nend\n", "own", false},
+		{"Class.new in a module", "admin/order.rb", "module Admin\n  Order = Class.new(Base) do\n    self.table_name = \"own\"\n  end\nend\n", "own", false},
+		{"class in a module", "admin/order.rb", "module Admin\n  class Order < Base\n    self.table_name = \"own\"\n  end\nend\n", "own", false},
+		{"concern", "concerns/payable.rb", "module Payable\n  extend ActiveSupport::Concern\n  included do\n    self.table_name = \"own\"\n  end\nend\n", "own", false},
+		{"no main definition", "order.rb", "if LEGACY\n  class Invoice < Base\n    self.table_name = \"own\"\n  end\nend\n", "own", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := parseTempModel(t, tt.path, tt.content)
+			if s.TableName != tt.table || s.TableNameDynamic != tt.dynamic {
+				t.Errorf("table = %q, dynamic = %v, want %q, %v", s.TableName, s.TableNameDynamic, tt.table, tt.dynamic)
+			}
+		})
+	}
+}
+
 func TestParse_KeepsNestedDeclarations(t *testing.T) {
 	s := parseTempModel(t, "order.rb", "class Order < Base\n  has_many :items\n  class Draft < Other\n    include A, B\n    has_many :notes\n  end\nend\nclass Late < Base; has_many :hidden; end\n")
 	for _, section := range []struct {

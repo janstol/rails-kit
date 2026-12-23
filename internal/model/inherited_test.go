@@ -242,6 +242,10 @@ func TestParseInherited(t *testing.T) {
 			"order.rb": "class Order < Base\n  Local = Module.new\n  include Local\nend\n", "base.rb": "Base = Class.new(ApplicationRecord) do\n  has_many :x\nend\n",
 		}, []string{"concern Local of Order: dynamic", "parent Base of Order: dynamic"}},
 
+		{"Class.new in a parent", "admin.rb", map[string]string{
+			"admin.rb": "class Admin < User\nend\n", "user.rb": "class User\n  self.table_name = \"people\"\n  Row = Class.new(Base) do\n    self.table_name = \"rows\"\n    has_many :cells\n  end\n  has_many :posts\nend\n",
+		}, []string{"User (user.rb): table people; has_many :posts"}},
+
 		{"redefined association and table name", "admin.rb", map[string]string{
 			"admin.rb": "class Admin < User\n  has_many :posts\nend\n", "user.rb": "class User\n  self.table_name = \"people\"\n  has_many :posts, dependent: :destroy\nend\n",
 		}, []string{"User (user.rb): table people; has_many :posts, dependent: destroy"}},

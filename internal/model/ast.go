@@ -2,6 +2,7 @@ package model
 
 import (
 	"bytes"
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,8 +50,8 @@ func summarize(p *astutil.Parsed, modelPath, railsRoot, modelsPath string) *Summ
 	}
 
 	w := modelWalker{src: p.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
-	w.walk(p.Program)
 	main := mainDefinitions(p.Src, p.Program, s.ClassName)
+	w.walk(p.Program, main)
 	s.ParentClass = parentClass(p.Src, main)
 	for _, definition := range main {
 		w.collectMethods(definition.body)
@@ -177,17 +178,31 @@ func (w *modelWalker) collectMethods(body parser.Node) {
 	})
 }
 
-func (w *modelWalker) walk(root parser.Node) {
+// walk adds the declarations below root to the summary, also those in nested classes. Only the table name has to come from one of the main definitions, because there is just one. Without a main definition it can come from anywhere.
+func (w *modelWalker) walk(root parser.Node, main []definition) {
+	isNested := func(node parser.Node) bool {
+		return len(main) > 0 && !slices.ContainsFunc(main, func(d definition) bool { return d.node == node })
+	}
 	var nodes []parser.Node
-	var collect func(node parser.Node, inMethod bool)
-	collect = func(node parser.Node, inMethod bool) {
+	var collect func(node parser.Node, inMethod, inClass, nested bool)
+	collect = func(node parser.Node, inMethod, inClass, nested bool) {
 		if node == nil {
 			return
 		}
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			nodes = append(nodes, n)
+			inClass, nested = true, isNested(n)
+		case *parser.ModuleNode:
+			inClass, nested = false, isNested(n)
 		case *parser.CallNode:
+			// Directly in a module it can be the model itself, as in `module Admin; Order = Class.new(Base) do`.
+			if inClass && len(main) > 0 && isClassNew(w.src, n) {
+				nested = true
+			}
+			if nested && n.Name == "table_name=" {
+				break
+			}
 			// Calls without parentheses inside methods are still collected, as the old regex parser did.
 			if !inMethod || !parenthesized(n) {
 				nodes = append(nodes, n)
@@ -198,14 +213,21 @@ func (w *modelWalker) walk(root parser.Node) {
 			}
 		case *parser.DefNode:
 			inMethod = true
-			w.checkTableNameMethod(n)
+			if !nested {
+				w.checkTableNameMethod(n)
+			}
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, inMethod)
+			collect(child, inMethod, inClass, nested)
 		}
 	}
-	collect(root, false)
+	collect(root, false, false, false)
 	w.handle(nodes)
+}
+
+// isClassNew reports whether call is Class.new, whose block is the body of another class.
+func isClassNew(src []byte, call *parser.CallNode) bool {
+	return call.Name == "new" && call.Receiver != nil && strings.TrimPrefix(prism.Slice(src, call.Receiver.GetLocation()), "::") == "Class"
 }
 
 func (w *modelWalker) checkTableNameMethod(def *parser.DefNode) {

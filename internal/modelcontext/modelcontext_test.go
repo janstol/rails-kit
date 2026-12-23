@@ -139,6 +139,18 @@ func TestCollect_Table(t *testing.T) {
 			name: "no table", models: map[string]string{"admin/order": "class Admin::Order\nend\n"}, input: "admin/order", tables: []string{"users"},
 			reason: "no matching table in the schema (tried admin_orders, orders)",
 		},
+		{
+			name: "nested class after the declared table", models: map[string]string{"order": "class Order < ApplicationRecord\n  self.table_name = \"purchases\"\n  class Row < ApplicationRecord\n    self.table_name = \"rows\"\n  end\nend\n"}, input: "order", tables: []string{"orders", "purchases", "rows"},
+			want: modelcontext.Table{Name: "purchases", Source: modelcontext.SourceDeclared},
+		},
+		{
+			name: "nested class before the declared table", models: map[string]string{"order": "class Order < ApplicationRecord\n  class Row < ApplicationRecord\n    self.table_name = \"rows\"\n  end\n  self.table_name = \"purchases\"\nend\n"}, input: "order", tables: []string{"orders", "purchases", "rows"},
+			want: modelcontext.Table{Name: "purchases", Source: modelcontext.SourceDeclared},
+		},
+		{
+			name: "table_name method in a nested class", models: map[string]string{"order": "class Order < ApplicationRecord\n  class Row < ApplicationRecord\n    def self.table_name\n      compute\n    end\n  end\nend\n"}, input: "order", tables: []string{"orders"},
+			want: modelcontext.Table{Name: "orders", Source: modelcontext.SourceClassName},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

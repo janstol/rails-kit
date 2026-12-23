@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `model` and `context` show the parent of the model itself when its file contains other classes. A nested class used to replace the parent or remove it.
 - `routes --json` includes routes without a verb, which Rails prints for `match ... via: :all` and `mount`. They used to be left out.
 - `routes` says that `rails routes` timed out instead of only `signal: killed`.
+- `model` and `context` ignore a `self.table_name` in a nested class or in another class of the same file. It used to replace the table of the model, or keep `context` from finding one.
 
 ## [0.9.0] - 2026-12-23
 

@@ -182,7 +182,7 @@ When no model has the exact name given, a plural name (a table name such as `use
 
 Concerns has one entry per included module, so `include A, B` gives two. The framework modules `ActiveModel`, `ActiveRecord`, `ActiveSupport`, `Devise`, `Comparable` and `Enumerable` are left out. An argument that is not a constant is shown as its source, such as `Registry.lookup(:a, :b)`.
 
-The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other entries in nested classes are listed too.
+The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent, the table name and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other entries in nested classes are listed too.
 
 `--locations` adds the line numbers of each entry and a Methods section:
 
