@@ -40,6 +40,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		{name: "locales_scope", cmd: localesCmd, args: []string{"en.views.users"}},
 		{name: "gem_list", cmd: gemCmd},
 		{name: "gem_detail", cmd: gemCmd, args: []string{"rails"}},
+		{name: "gem_why", cmd: gemCmd, args: []string{"rack"}, flags: map[string]string{"why": "true"}},
 		{name: "concerns_list", cmd: concernsCmd},
 		{name: "concerns_detail", cmd: concernsCmd, args: []string{"model/searchable"}},
 		{name: "fixtures_list", cmd: fixturesCmd},

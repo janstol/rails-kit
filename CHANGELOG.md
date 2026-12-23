@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `gem NAME --why` shows which direct dependencies bring a gem into the lockfile and through which gems, for example `rails-kit gem nokogiri --why`. It reads only `Gemfile.lock` and also explains names without a locked version, such as `bundler`.
 - `--json` output has a `warnings` list when the result may be incomplete, because of a Ruby syntax error or a route that `routes --static` could not read. Each warning has a code, a message, and the file and line. Output without warnings is unchanged.
 
 ### Changed

@@ -44,6 +44,12 @@ type Lockfile struct {
 	rubyVersion    string
 	bundlerVersion string
 	platforms      []string
+
+	// The fields below are read only by Why. Unlike gems, requirements merges the dependencies of all platform variants of a gem, and it includes plugins.
+	direct          []Dependency
+	requirements    map[string][]Dependency
+	pluginVersions  map[string]string
+	conflictMarkers bool
 }
 
 // RubyVersion returns the Ruby version recorded in Gemfile.lock.
@@ -56,6 +62,9 @@ func (l *Lockfile) BundlerVersion() string { return l.bundlerVersion }
 func (l *Lockfile) Platforms() []string {
 	return append([]string(nil), l.platforms...)
 }
+
+// HasConflictMarkers reports whether the file contains merge conflict markers. Parse doesn't fail on them, but gems after a marker are missing.
+func (l *Lockfile) HasConflictMarkers() bool { return l.conflictMarkers }
 
 // List returns all gems sorted alphabetically by name.
 func (l *Lockfile) List() []Gem {
@@ -88,6 +97,7 @@ var (
 	reBranch   = regexp.MustCompile(`^  branch: (.+)$`)
 	reTag      = regexp.MustCompile(`^  tag: (.+)$`)
 	reRef      = regexp.MustCompile(`^  ref: (.+)$`)
+	reDirect   = regexp.MustCompile(`^  (\S+?)(?: \(([^)]+)\))?!?$`)
 )
 
 type sectionType int
@@ -97,6 +107,7 @@ const (
 	sectionGEM
 	sectionGIT
 	sectionPATH
+	sectionPlugin
 	sectionOther
 )
 
@@ -143,7 +154,11 @@ func Parse(path string) (*Lockfile, error) {
 		return nil, fmt.Errorf("opening Gemfile.lock: %w", err)
 	}
 
-	lf := &Lockfile{gems: make(map[string]*Gem)}
+	lf := &Lockfile{
+		gems:           make(map[string]*Gem),
+		requirements:   make(map[string][]Dependency),
+		pluginVersions: make(map[string]string),
+	}
 	parseMetadata(data, lf)
 	ctx := &sectionContext{}
 	var currentGem *Gem
@@ -169,13 +184,15 @@ func Parse(path string) (*Lockfile, error) {
 				ctx.reset(sectionGIT)
 			case "PATH":
 				ctx.reset(sectionPATH)
+			case "PLUGIN SOURCE":
+				ctx.reset(sectionPlugin)
 			default:
 				ctx.reset(sectionOther)
 			}
 			continue
 		}
 
-		// Only parse details inside GEM/GIT/PATH sections
+		// Only parse details inside sections with specs
 		if ctx.kind == sectionNone || ctx.kind == sectionOther {
 			continue
 		}
@@ -229,7 +246,11 @@ func Parse(path string) (*Lockfile, error) {
 				Tag:       ctx.tag,
 				Ref:       ctx.ref,
 			}
-			lf.gems[name] = g
+			if ctx.kind == sectionPlugin {
+				lf.pluginVersions[name] = version
+			} else {
+				lf.gems[name] = g
+			}
 			currentGem = g
 			continue
 		}
@@ -242,6 +263,7 @@ func Parse(path string) (*Lockfile, error) {
 					dep.Constraint = m[2]
 				}
 				currentGem.Dependencies = append(currentGem.Dependencies, dep)
+				lf.requirements[currentGem.Name] = appendNewDependency(lf.requirements[currentGem.Name], dep)
 			}
 		}
 	}
@@ -260,6 +282,9 @@ func parseMetadata(data []byte, lf *Lockfile) {
 		line := scanner.Text()
 		if line != "" && line[0] != ' ' {
 			section = strings.TrimSpace(line)
+			if isConflictMarker(line) {
+				lf.conflictMarkers = true
+			}
 			continue
 		}
 		value := strings.TrimSpace(line)
@@ -273,6 +298,29 @@ func parseMetadata(data []byte, lf *Lockfile) {
 			lf.rubyVersion = strings.TrimPrefix(value, "ruby ")
 		case "BUNDLED WITH":
 			lf.bundlerVersion = value
+		case "DEPENDENCIES":
+			if m := reDirect.FindStringSubmatch(line); m != nil {
+				lf.direct = appendNewDependency(lf.direct, Dependency{Name: m[1], Constraint: m[2]})
+			}
 		}
 	}
+}
+
+// appendNewDependency appends dep unless deps already has a gem of that name.
+func appendNewDependency(deps []Dependency, dep Dependency) []Dependency {
+	for _, d := range deps {
+		if d.Name == dep.Name {
+			return deps
+		}
+	}
+	return append(deps, dep)
+}
+
+func isConflictMarker(line string) bool {
+	for _, marker := range []string{"<<<<<<<", "|||||||", "=======", ">>>>>>>"} {
+		if strings.HasPrefix(line, marker) {
+			return true
+		}
+	}
+	return false
 }

@@ -19,7 +19,7 @@ model: haiku
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
 - `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`; with `--missing`/`--against` → `{ locale, against, missing, type_mismatches, placeholders: [{ path, missing, unexpected }] }`
-- `gem` (no args) → `{ gems: [{ name, version }] }`; with name → `{ name, version, source, source_url, revision?, branch?, tag?, ref?, dependencies? }`
+- `gem` (no args) → `{ gems: [{ name, version }] }`; with name → `{ name, version, source, source_url, revision?, branch?, tag?, ref?, dependencies? }`; with name and `--why` → `{ name, version?, direct, paths: [[{ name, constraint? }]], other_paths }`
 - `concerns` (no args) → `{ model_concerns, controller_concerns }`; with name → `{ name, path, type, methods, class_methods, has_included_block, has_class_methods_block }`
 - `controllers` (no args) → `{ controllers: [...] }`; with name → `{ class_name, parent_class?, rel_path, filters?, rescue_from?, helper_methods?, layout?, respond_to?, strong_params?, actions? }`
 - `mailers` (no args) → `{ mailers: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, default?, layout?, attachments?, methods? }`
@@ -50,6 +50,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
 | Check gem versions or find where a gem comes from | `rails-kit gem` |
+| Find out why a gem is in the lockfile and which direct dependencies bring it in | `rails-kit gem nokogiri --why` |
 | List or inspect model/controller concerns | `rails-kit concerns` |
 | Inspect a controller's filters, rescue_from, helpers, layout, strong params, actions | `rails-kit controllers` |
 | Inspect a mailer's defaults, layout, attachments, and action methods | `rails-kit mailers` |
@@ -179,9 +180,12 @@ Inspect gems from `Gemfile.lock` — versions and source information.
 rails-kit gem                   # list all gems with versions
 rails-kit gem rails             # show rails gem details (source, URL, dependencies)
 rails-kit gem nokogiri          # show nokogiri details
+rails-kit gem nokogiri --why    # show which direct dependencies bring nokogiri in
 ```
 
 Use this to quickly check what version of a gem is locked, where it comes from (rubygems, git, or local path), and what its declared dependencies are.
+
+`--why` lists paths from direct dependencies to the gem, with the version constraint that each gem sets on the next. Use it before removing or upgrading a gem. It shows a shortest path from each direct dependency that leads to the gem and at least one path through each gem that requires it. If it says that more paths exist (`other_paths` in JSON), those are other routes through the same direct dependencies and requiring gems. It reads only the lockfile, so it can't tell Gemfile groups or `require: false`.
 
 ---
 

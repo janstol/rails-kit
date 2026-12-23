@@ -246,6 +246,16 @@ already an object):
 - `revision`, `branch`, `tag`, `ref` (strings, omitempty) — git source metadata
 - `dependencies` (array of `{ "name", "constraint" (omitempty) }`, omitempty)
 
+With `--why`, `data` explains why the gem is in the lockfile:
+
+```json
+{ "name": "rack", "version": "3.0.8", "direct": false, "paths": [ [ { "name": "rails", "constraint": "~> 7.1" }, { "name": "actionpack", "constraint": "= 7.1.3" }, { "name": "rack", "constraint": ">= 2.2.4" } ] ], "other_paths": true }
+```
+
+- `name` and `direct` (bool, whether it is a direct dependency) are always present. `version` (string, omitempty) is absent when the lockfile has no version for the name, as with `bundler`.
+- `paths` (array of arrays of `{ "name", "constraint" (omitempty) }`) lead from a direct dependency to the gem. Each `constraint` is set by the previous entry, or by the Gemfile for the first. The list has a shortest path from each direct dependency that leads to the gem and at least one path through each gem that requires it, sorted by length and then by name. It is `[]` when no direct dependency requires the gem.
+- `other_paths` (bool) says whether there are paths that are not in `paths`.
+
 ### `concerns`
 
 List mode:

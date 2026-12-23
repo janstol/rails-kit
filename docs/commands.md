@@ -165,9 +165,36 @@ is required. The compiled parser is cached in the user cache directory (`~/Libra
 rails-kit gem
 rails-kit gem rails
 rails-kit gem nokogiri --json
+rails-kit gem nokogiri --why
 ```
 
 Parses `Gemfile.lock` without Ruby or Bundler. Detailed output includes version, source type and URL, git metadata, and dependencies.
+
+`--why` shows which direct dependencies bring a gem into the lockfile, and through which gems:
+
+```text
+$ rails-kit gem activesupport --why
+activesupport (7.1.3)
+  direct dependency: no
+  paths:
+    my_gem -> activesupport (>= 6.0)
+    rails (~> 7.1) -> activesupport (= 7.1.3)
+    rails (~> 7.1) -> actioncable (= 7.1.3) -> activesupport (= 7.1.3)
+    rails (~> 7.1) -> actionpack (= 7.1.3) -> activesupport (= 7.1.3)
+  more paths exist; shown is a shortest one for each direct dependency and each gem that requires activesupport
+```
+
+Each path starts at a direct dependency and ends at the requested gem. The constraint in parentheses is set by the previous gem in the path, or by the Gemfile for the first. If the gem is itself a direct dependency, the first path is just the gem.
+
+A gem can have hundreds of paths, so not all are listed. The list has a shortest path from every direct dependency that leads to the gem, and at least one path through every gem that requires it directly. The last line appears only when more paths exist.
+
+What to know when reading the result:
+
+- Direct dependencies are the entries under `DEPENDENCIES` in the lockfile. If the Gemfile uses `gemspec`, the project's own gem and its development dependencies are listed there, and the lockfile doesn't say that they came from the gemspec.
+- The lockfile has no Gemfile groups, `require: false` or platform conditions, so they are not shown. Platform variants of a gem are treated as one gem with the dependencies of all of them, so a path may apply to only some platforms.
+- Bundler plugins and names without a locked version, such as `bundler`, can be explained too.
+- It explains what is locked, not why Bundler chose a particular version.
+- A lockfile with merge conflict markers is an error, because paths could be missing.
 
 ## `concerns`
 

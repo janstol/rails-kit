@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -19,6 +21,8 @@ type gemListJSON struct {
 	Gems []gemListEntry `json:"gems"`
 }
 
+var gemWhy bool
+
 var gemCmd = &cobra.Command{
 	Use:   "gem [name]",
 	Short: "Inspect gems from Gemfile.lock",
@@ -26,10 +30,19 @@ var gemCmd = &cobra.Command{
 
 With no arguments, lists all gem names with their versions.
 With a gem name, shows detailed information including source,
-source URL, git metadata, and dependencies.`,
+source URL, git metadata, and dependencies.
+
+--why explains why a gem is in the lockfile. Each path starts at a direct
+dependency from the Gemfile and ends at the gem, with the version constraint
+set by the previous gem in the path. It shows a shortest path for each direct
+dependency that leads to the gem and for each gem that requires it, and says
+when more paths exist.`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeGemNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if gemWhy && len(args) == 0 {
+			return coded(codeInvalidArgument, fmt.Errorf("--why needs a gem name"))
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -57,13 +70,19 @@ source URL, git metadata, and dependencies.`,
 		}
 
 		name := args[0]
+		if gemWhy {
+			if lockfile.HasConflictMarkers() {
+				return coded(codeParseError, fmt.Errorf("%s contains merge conflict markers", filepath.Base(lockPath)))
+			}
+			return printGemWhy(cmd, lockfile, name)
+		}
 		g := lockfile.Find(name)
 		if g == nil {
 			var names []string
 			for _, g := range lockfile.List() {
 				names = append(names, g.Name)
 			}
-			return coded(codeNotFound, fmt.Errorf("gem %q not found in Gemfile.lock%s", name, suggest.Hint(suggest.Closest(name, names))))
+			return gemNotFound(name, names)
 		}
 		if jsonFlag {
 			return printJSON(cmd, g)
@@ -86,17 +105,62 @@ source URL, git metadata, and dependencies.`,
 		if len(g.Dependencies) > 0 {
 			fmt.Println("  dependencies:")
 			for _, d := range g.Dependencies {
-				if d.Constraint != "" {
-					fmt.Printf("    %s (%s)\n", d.Name, d.Constraint)
-				} else {
-					fmt.Printf("    %s\n", d.Name)
-				}
+				fmt.Printf("    %s\n", formatGemDependency(d))
 			}
 		}
 		return nil
 	},
 }
 
+func printGemWhy(cmd *cobra.Command, lockfile *gem.Lockfile, name string) error {
+	why := lockfile.Why(name)
+	if why == nil {
+		return gemNotFound(name, lockfile.KnownNames())
+	}
+	if jsonFlag {
+		return printJSON(cmd, why)
+	}
+
+	if why.Version != "" {
+		fmt.Printf("%s (%s)\n", why.Name, why.Version)
+	} else {
+		fmt.Printf("%s (no locked version)\n", why.Name)
+	}
+	if why.Direct {
+		fmt.Println("  direct dependency: yes")
+	} else {
+		fmt.Println("  direct dependency: no")
+	}
+	if len(why.Paths) == 0 {
+		fmt.Println("  no direct dependency requires this gem")
+		return nil
+	}
+	fmt.Println("  paths:")
+	for _, path := range why.Paths {
+		steps := make([]string, len(path))
+		for i, d := range path {
+			steps[i] = formatGemDependency(d)
+		}
+		fmt.Printf("    %s\n", strings.Join(steps, " -> "))
+	}
+	if why.OtherPaths {
+		fmt.Printf("  more paths exist; shown is a shortest one for each direct dependency and each gem that requires %s\n", why.Name)
+	}
+	return nil
+}
+
+func gemNotFound(name string, known []string) error {
+	return coded(codeNotFound, fmt.Errorf("gem %q not found in Gemfile.lock%s", name, suggest.Hint(suggest.Closest(name, known))))
+}
+
+func formatGemDependency(d gem.Dependency) string {
+	if d.Constraint == "" {
+		return d.Name
+	}
+	return fmt.Sprintf("%s (%s)", d.Name, d.Constraint)
+}
+
 func init() {
+	gemCmd.Flags().BoolVar(&gemWhy, "why", false, "Show which direct dependencies bring the gem into the lockfile")
 	rootCmd.AddCommand(gemCmd)
 }

@@ -71,6 +71,8 @@ func TestGolden(t *testing.T) {
 		{name: "gem_list_json", cmd: gemCmd, json: true},
 		{name: "gem_rails", cmd: gemCmd, args: []string{"rails"}},
 		{name: "gem_rails_json", cmd: gemCmd, args: []string{"rails"}, json: true},
+		{name: "gem_why", cmd: gemCmd, args: []string{"activesupport"}, flags: map[string]string{"why": "true"}},
+		{name: "gem_why_json", cmd: gemCmd, args: []string{"rack"}, flags: map[string]string{"why": "true"}, json: true},
 
 		{name: "related_user", cmd: relatedCmd, args: []string{"user"}},
 		{name: "related_user_json", cmd: relatedCmd, args: []string{"user"}, json: true},

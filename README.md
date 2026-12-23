@@ -54,7 +54,7 @@ rails-kit --root /path/to/app schema users --json
 | `rails-kit model <name>` | Summarize an Active Record model |
 | `rails-kit context <name>` | Show a model's structure, table, routes, and related files in one view |
 | `rails-kit skeleton <input...>` | Generate compact Ruby AST skeletons through Prism |
-| `rails-kit gem [name]` | Inspect `Gemfile.lock` |
+| `rails-kit gem [name]` | Inspect `Gemfile.lock`, or explain why a gem is in it with `--why` |
 | `rails-kit concerns [name]` | Inspect model and controller concerns |
 | `rails-kit controllers [name]` | Summarize a Rails controller's filters, rescue_from, and actions |
 | `rails-kit mailers [name]` | Summarize a Rails mailer's defaults, layout, and attachments |

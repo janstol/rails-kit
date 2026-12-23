@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -179,5 +180,92 @@ func TestGemCommandFileNotFound(t *testing.T) {
 	_, _, err := runCmdForTest(t, gemCmd, root, []string{})
 	if err == nil {
 		t.Fatal("expected error when Gemfile.lock is missing")
+	}
+}
+
+func TestGemCommandWhyNoPaths(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+	testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), "GEM\n  specs:\n    orphan (1.0)\n\nDEPENDENCIES\n  rails\n")
+	applyGoldenFlags(t, gemCmd, map[string]string{"why": "true"})
+
+	out, _, err := runCmdForTest(t, gemCmd, root, []string{"orphan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "orphan (1.0)\n  direct dependency: no\n  no direct dependency requires this gem\n"; out != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+
+	out, _, err = runCmdForTestJSON(t, gemCmd, root, []string{"orphan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]json.RawMessage
+	unwrapJSONEnvelope(t, out, "gem", &data)
+	if string(data["paths"]) != "[]" || string(data["other_paths"]) != "false" || string(data["direct"]) != "false" {
+		t.Errorf("unexpected data: %s", out)
+	}
+}
+
+func TestGemCommandWhyWithoutLockedVersion(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+	testutil.WriteFile(t, filepath.Join(root, ".rails-kit.yml"), "gemfile_lock_path: gems.locked\n")
+	testutil.WriteFile(t, filepath.Join(root, "gems.locked"), testGemfileLock+"\nDEPENDENCIES\n  bundler (>= 2)\n")
+	applyGoldenFlags(t, gemCmd, map[string]string{"why": "true"})
+
+	out, _, err := runCmdForTest(t, gemCmd, root, []string{"bundler"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "bundler (no locked version)\n  direct dependency: yes\n  paths:\n    bundler (>= 2)\n"; out != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+
+	out, _, err = runCmdForTestJSON(t, gemCmd, root, []string{"bundler"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]json.RawMessage
+	unwrapJSONEnvelope(t, out, "gem", &data)
+	if _, ok := data["version"]; ok {
+		t.Errorf("version should be absent: %s", out)
+	}
+}
+
+func TestGemCommandWhyErrors(t *testing.T) {
+	cases := []struct {
+		name        string
+		lockfile    string
+		args        []string
+		wantCode    string
+		wantMessage string
+	}{
+		{"unknown gem", testGemfileLock, []string{"rals"}, codeNotFound, `gem "rals" not found in Gemfile.lock; did you mean 'rails'?`},
+		{"suggestion without a locked version", "DEPENDENCIES\n  bundler\n", []string{"bundlr"}, codeNotFound, `gem "bundlr" not found in Gemfile.lock; did you mean 'bundler'?`},
+		{"no gem name", testGemfileLock, nil, codeInvalidArgument, "--why needs a gem name"},
+		{"missing lockfile", "", []string{"rails"}, codeParseError, "parsing Gemfile.lock: "},
+		{"conflict markers", "<<<<<<< HEAD\n" + testGemfileLock, []string{"rails"}, codeParseError, "Gemfile.lock contains merge conflict markers"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+			if tc.lockfile != "" {
+				testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), tc.lockfile)
+			}
+			t.Cleanup(func() { gemWhy = false })
+
+			stdout, stderr, exitCode := runTopLevelForTest(t, append([]string{"--root", root, "--json", "gem", "--why"}, tc.args...))
+			assertJSONErrorEnvelope(t, stdout, stderr, exitCode, "gem", tc.wantCode)
+			var envelope jsonErrorEnvelopeForTest
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(envelope.Error.Message, tc.wantMessage) {
+				t.Errorf("message = %q, want %q", envelope.Error.Message, tc.wantMessage)
+			}
+		})
 	}
 }
