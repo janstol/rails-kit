@@ -245,27 +245,27 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 		return false
 	}
 	assocName = legacyWord(assocName)
-	source := w.declaration(call, args[0].GetLocation().StartOffset)
+	options := associationOptions(args[1:])
 	var opts []string
-	if value := sourceLooseWordOption(source, "through"); value != "" {
+	if value := w.optionWord(options["through"]); value != "" {
 		opts = append(opts, "through: "+value)
 	}
-	if value := sourceQuotedOption(source, "class_name"); value != "" {
+	if value, ok := prism.StringValue(options["class_name"]); ok && value != "" {
 		opts = append(opts, "class_name: "+value)
 	}
-	if sourceOptionTrue(source, "polymorphic") {
+	if isTrue(options["polymorphic"]) {
 		opts = append(opts, "polymorphic: true")
 	}
-	if value := sourceRequiredSymbolOption(source, "dependent"); value != "" {
-		opts = append(opts, "dependent: "+value)
+	if value, ok := prism.SymbolValue(options["dependent"]); ok && legacyWord(value) != "" {
+		opts = append(opts, "dependent: "+legacyWord(value))
 	}
-	if sourceOptionTrue(source, "optional") {
+	if isTrue(options["optional"]) {
 		opts = append(opts, "optional: true")
 	}
-	if value := sourceLooseWordOption(source, "inverse_of"); value != "" {
+	if value := w.optionWord(options["inverse_of"]); value != "" {
 		opts = append(opts, "inverse_of: "+value)
 	}
-	if value := sourceLooseWordOption(source, "source"); value != "" {
+	if value := w.optionWord(options["source"]); value != "" {
 		opts = append(opts, "source: "+value)
 	}
 	entry := "  " + call.Name + " :" + assocName
@@ -274,6 +274,38 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	}
 	w.summary.Assocs = append(w.summary.Assocs, entry)
 	return true
+}
+
+// associationOptions returns the options passed directly to an association, by name. Keys inside a scope lambda, a nested hash or an extension block are not options of the association.
+func associationOptions(args []parser.Node) map[string]parser.Node {
+	for i := len(args) - 1; i >= 0; i-- {
+		if assocs := prism.KeywordAssocs(args[i]); assocs != nil {
+			return astutil.AssocsBySymbolKey(assocs)
+		}
+	}
+	return nil
+}
+
+// optionWord returns the leading word of a symbol or string option, or of the source of any other value, such as false.
+func (w *modelWalker) optionWord(node parser.Node) string {
+	if node == nil {
+		return ""
+	}
+	if _, ok := node.(*parser.ImplicitNode); ok { // `through:` without a value
+		return ""
+	}
+	if value, ok := prism.SymbolValue(node); ok {
+		return legacyWord(value)
+	}
+	if value, ok := prism.StringValue(node); ok {
+		return legacyWord(value)
+	}
+	return legacyWord(prism.Slice(w.src, node.GetLocation()))
+}
+
+func isTrue(node parser.Node) bool {
+	_, ok := node.(*parser.TrueNode)
+	return ok
 }
 
 func (w *modelWalker) handleCustomValidation(args []parser.Node) bool {
@@ -547,34 +579,6 @@ func sourceAfterKey(source, key string) string {
 		return ""
 	}
 	return source[index+len(needle):]
-}
-
-func sourceLooseWordOption(source, key string) string {
-	rest := strings.TrimLeft(sourceAfterKey(source, key), " \t")
-	if strings.HasPrefix(rest, ":") {
-		rest = strings.TrimLeft(rest[1:], " \t")
-	}
-	rest = strings.TrimPrefix(rest, "\"")
-	return legacyWord(rest)
-}
-
-func sourceRequiredSymbolOption(source, key string) string {
-	rest := strings.TrimLeft(sourceAfterKey(source, key), " \t")
-	if !strings.HasPrefix(rest, ":") {
-		return ""
-	}
-	return legacyWord(strings.TrimLeft(rest[1:], " \t"))
-}
-
-func sourceQuotedOption(source, key string) string {
-	rest := strings.TrimLeft(sourceAfterKey(source, key), " \t")
-	if len(rest) < 3 || rest[0] != '\'' && rest[0] != '"' || !isWordRune(rune(rest[1])) {
-		return ""
-	}
-	if end := strings.IndexByte(rest[1:], rest[0]); end >= 0 {
-		return rest[1 : 1+end]
-	}
-	return ""
 }
 
 func legacyValidationFields(source, first string) []string {

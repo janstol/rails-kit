@@ -473,6 +473,7 @@ func TestParse_ParenthesizedMacrosMatchBareForm(t *testing.T) {
 	}{
 		{"include", "include Searchable", []string{"Searchable"}},
 		{"association", `has_many :entries, through: :books, class_name: "Ledger::Entry", dependent: :destroy, inverse_of: :account, source: :item`, []string{":entries", "through: :books", `class_name: "Ledger::Entry"`, "dependent: :destroy", "inverse_of: :account", "source: :item"}},
+		{"association with scope", "has_many :comments, -> { where(source: :web) }, dependent: :destroy", []string{":comments", "-> { where(source: :web) }", "dependent: :destroy"}},
 		{"association flags", "belongs_to :owner, polymorphic: true, optional: true", []string{":owner", "polymorphic: true", "optional: true"}},
 		{"validates", "validates :name, :email, presence: true, length: { maximum: 50 }, allow_nil: true, on: :create", []string{":name", ":email", "presence: true", "length: { maximum: 50 }", "allow_nil: true", "on: :create"}},
 		{"validates macro", "validates_numericality_of :minimum, :maximum, allow_blank: true", []string{":minimum", ":maximum", "allow_blank: true"}},
@@ -901,5 +902,35 @@ func TestResolve_NotFoundSuggestsNearbyNames(t *testing.T) {
 	_, err = model.Resolve(testdataRoot, "app/models", "searchabl")
 	if err == nil || strings.Contains(err.Error(), "did you mean") {
 		t.Fatalf("got %v, want a not-found error without a concern suggestion", err)
+	}
+}
+
+func TestParse_AssociationOptionsComeFromDirectArguments(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{"nested condition", "has_many :comments, -> { where(source: :web) }, dependent: :destroy", "has_many :comments, dependent: destroy"},
+		{"every option nested", `has_many :a, -> { where(through: :b, class_name: "C", polymorphic: true, dependent: :d, optional: true, inverse_of: :e, source: :f) }`, "has_many :a"},
+		{"genuine source", "has_many :authors, -> { where(source: :web) }, through: :books, source: :writer", "has_many :authors, through: books, source: writer"},
+		{"nested hash value", "has_many :a, extend: { source: :b }, dependent: :destroy", "has_many :a, dependent: destroy"},
+		{"extension block", "has_many :a, dependent: :destroy do\n    def web = where(source: :web, optional: true)\n  end", "has_many :a, dependent: destroy"},
+		{"braced hash", "has_many :a, { dependent: :destroy }", "has_many :a, dependent: destroy"},
+		{"hash rockets", `has_many :a, :class_name => "B", :dependent => :destroy`, "has_many :a, class_name: B, dependent: destroy"},
+		{"double splat", "has_many :a, **opts, dependent: :destroy", "has_many :a, dependent: destroy"},
+		{"literal values", "has_many :a, through: \"b\", inverse_of: false, source: nil", "has_many :a, through: b, inverse_of: false, source: nil"},
+		{"shorthand value", `has_many :a, through:, class_name: "B"`, "has_many :a, class_name: B"},
+		{"unsupported value types", "belongs_to :a, class_name: B.name, dependent: handler, polymorphic: false, optional: flag", "belongs_to :a"},
+		{"top-level class name", `has_many :a, class_name: "::B"`, "has_many :a, class_name: ::B"},
+		{"multi-line scope", "has_many :a, -> {\n    where(source: :web)\n  }, dependent: :destroy", "has_many :a, dependent: destroy"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := parseTempModel(t, "report.rb", "class Report < ApplicationRecord\n  "+tt.source+"\nend\n")
+			if want := []string{"  " + tt.want}; !reflect.DeepEqual(s.Assocs, want) {
+				t.Errorf("Assocs = %#v, want %#v", s.Assocs, want)
+			}
+		})
 	}
 }
