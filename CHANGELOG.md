@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+This release adds two features: `context` shows everything about a model in one call, and `locales --missing` finds missing translations. It also fixes many cases where `model`, `schema` and `routes --static` left something out or showed it wrong. If you use `--json` in scripts, check the changed error codes for unknown tables and unmatched route filters.
+
 ### Added
 
 - `context` shows a model's structure, table definition, static routes and related files in one call, for example `rails-kit context Order`. It reads files only and marks what is matched by name as inferred. `--only schema,routes` limits it to some sections.
@@ -308,7 +312,8 @@ A small release: rails-kit now suggests the name you probably meant when a looku
 - GitHub release packaging for macOS and Linux on `amd64` and `arm64`.
 - Completion subcommands for `bash`, `zsh`, and `fish`.
 
-[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/janstol/rails-kit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/janstol/rails-kit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/janstol/rails-kit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/janstol/rails-kit/compare/v0.5.0...v0.6.0
