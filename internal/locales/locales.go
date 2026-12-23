@@ -120,22 +120,34 @@ func ListScopes(merged map[string]interface{}) []string {
 // Navigate walks the merged map along the dot-separated scope path.
 func Navigate(merged map[string]interface{}, scope string) (interface{}, error) {
 	keys := strings.Split(scope, ".")
-	var node interface{} = merged
+	node, depth, isMap := lookup(merged, keys)
+	switch {
+	case depth == len(keys):
+		return node, nil
+	case !isMap:
+		return nil, fmt.Errorf("scope '%s' not found (key '%s' is not a map)", scope, keys[depth])
+	case depth == 0:
+		return nil, missingLocaleError(merged, scope, keys[0])
+	default:
+		return nil, fmt.Errorf("scope '%s' not found (missing key '%s')", scope, keys[depth])
+	}
+}
+
+// lookup follows keys through nested maps and returns the last node reached with the number of keys resolved, which is len(keys) on success. On failure, isMap reports whether that node is a map without the next key, rather than a value that can't hold keys.
+func lookup(merged map[string]interface{}, keys []string) (node interface{}, depth int, isMap bool) {
+	node = merged
 	for i, key := range keys {
 		m, ok := node.(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("scope '%s' not found (key '%s' is not a map)", scope, key)
+			return node, i, false
 		}
 		v, ok := m[key]
 		if !ok {
-			if i == 0 {
-				return nil, missingLocaleError(merged, scope, key)
-			}
-			return nil, fmt.Errorf("scope '%s' not found (missing key '%s')", scope, key)
+			return node, i, true
 		}
 		node = v
 	}
-	return node, nil
+	return node, len(keys), true
 }
 
 // missingLocaleError explains a scope whose first segment is not a top-level
@@ -146,8 +158,11 @@ func missingLocaleError(merged map[string]interface{}, scope, key string) error 
 	locs := sortedKeys(merged)
 	var matches []string
 	for _, loc := range locs {
-		if _, err := Navigate(merged, loc+"."+scope); err == nil {
-			matches = append(matches, "'"+loc+"."+scope+"'")
+		// Not Navigate, which would call back here for a locale name with a dot, such as "en.us".
+		prefixed := loc + "." + scope
+		keys := strings.Split(prefixed, ".")
+		if _, depth, _ := lookup(merged, keys); depth == len(keys) {
+			matches = append(matches, "'"+prefixed+"'")
 		}
 	}
 	if len(matches) > 0 {

@@ -127,6 +127,50 @@ func TestNavigate_MissingPrefixMultipleLocales(t *testing.T) {
 	}
 }
 
+// A top-level key such as "en.us" can't be reached by a dot-separated scope, so it must be listed but never suggested as a prefix.
+func TestNavigate_DottedLocaleNames(t *testing.T) {
+	views := func() map[string]interface{} {
+		return map[string]interface{}{"views": map[string]interface{}{"title": "Hello"}}
+	}
+	dotted := map[string]interface{}{"en.us": views()}
+	tests := []struct {
+		name   string
+		merged map[string]interface{}
+		scope  string
+		want   string
+	}{
+		{"missing key", dotted, "xx.foo", "scope 'xx.foo' not found ('xx' is not a locale; available: en.us)"},
+		{"key under the dotted name", dotted, "views.title", "scope 'views.title' not found ('views' is not a locale; available: en.us)"},
+		{"dotted name itself", dotted, "en.us", "scope 'en.us' not found ('en' is not a locale; available: en.us)"},
+		{
+			"other locale has the key",
+			map[string]interface{}{"cs": views(), "en.us": views()},
+			"views.title",
+			"scope 'views.title' not found ('views' is not a locale; scopes start with one); did you mean 'cs.views.title'?",
+		},
+		{
+			"base locale has the key",
+			map[string]interface{}{"en": views(), "en.us": views()},
+			"views.title",
+			"scope 'views.title' not found ('views' is not a locale; scopes start with one); did you mean 'en.views.title'?",
+		},
+		{
+			"missing key in mixed names",
+			map[string]interface{}{"en": views(), "en.us": views()},
+			"xx.foo",
+			"scope 'xx.foo' not found ('xx' is not a locale; available: en, en.us)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := locales.Navigate(tt.merged, tt.scope)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("got  %v\nwant %s", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadNestedDir(t *testing.T) {
 	merged, err := locales.Load(testdataLocales)
 	if err != nil {
