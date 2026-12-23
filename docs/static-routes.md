@@ -5,6 +5,7 @@
 ```sh
 rails-kit routes --static
 rails-kit routes users --static
+rails-kit routes --static --locations
 rails-kit routes --static --json
 ```
 
@@ -24,6 +25,23 @@ The parser models:
 Generated resource helpers follow Rails inspector output: only the first enabled route sharing a helper displays its prefix. Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
 
 A singular `resource :order` uses the plural controller `orders`, as in Rails. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
+
+## Locations
+
+`--locations` shows where each route is declared:
+
+```text
+Prefix       Verb  URI Pattern       Controller#Action  Location
+root         GET   /                 home#index         config/routes.rb:2
+admin_users  GET   /admin/users      admin/users#index  config/routes/admin.rb:1
+admin_user   GET   /admin/users/:id  admin/users#show   config/routes/admin.rb:1
+```
+
+- All routes from one `resources` or `resource` call have the location of that call. Routes in its block have their own.
+- A route from a drawn file shows the drawn file, not the `draw` line.
+- A route from a concern shows the line in the `concern` block, not the line that uses the concern.
+
+The table has only the first line of the declaration. With `--json` there is also the last one, see [JSON output](json.md#routes). Filters do not search the location, so `rails-kit routes admin --static --locations` does not match every route in `config/routes/admin.rb`.
 
 ## Limitations
 

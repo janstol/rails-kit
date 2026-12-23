@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -490,8 +491,15 @@ func TestParse_ParenthesizedMacrosMatchBareForm(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// The forms differ only in the lines they span, so those are checked here and removed.
 			parse := func(declaration string) *model.Summary {
-				return parseTempModel(t, "report.rb", "class Report < ApplicationRecord\n  "+declaration+"\nend\n")
+				s := parseTempModel(t, "report.rb", "class Report < ApplicationRecord\n  "+declaration+"\nend\n")
+				lines := locationLines(s.Locations)
+				if want := []string{fmt.Sprintf("2-%d", 2+strings.Count(declaration, "\n"))}; !reflect.DeepEqual(lines, want) {
+					t.Errorf("%s:\nlocations = %v, want %v", declaration, lines, want)
+				}
+				s.Locations = model.Locations{}
+				return s
 			}
 			want := parse(tt.bare)
 			if n := len(want.Concerns) + len(want.Assocs) + len(want.Valids) + len(want.Scopes) + len(want.Callbacks) + len(want.Enums) + len(want.Delegates); n != 1 {

@@ -10,6 +10,7 @@ import (
 	"github.com/danielgatis/go-ruby-prism/parser"
 	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // Regular expressions retained by the AST driver: reDrawName validates draw
@@ -119,6 +120,7 @@ type staticParser struct {
 	prismParser   *prism.Parser
 	ctx           context.Context
 	syntaxErrors  []StaticWarning
+	locationRoot  string // absolute root for paths in locations, empty when they are not recorded
 }
 type routeConcern struct {
 	path      string
@@ -138,6 +140,19 @@ func ParseStatic(routesPath string, p *pluralize.Pluralizer) ([]RouteEntry, erro
 
 // ParseStaticDetailed parses config/routes.rb and returns routes plus approximation warnings.
 func ParseStaticDetailed(routesPath string, p *pluralize.Pluralizer) (StaticResult, error) {
+	return parseStatic(routesPath, "", p)
+}
+
+// ParseStaticWithLocations is ParseStaticDetailed that also sets the location of every route, with paths relative to railsRoot.
+func ParseStaticWithLocations(routesPath, railsRoot string, p *pluralize.Pluralizer) (StaticResult, error) {
+	root, err := filepath.Abs(railsRoot)
+	if err != nil {
+		return StaticResult{}, fmt.Errorf("resolving Rails root: %w", err)
+	}
+	return parseStatic(routesPath, root, p)
+}
+
+func parseStatic(routesPath, locationRoot string, p *pluralize.Pluralizer) (StaticResult, error) {
 	drawRoot, err := filepath.Abs(filepath.Join(filepath.Dir(routesPath), "routes"))
 	if err != nil {
 		return StaticResult{}, fmt.Errorf("resolving routes directory: %w", err)
@@ -156,11 +171,30 @@ func ParseStaticDetailed(routesPath string, p *pluralize.Pluralizer) (StaticResu
 		activeConcern: make(map[string]bool),
 		prismParser:   prismParser,
 		ctx:           ctx,
+		locationRoot:  locationRoot,
 	}
 	result, err := sp.parseFileAST(routesPath, routeFrame{depth: -1})
 	result.SyntaxErrors = sp.syntaxErrors
 	return result, err
 }
+
+// locate returns the location of a call that declares routes, or nil when locations are not recorded. A block is left out, because the routes in it have their own locations.
+func (p *staticParser) locate(routesPath string, src []byte, call *parser.CallNode) *source.Location {
+	if p.locationRoot == "" {
+		return nil
+	}
+	// config/routes.rb can have a relative path while drawn files always have an absolute one.
+	if abs, err := filepath.Abs(routesPath); err == nil {
+		routesPath = abs
+	}
+	loc := call.Location
+	if block, ok := call.Block.(*parser.BlockNode); ok {
+		loc.Length = block.OpeningLoc.StartOffset - loc.StartOffset
+	}
+	location := prism.Locate(source.RelPath(p.locationRoot, routesPath), src, loc)
+	return &location
+}
+
 func namespaceRouteFrame(frame routeFrame, name string) routeFrame {
 	frame.pathPrefix = joinRoutePath(frame.pathPrefix, name)
 	frame.controllerPrefix += name + "/"

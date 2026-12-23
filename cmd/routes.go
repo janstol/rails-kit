@@ -22,6 +22,7 @@ var (
 	routesRefresh       bool
 	routesNoCache       bool
 	routesStatic        bool
+	routesLocations     bool
 	routesWatch         bool
 	routesWatchInterval time.Duration
 )
@@ -64,6 +65,10 @@ parameters are included in endpoint text; other constraints remain approximate
 and produce warnings. Use it for a quick answer, not as a replacement for
 "rails routes".
 
+--locations, only with --static, adds the file and line that declares each
+route. A route from a drawn file or a concern shows the line in that file or
+in the concern. Patterns do not search the location.
+
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
 file under config/routes/ changes, polling mtimes at --watch-interval
 (default 1s). It composes with --static, patterns, and --json. On a TTY the
@@ -76,6 +81,9 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 		}
 		if routesStatic && (routesRefresh || routesNoCache) {
 			return coded(codeInvalidArgument, fmt.Errorf("--static cannot be combined with --refresh or --no-cache"))
+		}
+		if routesLocations && !routesStatic {
+			return coded(codeInvalidArgument, fmt.Errorf("--locations requires --static"))
 		}
 		if routesWatchInterval < 100*time.Millisecond {
 			return coded(codeInvalidArgument, fmt.Errorf("--watch-interval must be at least 100ms"))
@@ -102,7 +110,12 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
-		result, err := routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
+		var result routes.StaticResult
+		if routesLocations {
+			result, err = routes.ParseStaticWithLocations(routesPath, root, pluralize.New(cfg.Plurals))
+		} else {
+			result, err = routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
+		}
 		if err != nil {
 			return coded(codeParseError, fmt.Errorf("parsing %s: %w", routesPath, err))
 		}
@@ -121,7 +134,11 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 			}
 			return printJSON(cmd, routesJSON{Routes: entries}, warnings...)
 		}
-		fmt.Print(routes.FormatTable(entries))
+		if routesLocations {
+			fmt.Print(routes.FormatTableWithLocations(entries))
+		} else {
+			fmt.Print(routes.FormatTable(entries))
+		}
 		return nil
 	}
 
@@ -231,6 +248,7 @@ func init() {
 	routesCmd.Flags().BoolVar(&routesRefresh, "refresh", false, "Force cache regeneration")
 	routesCmd.Flags().BoolVar(&routesNoCache, "no-cache", false, "Skip cache entirely (don't read or write)")
 	routesCmd.Flags().BoolVar(&routesStatic, "static", false, "Parse config/routes.rb directly (offline, pure Go, approximate)")
+	routesCmd.Flags().BoolVar(&routesLocations, "locations", false, "Show the file and line of each route (requires --static)")
 	routesCmd.Flags().BoolVar(&routesWatch, "watch", false, "Watch config/routes.rb and config/routes/, reprinting on change")
 	routesCmd.Flags().DurationVar(&routesWatchInterval, "watch-interval", time.Second, "Poll interval for --watch (minimum 100ms)")
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/danielgatis/go-ruby-prism/parser"
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 var associationNames = map[string]bool{
@@ -44,15 +45,38 @@ func Parse(modelPath, railsRoot, modelsPath string) (*Summary, error) {
 		return s, nil
 	}
 
-	w := modelWalker{src: p.Src, summary: s, seenLines: make(map[int]bool)}
+	w := modelWalker{src: p.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
 	w.walk(p.Program)
+	if class, module := astutil.TopLevelClassOrModule(p.Program); class != nil {
+		w.collectMethods(class.Body)
+	} else if module != nil {
+		w.collectMethods(module.Body)
+	}
 	return s, nil
 }
 
 type modelWalker struct {
 	src       []byte
+	path      string // path in locations
 	summary   *Summary
 	seenLines map[int]bool
+}
+
+// add appends entry to list and the lines of node to locations, so that both stay in step.
+func (w *modelWalker) add(list *[]string, locations *[]source.Location, entry string, node parser.Node) {
+	*list = append(*list, "  "+entry)
+	*locations = append(*locations, prism.Locate(w.path, w.src, node.GetLocation()))
+}
+
+// collectMethods adds the public instance methods and all class methods declared in the body of a class or module.
+func (w *modelWalker) collectMethods(body parser.Node) {
+	astutil.WalkClassBody(prism.BlockStatements(body), astutil.ClassBody{
+		Def: func(def *parser.DefNode, visibility string, singleton bool) {
+			if singleton || def.Receiver == nil && visibility == "public" {
+				w.add(&w.summary.Methods, &w.summary.Locations.Methods, astutil.Signature(w.src, def), def)
+			}
+		},
+	})
 }
 
 func (w *modelWalker) walk(root parser.Node) {
@@ -134,11 +158,11 @@ func (w *modelWalker) handleCall(call *parser.CallNode) bool {
 	args := prism.ArgNodes(call)
 	switch {
 	case call.Name == "include":
-		return w.handleInclude(args)
+		return w.handleInclude(call, args)
 	case associationNames[call.Name]:
 		return w.handleAssociation(call, args)
 	case call.Name == "validate":
-		return w.handleCustomValidation(args)
+		return w.handleCustomValidation(call, args)
 	case call.Name == "validates" || strings.HasPrefix(call.Name, "validates_"):
 		return w.handleValidation(call, args)
 	case call.Name == "scope":
@@ -146,7 +170,7 @@ func (w *modelWalker) handleCall(call *parser.CallNode) bool {
 	case callbackNames[call.Name] || strings.HasPrefix(call.Name, "around_"):
 		return w.handleCallback(call)
 	case call.Name == "enum":
-		return w.handleEnum(args)
+		return w.handleEnum(call, args)
 	case call.Name == "delegate":
 		return w.handleDelegate(call)
 	}
@@ -221,7 +245,7 @@ func (w *modelWalker) handleTableName(call *parser.CallNode) bool {
 	return true
 }
 
-func (w *modelWalker) handleInclude(args []parser.Node) bool {
+func (w *modelWalker) handleInclude(call *parser.CallNode, args []parser.Node) bool {
 	if len(args) == 0 {
 		return false
 	}
@@ -237,7 +261,7 @@ func (w *modelWalker) handleInclude(args []parser.Node) bool {
 			return true
 		}
 	}
-	w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+	w.add(&w.summary.Concerns, &w.summary.Locations.Concerns, name, call)
 	return true
 }
 
@@ -273,11 +297,11 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	if value := w.optionWord(options["source"]); value != "" {
 		opts = append(opts, "source: "+value)
 	}
-	entry := "  " + call.Name + " :" + assocName
+	entry := call.Name + " :" + assocName
 	if len(opts) > 0 {
 		entry += ", " + strings.Join(opts, ", ")
 	}
-	w.summary.Assocs = append(w.summary.Assocs, entry)
+	w.add(&w.summary.Assocs, &w.summary.Locations.Assocs, entry, call)
 	return true
 }
 
@@ -313,7 +337,7 @@ func isTrue(node parser.Node) bool {
 	return ok
 }
 
-func (w *modelWalker) handleCustomValidation(args []parser.Node) bool {
+func (w *modelWalker) handleCustomValidation(call *parser.CallNode, args []parser.Node) bool {
 	if len(args) == 0 {
 		return false
 	}
@@ -321,7 +345,7 @@ func (w *modelWalker) handleCustomValidation(args []parser.Node) bool {
 	if !ok {
 		return false
 	}
-	w.summary.Valids = append(w.summary.Valids, "  validate :"+legacyWord(name)+" (custom)")
+	w.add(&w.summary.Valids, &w.summary.Locations.Valids, "validate :"+legacyWord(name)+" (custom)", call)
 	return true
 }
 
@@ -343,11 +367,11 @@ func (w *modelWalker) handleValidation(call *parser.CallNode, args []parser.Node
 			details = append(details, short)
 		}
 	}
-	entry := "  validates :" + strings.Join(fields, ", :")
+	entry := "validates :" + strings.Join(fields, ", :")
 	if len(details) > 0 {
 		entry += ", " + strings.Join(details, ", ")
 	}
-	w.summary.Valids = append(w.summary.Valids, entry)
+	w.add(&w.summary.Valids, &w.summary.Locations.Valids, entry, call)
 	return true
 }
 
@@ -387,7 +411,7 @@ func (w *modelWalker) handleScope(call *parser.CallNode, args []parser.Node) boo
 	if !ok {
 		return false
 	}
-	entry := "  " + name
+	entry := name
 	if len(args) > 1 {
 		source := w.declaration(call, call.Location.StartOffset)
 		if params, hasParams := scopeParams(source, args[1]); hasParams {
@@ -397,10 +421,10 @@ func (w *modelWalker) handleScope(call *parser.CallNode, args []parser.Node) boo
 	// A block can belong to lambda() itself rather than the scope call.
 	if len(args) > 1 {
 		if lambda, ok := args[1].(*parser.CallNode); ok && lambda.Name == "lambda" && lambda.Block != nil && blockHasParams(lambda.Block) {
-			entry = "  " + name + "(...)"
+			entry = name + "(...)"
 		}
 	}
-	w.summary.Scopes = append(w.summary.Scopes, entry)
+	w.add(&w.summary.Scopes, &w.summary.Locations.Scopes, entry, call)
 	return true
 }
 
@@ -426,27 +450,27 @@ func blockHasParams(node parser.Node) bool {
 }
 
 func (w *modelWalker) handleCallback(call *parser.CallNode) bool {
-	entry := "  " + call.Name
+	entry := call.Name
 	source := w.declaration(call, call.Location.StartOffset)
 	if target := legacyCallbackTarget(source, call.Name); target != "" {
 		entry += " :" + target
 	}
-	w.summary.Callbacks = append(w.summary.Callbacks, entry)
+	w.add(&w.summary.Callbacks, &w.summary.Locations.Callbacks, entry, call)
 	return true
 }
 
-func (w *modelWalker) handleEnum(args []parser.Node) bool {
+func (w *modelWalker) handleEnum(call *parser.CallNode, args []parser.Node) bool {
 	if len(args) == 0 {
 		return false
 	}
 	if name, ok := prism.SymbolValue(args[0]); ok {
-		w.summary.Enums = append(w.summary.Enums, "  "+legacyWord(name))
+		w.add(&w.summary.Enums, &w.summary.Locations.Enums, legacyWord(name), call)
 		return true
 	}
 	assocs := prism.KeywordAssocs(args[0])
 	if len(assocs) > 0 {
 		if name, ok := prism.SymbolValue(assocs[0].Key); ok {
-			w.summary.Enums = append(w.summary.Enums, "  "+legacyWord(name))
+			w.add(&w.summary.Enums, &w.summary.Locations.Enums, legacyWord(name), call)
 			return true
 		}
 	}
@@ -463,7 +487,7 @@ func (w *modelWalker) handleDelegate(call *parser.CallNode) bool {
 	if rest == "" {
 		return false
 	}
-	w.summary.Delegates = append(w.summary.Delegates, "  delegate "+rest)
+	w.add(&w.summary.Delegates, &w.summary.Locations.Delegates, "delegate "+rest, call)
 	return true
 }
 

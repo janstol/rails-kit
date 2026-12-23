@@ -47,11 +47,11 @@ rails-kit --root /path/to/app schema users --json
 |---------|-------------|
 | `rails-kit about` | Summarize application, dependency, runtime, and database metadata |
 | `rails-kit schema [table...]` | Inspect `db/schema.rb` or `db/structure.sql` |
-| `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing, or `--watch` re-render |
+| `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing (with source lines using `--locations`), or `--watch` re-render |
 | `rails-kit related <name>` | Find files related to a model |
 | `rails-kit fixtures [name]` | Inspect test fixtures |
 | `rails-kit locales [scope]` | Browse locale keys and values, or find missing translations with `--missing cs --against en` |
-| `rails-kit model <name>` | Summarize an Active Record model |
+| `rails-kit model <name>` | Summarize an Active Record model, with line numbers and methods using `--locations` |
 | `rails-kit context <name>` | Show a model's structure, table, routes, and related files in one view |
 | `rails-kit skeleton <input...>` | Generate compact Ruby AST skeletons through Prism |
 | `rails-kit gem [name]` | Inspect `Gemfile.lock`, or explain why a gem is in it with `--why` |

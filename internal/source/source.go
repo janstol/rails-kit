@@ -2,6 +2,7 @@
 package source
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -11,6 +12,14 @@ type Location struct {
 	Path      string `json:"path"`
 	StartLine int    `json:"start_line"`
 	EndLine   int    `json:"end_line,omitempty"`
+}
+
+// Lines returns the lines as text, such as "line 5" or "lines 7-8".
+func (l Location) Lines() string {
+	if l.EndLine == 0 || l.EndLine == l.StartLine {
+		return fmt.Sprintf("line %d", l.StartLine)
+	}
+	return fmt.Sprintf("lines %d-%d", l.StartLine, l.EndLine)
 }
 
 // RelPath returns path relative to root, or path itself when it lies outside root, always with forward slashes. Both paths must be absolute or relative to the same directory.

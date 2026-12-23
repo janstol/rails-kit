@@ -10,6 +10,8 @@ import (
 	"github.com/janstol/rails-kit/internal/pluralize"
 )
 
+var modelLocations bool
+
 type modelJSON struct {
 	ClassName    string   `json:"class_name"`
 	ParentClass  string   `json:"parent_class,omitempty"`
@@ -22,6 +24,10 @@ type modelJSON struct {
 	Callbacks    []string `json:"callbacks,omitempty"`
 	Enums        []string `json:"enums,omitempty"`
 	Delegates    []string `json:"delegates,omitempty"`
+
+	// Only set with --locations.
+	Methods   []string         `json:"methods,omitempty"`
+	Locations *model.Locations `json:"locations,omitempty"`
 }
 
 func trimEntries(entries []string) []string {
@@ -61,7 +67,11 @@ Extracts: concerns, associations, validations, scopes, callbacks, enums, delegat
 The name can be a model name (user, order_item), a CamelCase class name
 (OrderItem, S3BucketArchivePolicy), or a file path ending in .rb. A plural
 name such as a table name (users, order_items) falls back to the singular
-model when no model has that exact name.`,
+model when no model has that exact name.
+
+--locations adds the line numbers of each entry. It also lists the public
+instance methods and all class methods. For private methods, such as most
+callback targets, use "rails-kit skeleton".`,
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -83,7 +93,17 @@ model when no model has that exact name.`,
 		printWarnings(cmd, warnings)
 
 		if jsonFlag {
-			return printJSON(cmd, newModelJSON(summary), warnings...)
+			out := newModelJSON(summary)
+			if modelLocations {
+				out.Methods = trimEntries(summary.Methods)
+				out.Locations = &summary.Locations
+			}
+			return printJSON(cmd, out, warnings...)
+		}
+
+		if modelLocations {
+			fmt.Print(model.FormatWithLocations(summary, stdoutStyler()))
+			return nil
 		}
 
 		fmt.Print(model.Format(summary, stdoutStyler()))
@@ -93,4 +113,5 @@ model when no model has that exact name.`,
 
 func init() {
 	rootCmd.AddCommand(modelCmd)
+	modelCmd.Flags().BoolVar(&modelLocations, "locations", false, "Show line numbers and list methods")
 }

@@ -12,9 +12,9 @@ model: haiku
 **`--json` flag:** All data commands (`about`, `schema`, `routes`, `related`, `model`, `context`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. When the result may be incomplete, the envelope also has `warnings: [{ code, message, location: { path, start_line } }]` with the code `syntax_error` or `unsupported_route`; read those places in the source file before relying on something being absent. `data` shapes by command:
 - `about` → `{ application?, root, environment, source, versions, database, warnings? }`
 - `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments
-- `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action }] }`
+- `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`
 - `related` → `{ model, plural, categories: [{ label, files }] }`
-- `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates }`
+- `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates, methods?, locations? }` — the last two only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`
 - `context` → `{ name, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason }] }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
@@ -103,9 +103,10 @@ rails-kit routes                    # all routes
 rails-kit routes users              # routes matching "users"
 rails-kit routes products orders    # routes matching either term
 rails-kit routes --static           # parse config/routes.rb directly, no Rails boot
+rails-kit routes users --static --locations   # also show the file and line that declares each route
 ```
 
-Use this to find path helpers, verify controller actions exist, or check what HTTP methods are available.
+Use this to find path helpers, verify controller actions exist, or check what HTTP methods are available. Use `--static --locations` before editing a route, since it can be declared in a drawn file or a concern.
 
 `--static` skips `bundle exec rails routes` entirely and parses `config/routes.rb` in pure Go. Use it when Rails won't boot, or when a fast approximate answer beats a slow exact one. It understands `resources`/`resource`, standard or parenthesized `namespace` blocks, single-line static scopes with positional or `path:`/`module:`/`as:`/`controller:` context, single-line static `controller` blocks, `root`, recursively drawn files under `config/routes`, static block-defined route concerns, single-declaration inline namespace/member/collection blocks, single-line or comma-continued verb routes and `match` routes with static `via:` methods, literal string redirects with an optional numeric `status:`, and static constant or constant-qualified zero-argument receiver mounts using hash-rocket or `at:` syntax, including nesting, `member`/`collection` blocks, inferred or explicit controller actions and helper names, resource `path`/`controller`/`as`/`param`/`concerns` options, and scalar, array, `%i[...]`, or `%w[...]` action filters. Generated resource helpers follow Rails inspector output, so only the first enabled route sharing a helper displays its prefix. Multiple `match` methods use Rails inspector-style verbs such as `GET|POST`; `via: :all` has an empty verb. Mount entries also have an empty verb and represent only the mount point; receiver mounts have no inferred helper, internal routes are not expanded, and a custom runtime `engine_name` may differ from the statically inferred helper. Postfix-conditional mounts are included with warnings because their runtime conditions are not evaluated. Literal redirect endpoints use Rails inspector-style text such as `redirect(301, /new)`. Inline regex constraints whose keys match named path parameters use Rails inspector-style endpoint suffixes such as `{id: /[0-9]+/}`. Drawn files and concerns inherit their surrounding scope; invalid or cyclic expansions produce source-specific warnings. Custom runtime `draw_paths`, callable or parameterized concerns, concern option propagation, multiline or dynamic scopes or controller blocks, executable, nested, or multi-statement inline blocks, multiline mount declarations, dynamic `match` declarations, receiver calls with arguments, dynamic, callable, block, or option-hash redirects, and request-level, object, block, resource-level, or non-comma-continued multiline constraints are not modeled. The parser does not expand gem-drawn routes. Unsupported constraints retain their approximate routes and produce warnings.
 
@@ -220,7 +221,10 @@ rails-kit model users                # plural (table) names fall back to the sin
 rails-kit model order
 rails-kit model product
 rails-kit model app/models/user.rb   # file path also accepted
+rails-kit model user --locations     # add line numbers and list methods
 ```
+
+With `--locations`, each entry ends with its lines, such as `has_many :orders, dependent: destroy (lines 5-6)`, so you can read just that part of the file. It also lists public instance methods and all class methods with their signatures. Use `rails-kit skeleton` for private methods.
 
 **Example output:**
 ```

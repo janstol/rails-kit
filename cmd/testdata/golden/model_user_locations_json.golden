@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "command": "model",
+  "data": {
+    "class_name": "User",
+    "parent_class": "ApplicationRecord",
+    "rel_path": "app/models/user.rb",
+    "concerns": [
+      "Searchable",
+      "Auditable"
+    ],
+    "associations": [
+      "has_many :posts, dependent: destroy",
+      "has_many :comments, dependent: destroy",
+      "has_many :published_posts, through: posts, class_name: Post"
+    ],
+    "validations": [
+      "validates :email, presence, uniqueness, format",
+      "validates :name, presence, length",
+      "validate :email_not_banned (custom)"
+    ],
+    "scopes": [
+      "active",
+      "admins",
+      "by_name(name)"
+    ],
+    "callbacks": [
+      "before_validation :normalize_email",
+      "after_create_commit :notify_admin",
+      "after_save :invalidate_cache",
+      "after_commit :sync_to_search_index",
+      "after_touch :update_counter_cache"
+    ],
+    "enums": [
+      "role"
+    ],
+    "delegates": [
+      "delegate :title, :body, to: :latest_post, prefix: true, allow_nil: true"
+    ],
+    "locations": {
+      "concerns": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 2,
+          "end_line": 2
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "associations": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 5,
+          "end_line": 5
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 6,
+          "end_line": 6
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 7,
+          "end_line": 8
+        }
+      ],
+      "validations": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 10,
+          "end_line": 10
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 11,
+          "end_line": 11
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 12,
+          "end_line": 12
+        }
+      ],
+      "scopes": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 14,
+          "end_line": 14
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 15,
+          "end_line": 15
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 16,
+          "end_line": 16
+        }
+      ],
+      "callbacks": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 18,
+          "end_line": 18
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 19,
+          "end_line": 19
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 20,
+          "end_line": 20
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 21,
+          "end_line": 21
+        },
+        {
+          "path": "app/models/user.rb",
+          "start_line": 22,
+          "end_line": 22
+        }
+      ],
+      "enums": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 24,
+          "end_line": 24
+        }
+      ],
+      "delegates": [
+        {
+          "path": "app/models/user.rb",
+          "start_line": 26,
+          "end_line": 26
+        }
+      ]
+    }
+  }
+}

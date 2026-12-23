@@ -27,3 +27,19 @@ func TestRelPath(t *testing.T) {
 		})
 	}
 }
+
+func TestLocationLines(t *testing.T) {
+	tests := []struct {
+		location source.Location
+		want     string
+	}{
+		{source.Location{StartLine: 5}, "line 5"},
+		{source.Location{StartLine: 5, EndLine: 5}, "line 5"},
+		{source.Location{StartLine: 7, EndLine: 8}, "lines 7-8"},
+	}
+	for _, tt := range tests {
+		if got := tt.location.Lines(); got != tt.want {
+			t.Errorf("%+v.Lines() = %q, want %q", tt.location, got, tt.want)
+		}
+	}
+}

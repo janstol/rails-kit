@@ -1,0 +1,35 @@
+User < ApplicationRecord (app/models/user.rb)
+========================================
+
+Concerns:
+  Searchable (line 2)
+  Auditable (line 3)
+
+Associations:
+  has_many :posts, dependent: destroy (line 5)
+  has_many :comments, dependent: destroy (line 6)
+  has_many :published_posts, through: posts, class_name: Post (lines 7-8)
+
+Validations:
+  validates :email, presence, uniqueness, format (line 10)
+  validates :name, presence, length (line 11)
+  validate :email_not_banned (custom) (line 12)
+
+Scopes:
+  active (line 14)
+  admins (line 15)
+  by_name(name) (line 16)
+
+Callbacks:
+  before_validation :normalize_email (line 18)
+  after_create_commit :notify_admin (line 19)
+  after_save :invalidate_cache (line 20)
+  after_commit :sync_to_search_index (line 21)
+  after_touch :update_counter_cache (line 22)
+
+Enums:
+  role (line 24)
+
+Delegates:
+  delegate :title, :body, to: :latest_post, prefix: true, allow_nil: true (line 26)
+

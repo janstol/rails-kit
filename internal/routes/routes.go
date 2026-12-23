@@ -13,6 +13,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 var reRouteLine = regexp.MustCompile(`^\s*(?:(\S+)\s+)?([A-Z][A-Z0-9_/\-|]*)\s+(\S+)\s+(.+?)\s*$`)
@@ -237,6 +239,8 @@ type RouteEntry struct {
 	Verb             string `json:"verb"`
 	URIPattern       string `json:"uri_pattern"`
 	ControllerAction string `json:"controller_action"`
+	// Location is the declaration in the route files. Only ParseStaticWithLocations sets it.
+	Location *source.Location `json:"location,omitempty"`
 }
 
 // ParseTable parses the columnar output of `rails routes` into a slice of RouteEntry.
@@ -287,11 +291,28 @@ func parseLine(line string) (RouteEntry, bool) {
 
 // FormatTable renders entries as a columnar table matching `rails routes` output.
 func FormatTable(entries []RouteEntry) string {
+	return formatTable(entries, false)
+}
+
+// FormatTableWithLocations is FormatTable with a last column for the file and line of each route.
+func FormatTableWithLocations(entries []RouteEntry) string {
+	return formatTable(entries, true)
+}
+
+func formatTable(entries []RouteEntry, locations bool) string {
 	var buf strings.Builder
 	w := tabwriter.NewWriter(&buf, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "Prefix\tVerb\tURI Pattern\tController#Action")
+	header := "Prefix\tVerb\tURI Pattern\tController#Action"
+	if locations {
+		header += "\tLocation"
+	}
+	_, _ = fmt.Fprintln(w, header)
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", e.Prefix, e.Verb, e.URIPattern, e.ControllerAction)
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s", e.Prefix, e.Verb, e.URIPattern, e.ControllerAction)
+		if locations && e.Location != nil {
+			_, _ = fmt.Fprintf(w, "\t%s:%d", e.Location.Path, e.Location.StartLine)
+		}
+		_, _ = fmt.Fprintln(w)
 	}
 	_ = w.Flush()
 	return buf.String()

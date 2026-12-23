@@ -40,12 +40,16 @@ func TestGolden(t *testing.T) {
 
 		{name: "model_user", cmd: modelCmd, args: []string{"user"}},
 		{name: "model_user_json", cmd: modelCmd, args: []string{"user"}, json: true},
+		{name: "model_user_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+		{name: "model_user_locations_json", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}, json: true},
 
 		{name: "context_user", cmd: contextCmd, args: []string{"user"}},
 		{name: "context_user_json", cmd: contextCmd, args: []string{"user"}, json: true},
 
 		{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}},
 		{name: "routes_static_json", cmd: routesCmd, flags: map[string]string{"static": "true"}, json: true},
+		{name: "routes_static_locations", cmd: routesCmd, flags: map[string]string{"static": "true", "locations": "true"}},
+		{name: "routes_static_locations_json", cmd: routesCmd, flags: map[string]string{"static": "true", "locations": "true"}, json: true},
 
 		{name: "concerns_list", cmd: concernsCmd},
 		{name: "concerns_list_json", cmd: concernsCmd, json: true},

@@ -141,6 +141,14 @@ or mount points).
 
 A filter that matches no routes fails with `not_found`, with or without `--static`. Output from `rails routes` that is not a routes table fails with `parse_error`.
 
+With `--static --locations`, each entry also has a `location`:
+
+```json
+{ "prefix": "root", "verb": "GET", "uri_pattern": "/", "controller_action": "home#index", "location": { "path": "config/routes.rb", "start_line": 2, "end_line": 2 } }
+```
+
+`path` is relative to the Rails root, with forward slashes. Lines start at 1, and `end_line` is the last line of the declaration. If the declaration has a block, `end_line` is the line where the block opens.
+
 With `--static`, skipped routes and Ruby syntax errors are listed in the envelope's [`warnings`](#warnings), also when the filter matches nothing.
 
 ### `related`
@@ -160,6 +168,27 @@ With `--static`, skipped routes and Ruby syntax errors are listed in the envelop
 
 `class_name` and `rel_path` are always present; every other field is `omitempty` (absent when
 the model has none of that kind). Recoverable Ruby syntax errors are reported in the envelope's [`warnings`](#warnings) and on stderr, and the partial data keeps this shape. The same applies to the other commands that read a single Ruby file.
+
+With `--locations` there are two more fields:
+
+```json
+{
+  "class_name": "Order",
+  "rel_path": "app/models/order.rb",
+  "associations": ["belongs_to :account", "has_many :items, dependent: destroy"],
+  "methods": ["total(currency = \"EUR\")"],
+  "locations": {
+    "associations": [
+      { "path": "app/models/order.rb", "start_line": 4, "end_line": 4 },
+      { "path": "app/models/order.rb", "start_line": 5, "end_line": 6 }
+    ],
+    "methods": [ { "path": "app/models/order.rb", "start_line": 11, "end_line": 13 } ]
+  }
+}
+```
+
+- `methods` ([string], omitempty): signatures of public instance methods and all class methods
+- `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
 
 ### `context`
 

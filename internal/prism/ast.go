@@ -4,6 +4,8 @@ import (
 	"bytes"
 
 	"github.com/danielgatis/go-ruby-prism/parser"
+
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // Slice returns the source text covered by loc, clamped to src's bounds.
@@ -32,6 +34,12 @@ func LineAt(src []byte, offset int) int {
 // LineRange returns the (startLine, endLine) of a location.
 func LineRange(src []byte, loc parser.Location) (int, int) {
 	return LineAt(src, loc.StartOffset), LineAt(src, loc.StartOffset+loc.Length)
+}
+
+// Locate returns the lines covered by loc in the file shown as path.
+func Locate(path string, src []byte, loc parser.Location) source.Location {
+	start, end := LineRange(src, loc)
+	return source.Location{Path: path, StartLine: start, EndLine: end}
 }
 
 // BlockStatements returns the top-level statements of a block-like body node

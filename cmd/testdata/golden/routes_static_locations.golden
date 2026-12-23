@@ -1,0 +1,18 @@
+Prefix           Verb    URI Pattern                   Controller#Action      Location
+root             GET     /                             home#index             config/routes.rb:2
+users            GET     /users                        users#index            config/routes.rb:4
+user             GET     /users/:id                    users#show             config/routes.rb:4
+posts            GET     /posts                        posts#index            config/routes.rb:6
+                 POST    /posts                        posts#create           config/routes.rb:6
+new_post         GET     /posts/new                    posts#new              config/routes.rb:6
+edit_post        GET     /posts/:id/edit               posts#edit             config/routes.rb:6
+post             GET     /posts/:id                    posts#show             config/routes.rb:6
+                 PATCH   /posts/:id                    posts#update           config/routes.rb:6
+                 PUT     /posts/:id                    posts#update           config/routes.rb:6
+                 DELETE  /posts/:id                    posts#destroy          config/routes.rb:6
+post_comments    POST    /posts/:post_id/comments      comments#create        config/routes.rb:7
+post_comment     DELETE  /posts/:post_id/comments/:id  comments#destroy       config/routes.rb:7
+admin_dashboard  GET     /admin/dashboards/:id         admin/dashboards#show  config/routes.rb:11
+show             GET     /pages/:slug                  pages#show             config/routes.rb:14
+create           POST    /login                        sessions#create        config/routes.rb:15
+destroy          DELETE  /logout                       sessions#destroy       config/routes.rb:16

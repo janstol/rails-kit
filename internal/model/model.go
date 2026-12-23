@@ -7,6 +7,7 @@ import (
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -23,10 +24,24 @@ type Summary struct {
 	Callbacks   []string
 	Enums       []string
 	Delegates   []string
+	Methods     []string // public instance methods and all class methods, as signatures
+	Locations   Locations
 	ParseErrors []ParseDiagnostic
 
 	// TableNameDynamic is set when the model sets its table name to something other than a plain string, so TableName is empty.
 	TableNameDynamic bool
+}
+
+// Locations holds the place of every entry in the Summary list of the same name, in the same order.
+type Locations struct {
+	Concerns  []source.Location `json:"concerns,omitempty"`
+	Assocs    []source.Location `json:"associations,omitempty"`
+	Valids    []source.Location `json:"validations,omitempty"`
+	Scopes    []source.Location `json:"scopes,omitempty"`
+	Callbacks []source.Location `json:"callbacks,omitempty"`
+	Enums     []source.Location `json:"enums,omitempty"`
+	Delegates []source.Location `json:"delegates,omitempty"`
+	Methods   []source.Location `json:"methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -123,17 +138,27 @@ func isMacroToken(tok string) bool {
 // terminal color accents; the zero value renders identically to the
 // uncolored output.
 func Format(s *Summary, st term.Styler) string {
+	withoutLocations := *s
+	withoutLocations.Methods = nil
+	withoutLocations.Locations = Locations{}
+	return FormatWithLocations(&withoutLocations, st)
+}
+
+// FormatWithLocations is Format with the methods and the lines of every entry.
+func FormatWithLocations(s *Summary, st term.Styler) string {
+	l := s.Locations
 	return kind.Format(
 		reader.Header{Title: s.ClassName, Parent: s.ParentClass, RelPath: s.RelPath},
 		[]reader.Section{
 			{Label: "Table", Value: s.TableName},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Associations", Entries: s.Assocs},
-			{Label: "Validations", Entries: s.Valids},
-			{Label: "Scopes", Entries: s.Scopes},
-			{Label: "Callbacks", Entries: s.Callbacks},
-			{Label: "Enums", Entries: s.Enums},
-			{Label: "Delegates", Entries: s.Delegates},
+			{Label: "Concerns", Entries: s.Concerns, Locations: l.Concerns},
+			{Label: "Associations", Entries: s.Assocs, Locations: l.Assocs},
+			{Label: "Validations", Entries: s.Valids, Locations: l.Valids},
+			{Label: "Scopes", Entries: s.Scopes, Locations: l.Scopes},
+			{Label: "Callbacks", Entries: s.Callbacks, Locations: l.Callbacks},
+			{Label: "Enums", Entries: s.Enums, Locations: l.Enums},
+			{Label: "Delegates", Entries: s.Delegates, Locations: l.Delegates},
+			{Label: "Methods", Entries: s.Methods, Locations: l.Methods},
 		},
 		st,
 	)

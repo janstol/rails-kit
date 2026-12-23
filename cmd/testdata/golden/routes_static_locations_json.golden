@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": {
+    "routes": [
+      {
+        "prefix": "root",
+        "verb": "GET",
+        "uri_pattern": "/",
+        "controller_action": "home#index",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 2,
+          "end_line": 2
+        }
+      },
+      {
+        "prefix": "users",
+        "verb": "GET",
+        "uri_pattern": "/users",
+        "controller_action": "users#index",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 4,
+          "end_line": 4
+        }
+      },
+      {
+        "prefix": "user",
+        "verb": "GET",
+        "uri_pattern": "/users/:id",
+        "controller_action": "users#show",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 4,
+          "end_line": 4
+        }
+      },
+      {
+        "prefix": "posts",
+        "verb": "GET",
+        "uri_pattern": "/posts",
+        "controller_action": "posts#index",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "",
+        "verb": "POST",
+        "uri_pattern": "/posts",
+        "controller_action": "posts#create",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "new_post",
+        "verb": "GET",
+        "uri_pattern": "/posts/new",
+        "controller_action": "posts#new",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "edit_post",
+        "verb": "GET",
+        "uri_pattern": "/posts/:id/edit",
+        "controller_action": "posts#edit",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "post",
+        "verb": "GET",
+        "uri_pattern": "/posts/:id",
+        "controller_action": "posts#show",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "",
+        "verb": "PATCH",
+        "uri_pattern": "/posts/:id",
+        "controller_action": "posts#update",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "",
+        "verb": "PUT",
+        "uri_pattern": "/posts/:id",
+        "controller_action": "posts#update",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "",
+        "verb": "DELETE",
+        "uri_pattern": "/posts/:id",
+        "controller_action": "posts#destroy",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      },
+      {
+        "prefix": "post_comments",
+        "verb": "POST",
+        "uri_pattern": "/posts/:post_id/comments",
+        "controller_action": "comments#create",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 7,
+          "end_line": 7
+        }
+      },
+      {
+        "prefix": "post_comment",
+        "verb": "DELETE",
+        "uri_pattern": "/posts/:post_id/comments/:id",
+        "controller_action": "comments#destroy",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 7,
+          "end_line": 7
+        }
+      },
+      {
+        "prefix": "admin_dashboard",
+        "verb": "GET",
+        "uri_pattern": "/admin/dashboards/:id",
+        "controller_action": "admin/dashboards#show",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 11,
+          "end_line": 11
+        }
+      },
+      {
+        "prefix": "show",
+        "verb": "GET",
+        "uri_pattern": "/pages/:slug",
+        "controller_action": "pages#show",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 14,
+          "end_line": 14
+        }
+      },
+      {
+        "prefix": "create",
+        "verb": "POST",
+        "uri_pattern": "/login",
+        "controller_action": "sessions#create",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 15,
+          "end_line": 15
+        }
+      },
+      {
+        "prefix": "destroy",
+        "verb": "DELETE",
+        "uri_pattern": "/logout",
+        "controller_action": "sessions#destroy",
+        "location": {
+          "path": "config/routes.rb",
+          "start_line": 16,
+          "end_line": 16
+        }
+      }
+    ]
+  }
+}

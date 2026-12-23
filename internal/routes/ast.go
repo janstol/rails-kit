@@ -575,7 +575,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		param = "id"
 	}
 
-	result.Entries = append(result.Entries, expandResources(
+	entries := expandResources(
 		resourceController,
 		collectionPath,
 		collectionHelper,
@@ -583,7 +583,12 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		param,
 		options.actions,
 		singularResource,
-	)...)
+	)
+	location := p.locate(routesPath, src, call)
+	for i := range entries {
+		entries[i].Location = location
+	}
+	result.Entries = append(result.Entries, entries...)
 
 	singularName := singularize(name)
 	memberPath := collectionPath
@@ -859,6 +864,7 @@ func (p *staticParser) handleRoot(routesPath string, src []byte, call *parser.Ca
 		Verb:             "GET",
 		URIPattern:       rootRoutePath(cf.pathPrefix),
 		ControllerAction: qualifyController(cf.controllerPrefix, parts[0]) + "#" + parts[1],
+		Location:         p.locate(routesPath, src, call),
 	}}}
 }
 
@@ -925,6 +931,7 @@ func (p *staticParser) handleMount(routesPath string, src []byte, call *parser.C
 		}
 	}
 	entry := resolveMountDeclaration(declaration, frame)
+	entry.Location = p.locate(routesPath, src, call)
 	return StaticResult{Entries: []RouteEntry{entry}}
 }
 
@@ -1172,6 +1179,7 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 	if resolveErr != nil {
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, resolveErr.Error())}}
 	}
+	entry.Location = p.locate(routesPath, src, call)
 	var result StaticResult
 	result.Entries = append(result.Entries, entry)
 	if constraintWarning != "" {

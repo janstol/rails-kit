@@ -3,6 +3,7 @@ package reader
 import (
 	"strings"
 
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -30,11 +31,13 @@ func ClassOrModuleHeader(kind, className, parentClass, relPath string) Header {
 // Section is one rendered block. Exactly one of Value/Entries is set; a
 // Section with neither renders nothing. Value is rendered verbatim (indented,
 // unstyled); Entries each go through Kind.StyleEntry. If both are set, Value
-// wins.
+// wins. Locations is either empty or has one element per entry, whose lines are
+// shown after the entry.
 type Section struct {
-	Label   string
-	Value   string
-	Entries []string
+	Label     string
+	Value     string
+	Entries   []string
+	Locations []source.Location
 }
 
 // Format renders h and sections as the human-readable summary shared by every
@@ -63,8 +66,12 @@ func (k Kind) Format(h Header, sections []Section, st term.Styler) string {
 		}
 		sb.WriteString("\n")
 		sb.WriteString(st.Bold(sec.Label+":") + "\n")
-		for _, e := range sec.Entries {
-			sb.WriteString(k.StyleEntry(e, st) + "\n")
+		for i, e := range sec.Entries {
+			sb.WriteString(k.StyleEntry(e, st))
+			if len(sec.Locations) > 0 {
+				sb.WriteString(" " + st.Dim("("+sec.Locations[i].Lines()+")"))
+			}
+			sb.WriteString("\n")
 		}
 	}
 	sb.WriteString("\n")

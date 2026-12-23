@@ -3,6 +3,8 @@ package prism
 import (
 	"fmt"
 	"strings"
+
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // Format renders a compact text skeleton.
@@ -127,8 +129,5 @@ func lineSuffix(start, end int) string {
 	if start == 0 {
 		return ""
 	}
-	if end == 0 || end == start {
-		return fmt.Sprintf(" (line %d)", start)
-	}
-	return fmt.Sprintf(" (lines %d-%d)", start, end)
+	return " (" + source.Location{StartLine: start, EndLine: end}.Lines() + ")"
 }
