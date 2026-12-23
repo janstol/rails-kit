@@ -200,6 +200,8 @@ With `--static`, skipped routes and Ruby syntax errors are listed in the envelop
 `class_name` and `rel_path` are always present; every other field is `omitempty` (absent when
 the model has none of that kind). Recoverable Ruby syntax errors are reported in the envelope's [`warnings`](#warnings) and on stderr, and the partial data keeps this shape. The same applies to the other commands that read a single Ruby file.
 
+`parent_class` is the parent as written, so it can start with `::`. `concerns` has one entry per included module, also for `include A, B`.
+
 With `--locations` there are two more fields:
 
 ```json
@@ -219,7 +221,7 @@ With `--locations` there are two more fields:
 ```
 
 - `methods` ([string], omitempty): signatures of public instance methods and all class methods
-- `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
+- `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. Modules from one `include A, B` all have the location of the whole call. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
 
 ### `context`
 

@@ -47,12 +47,94 @@ func Parse(modelPath, railsRoot, modelsPath string) (*Summary, error) {
 
 	w := modelWalker{src: p.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
 	w.walk(p.Program)
-	if class, module := astutil.TopLevelClassOrModule(p.Program); class != nil {
-		w.collectMethods(class.Body)
-	} else if module != nil {
-		w.collectMethods(module.Body)
+	main := mainDefinitions(p.Src, p.Program, s.ClassName)
+	s.ParentClass = parentClass(p.Src, main)
+	for _, definition := range main {
+		w.collectMethods(definition.body)
 	}
 	return s, nil
+}
+
+// definition is one class or module statement.
+type definition struct {
+	name       string      // full name, including the enclosing class and module statements
+	node       parser.Node // *parser.ClassNode or *parser.ModuleNode
+	superclass parser.Node // nil for a module or a class without one
+	body       parser.Node
+}
+
+// mainDefinitions returns the statements that define the class or module the file is about, in source order. There are several if it is opened more than once. It is the one called className, which comes from the path, so case is ignored to allow for acronyms such as API. If there is none, it is the one found by astutil.TopLevelClassOrModule.
+func mainDefinitions(src []byte, program *parser.ProgramNode, className string) []definition {
+	all := definitions(src, program)
+	name := ""
+	for _, d := range all {
+		if strings.EqualFold(d.name, className) {
+			name = d.name
+			break
+		}
+	}
+	if name == "" {
+		class, module := astutil.TopLevelClassOrModule(program)
+		for _, d := range all {
+			if class != nil && d.node == parser.Node(class) || module != nil && d.node == parser.Node(module) {
+				name = d.name
+				break
+			}
+		}
+	}
+	var main []definition
+	for _, d := range all {
+		if name != "" && d.name == name {
+			main = append(main, d)
+		}
+	}
+	return main
+}
+
+// definitions returns every class and module statement in the file.
+func definitions(src []byte, program *parser.ProgramNode) []definition {
+	var all []definition
+	var collect func(node parser.Node, namespace string)
+	collect = func(node parser.Node, namespace string) {
+		if node == nil {
+			return
+		}
+		d := definition{node: node}
+		var constant parser.Node
+		switch n := node.(type) {
+		case *parser.ClassNode:
+			constant, d.superclass, d.body = n.ConstantPath, n.Superclass, n.Body
+		case *parser.ModuleNode:
+			constant, d.body = n.ConstantPath, n.Body
+		}
+		if constant != nil {
+			name, topLevel := strings.CutPrefix(prism.Slice(src, constant.GetLocation()), "::")
+			if namespace != "" && !topLevel {
+				name = namespace + "::" + name
+			}
+			d.name, namespace = name, name
+			all = append(all, d)
+		}
+		for _, child := range node.CompactChildNodes() {
+			collect(child, namespace)
+		}
+	}
+	collect(program, "")
+	return all
+}
+
+// parentClass returns the superclass as written, from the first of the definitions that has one, as in Ruby. It is empty if the superclass is not a constant, such as Struct.new(:a).
+func parentClass(src []byte, main []definition) string {
+	for _, d := range main {
+		if d.superclass == nil {
+			continue
+		}
+		if parent := prism.Slice(src, d.superclass.GetLocation()); legacyConstantPath(parent) {
+			return parent
+		}
+		return ""
+	}
+	return ""
 }
 
 type modelWalker struct {
@@ -120,18 +202,7 @@ func (w *modelWalker) walk(root parser.Node) {
 		handled := false
 		switch n := node.(type) {
 		case *parser.ClassNode:
-			if legacyConstantPath(prism.Slice(w.src, n.ConstantPath.GetLocation())) {
-				superclass := ""
-				if n.Superclass != nil {
-					superclass = prism.Slice(w.src, n.Superclass.GetLocation())
-				}
-				if legacyConstantPath(superclass) {
-					w.summary.ParentClass = superclass
-				} else {
-					w.summary.ParentClass = ""
-				}
-			}
-			handled = true
+			handled = true // a declaration on the same line is not listed
 		case *parser.CallNode:
 			handled = w.handleCall(n)
 		}
@@ -249,20 +320,40 @@ func (w *modelWalker) handleInclude(call *parser.CallNode, args []parser.Node) b
 	if len(args) == 0 {
 		return false
 	}
-	name := astutil.ConstantName(w.src, args[0])
-	if name == "" {
-		name = firstSourceToken(prism.Slice(w.src, args[0].GetLocation()))
+	for _, arg := range args {
+		if _, missing := arg.(*parser.MissingNode); missing { // syntax error, such as a comma at the end
+			continue
+		}
+		name := includedModule(w.src, arg)
+		if name == "" || frameworkModule(name) {
+			continue
+		}
+		w.add(&w.summary.Concerns, &w.summary.Locations.Concerns, name, call)
 	}
-	if name == "" {
-		return false
+	return true
+}
+
+// includedModule returns the source of one argument of an include call on one line, without a block that belongs to it, so `Module.new { ... }` is `Module.new`.
+func includedModule(src []byte, arg parser.Node) string {
+	location := arg.GetLocation()
+	if splat, ok := arg.(*parser.SplatNode); ok {
+		arg = splat.Expression
 	}
+	if call, ok := arg.(*parser.CallNode); ok {
+		if block, ok := call.Block.(*parser.BlockNode); ok {
+			location.Length = block.Location.StartOffset - location.StartOffset
+		}
+	}
+	return astutil.JoinedSource(src, location)
+}
+
+func frameworkModule(name string) bool {
 	for _, prefix := range skippedConcernPrefixes {
 		if strings.HasPrefix(name, prefix) {
 			return true
 		}
 	}
-	w.add(&w.summary.Concerns, &w.summary.Locations.Concerns, name, call)
-	return true
+	return false
 }
 
 func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Node) bool {
@@ -506,10 +597,7 @@ func flattenCallRest(source string) string {
 }
 
 func legacyConstantPath(source string) bool {
-	if source == "" || strings.HasPrefix(source, "::") {
-		return false
-	}
-	for _, segment := range strings.Split(source, "::") {
+	for _, segment := range strings.Split(strings.TrimPrefix(source, "::"), "::") {
 		if segment == "" || segment[0] < 'A' || segment[0] > 'Z' {
 			return false
 		}
@@ -520,13 +608,6 @@ func legacyConstantPath(source string) bool {
 		}
 	}
 	return true
-}
-
-func firstSourceToken(source string) string {
-	if index := strings.IndexAny(source, " \t\r\n"); index >= 0 {
-		return source[:index]
-	}
-	return source
 }
 
 func legacyWord(value string) string {

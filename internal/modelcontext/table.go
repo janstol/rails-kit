@@ -80,13 +80,17 @@ func (r tableResolver) candidates(name string) []string {
 	return []string{table}
 }
 
-// parent finds the model file of a parent class. Like Ruby, it looks in the model's own namespace first and then outwards. It returns nil if there is none, as for ApplicationRecord, or if the class was already visited.
+// parent finds the model file of a parent class. Like Ruby, it looks in the model's own namespace first and then outwards, or only at the top level for a name such as ::User. It returns nil if there is none, as for ApplicationRecord, or if the class was already visited.
 func (r tableResolver) parent(name, parentClass string, visited map[string]bool) (string, *model.Summary) {
-	if parentClass == "" || parentClass == "ApplicationRecord" {
+	constant, topLevel := strings.CutPrefix(parentClass, "::")
+	if constant == "" || constant == "ApplicationRecord" {
 		return "", nil
 	}
-	constant := astutil.Underscore(parentClass)
+	constant = astutil.Underscore(constant)
 	namespace := path.Dir(name)
+	if topLevel {
+		namespace = "."
+	}
 	for {
 		candidate := path.Join(namespace, constant)
 		if !visited[candidate] {

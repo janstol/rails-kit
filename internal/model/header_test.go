@@ -1,0 +1,124 @@
+package model_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/janstol/rails-kit/internal/source"
+)
+
+func TestParse_IncludedModules(t *testing.T) {
+	tests := []struct {
+		name, body string
+		want       []string
+	}{
+		{"several", "include A, B", []string{"A @ 2-2", "B @ 2-2"}},
+		{"parentheses", "include(A, B)", []string{"A @ 2-2", "B @ 2-2"}},
+		{"several lines", "include A,\n    B::C", []string{"A @ 2-3", "B::C @ 2-3"}},
+		{"several lines in parentheses", "include(\n    A,\n    B,\n  )", []string{"A @ 2-5", "B @ 2-5"}},
+		{"framework module first", "include Comparable, A", []string{"A @ 2-2"}},
+		{"framework module in the middle", "include A, ActiveModel::Dirty, B", []string{"A @ 2-2", "B @ 2-2"}},
+		{"only framework modules", "include Comparable, Enumerable", nil},
+		{"leading colons", "include ::A, ::B::C", []string{"::A @ 2-2", "::B::C @ 2-2"}},
+		{"repeated", "include A, A", []string{"A @ 2-2", "A @ 2-2"}},
+		{"call", "include Registry.lookup(:a, :b), A", []string{"Registry.lookup(:a, :b) @ 2-2", "A @ 2-2"}},
+		{"call over several lines", "include Registry.lookup(:a,\n    :b)", []string{"Registry.lookup(:a, :b) @ 2-3"}},
+		{"splat", "include *MODULES", []string{"*MODULES @ 2-2"}},
+		{"splat with a block", "include(*MODULES.select { |m| m.name }, A)", []string{"*MODULES.select @ 2-2", "A @ 2-2"}},
+		{"block of an argument", "include Module.new {\n    def x; end\n  }, A", []string{"Module.new @ 2-4", "A @ 2-4"}},
+		{"block of the call", "include Module.new do\n    def x; end\n  end", []string{"Module.new @ 2-4"}},
+		{"included block", "included do\n    include A, B\n  end", []string{"A @ 3-3", "B @ 3-3"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := parseTempModel(t, "order.rb", "class Order\n  "+tt.body+"\nend\n")
+			if len(s.ParseErrors) > 0 {
+				t.Fatalf("syntax errors: %v", s.ParseErrors)
+			}
+			if got := entryLines(t, s.Concerns, s.Locations.Concerns); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got  %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParse_IncludeWithTrailingComma(t *testing.T) {
+	s := parseTempModel(t, "order.rb", "class Order\n  include A,\nend\n")
+	if len(s.ParseErrors) == 0 {
+		t.Fatal("expected a syntax error")
+	}
+	if got, want := entryLines(t, s.Concerns, s.Locations.Concerns), []string{"A @ 2-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestParse_ParentClass(t *testing.T) {
+	for declaration, want := range map[string]string{
+		"class Order < User":                    "User",
+		"class Order < ::User":                  "::User",
+		"class Order < ::Admin::User":           "::Admin::User",
+		"class Order < Struct.new(:a)":          "",
+		"class Order < ActiveRecord::Base[7.0]": "",
+		"class Order":                           "",
+	} {
+		if s := parseTempModel(t, "order.rb", declaration+"\nend\n"); s.ParentClass != want {
+			t.Errorf("%s: parent = %q, want %q", declaration, s.ParentClass, want)
+		}
+	}
+}
+
+func TestParse_MainDefinition(t *testing.T) {
+	tests := []struct {
+		name, path, content string
+		parent              string
+		methods             string
+	}{
+		{"nested class without parent", "order.rb", "class Order < Base\n  def a; end\n  class Plain\n    def b; end\n  end\nend\n", "Base", "a"},
+		{"nested class with parent", "order.rb", "class Order\n  def a; end\n  class Failure < StandardError\n  end\nend\n", "", "a"},
+		{"nested class with the same name", "order.rb", "class Order < Base\n  class Order < Other\n    def b; end\n  end\n  def a; end\nend\n", "Base", "a"},
+		{"class before the model", "order.rb", "class Failure < StandardError\n  def b; end\nend\nclass Order < Base\n  def a; end\nend\n", "Base", "a"},
+		{"class after the model", "order.rb", "class Order < Base\n  def a; end\nend\nclass Failure < StandardError\n  def b; end\nend\n", "Base", "a"},
+		{"module with methods", "admin/order.rb", "module Admin\n  def self.table_name_prefix = 'admin_'\n  class Order < Base\n    def a; end\n  end\nend\n", "Base", "a"},
+		{"compact name", "admin/order.rb", "class Admin::Order < Base\n  def a; end\nend\n", "Base", "a"},
+		{"top-level name in a module", "order.rb", "module Admin\n  def self.b; end\n  class ::Order < Base\n    def a; end\n  end\nend\n", "Base", "a"},
+		{"inside if", "order.rb", "if defined?(Base)\n  class Order < Base\n    def a; end\n  end\nend\n", "Base", "a"},
+		{"acronym", "api/order.rb", "class Failure < StandardError\nend\nmodule API\n  class Order < Base\n    def a; end\n  end\nend\n", "Base", "a"},
+		{"opened twice", "order.rb", "class Order\n  def a; end\nend\nclass Order < Base\n  def c; end\nend\nclass Order < Other\nend\n", "Base", "a c"},
+		{"name does not fit the path", "order.rb", "class Invoice < Base\n  def a; end\n  class Failure < StandardError\n  end\nend\n", "Base", "a"},
+		{"concern", "concerns/payable.rb", "module Payable\n  extend ActiveSupport::Concern\n  class Failure < StandardError\n    def b; end\n  end\n  def a; end\nend\n", "", "a"},
+		{"namespace module", "admin.rb", "module Admin\n  class Order < Base\n    def b; end\n  end\nend\n", "", ""},
+		{"no class", "order.rb", "ORDER = 1\n", "", ""},
+		{"empty file", "order.rb", "", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := parseTempModel(t, tt.path, tt.content)
+			if s.ParentClass != tt.parent {
+				t.Errorf("parent = %q, want %q", s.ParentClass, tt.parent)
+			}
+			if got := strings.Join(strings.Fields(strings.Join(s.Methods, " ")), " "); got != tt.methods {
+				t.Errorf("methods = %q, want %q", got, tt.methods)
+			}
+			if len(s.Methods) != len(s.Locations.Methods) {
+				t.Errorf("%d methods but %d locations", len(s.Methods), len(s.Locations.Methods))
+			}
+		})
+	}
+}
+
+func TestParse_KeepsNestedDeclarations(t *testing.T) {
+	s := parseTempModel(t, "order.rb", "class Order < Base\n  has_many :items\n  class Draft < Other\n    include A, B\n    has_many :notes\n  end\nend\nclass Late < Base; has_many :hidden; end\n")
+	for _, section := range []struct {
+		entries   []string
+		locations []source.Location
+		want      []string
+	}{
+		{s.Concerns, s.Locations.Concerns, []string{"A @ 4-4", "B @ 4-4"}},
+		{s.Assocs, s.Locations.Assocs, []string{"has_many :items @ 2-2", "has_many :notes @ 5-5"}},
+	} {
+		if got := entryLines(t, section.entries, section.locations); !reflect.DeepEqual(got, section.want) {
+			t.Errorf("got  %q\nwant %q", got, section.want)
+		}
+	}
+}

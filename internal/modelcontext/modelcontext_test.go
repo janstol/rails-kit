@@ -105,6 +105,29 @@ func TestCollect_Table(t *testing.T) {
 			want: modelcontext.Table{Name: "orders", Source: modelcontext.SourceClassName},
 		},
 		{
+			name: "top-level parent", models: map[string]string{"user": "class User < ApplicationRecord\nend\n", "vip": "class Vip < ::User\nend\n"}, input: "vip", tables: []string{"users"},
+			want: modelcontext.Table{Name: "users", Source: modelcontext.SourceParentModel},
+		},
+		{
+			name: "top-level parent skips the namespace",
+			models: map[string]string{
+				"user":       "class User < ApplicationRecord\nend\n",
+				"admin/user": "class Admin::User < ApplicationRecord\nend\n",
+				"admin/vip":  "module Admin\n  class Vip < ::User\n  end\nend\n",
+			},
+			input: "admin/vip", tables: []string{"admin_users", "users"},
+			want: modelcontext.Table{Name: "users", Source: modelcontext.SourceParentModel},
+		},
+		{
+			name: "top-level ApplicationRecord",
+			models: map[string]string{
+				"application_record": "class ApplicationRecord < ActiveRecord::Base\n  self.table_name = \"users\"\nend\n",
+				"order":              "class Order < ::ApplicationRecord\nend\n",
+			},
+			input: "order", tables: []string{"users"},
+			reason: "no matching table in the schema (tried orders)",
+		},
+		{
 			name: "cycle", models: map[string]string{"a": "class A < B\nend\n", "b": "class B < A\nend\n"}, input: "a", tables: []string{"orders"},
 			reason: "no matching table in the schema (tried as, bs)",
 		},

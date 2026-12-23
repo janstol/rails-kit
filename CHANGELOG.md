@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `routes --static` and `context` warn about Ruby syntax errors in the routes files. Routes after such an error used to be missing without a warning.
 - `context` warns about Ruby syntax errors in the parent models it reads to find the table.
 - `routes --static --json` with a filter that matches nothing writes only the JSON error object to stderr. Warnings used to be printed before it as text, so the output could not be parsed.
+- `model` and `context` list every module of `include A, B`. Only the first one used to be shown, and nothing if it was a framework module such as `Comparable`. Arguments such as `Registry.lookup(:a, :b)` are no longer cut off at the first space.
+- `model` and `context` show a parent class written with a leading `::`, such as `::User`. `context` also uses it to find the table.
+- `model` and `context` show the parent of the model itself when its file contains other classes. A nested class used to replace the parent or remove it.
 
 ## [0.9.0] - 2026-12-23
 
