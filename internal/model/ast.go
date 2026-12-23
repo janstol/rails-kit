@@ -1,6 +1,7 @@
 package model
 
 import (
+	"bytes"
 	"sort"
 	"strings"
 
@@ -56,20 +57,31 @@ type modelWalker struct {
 
 func (w *modelWalker) walk(root parser.Node) {
 	var nodes []parser.Node
-	var collect func(parser.Node)
-	collect = func(node parser.Node) {
+	var collect func(node parser.Node, inMethod bool)
+	collect = func(node parser.Node, inMethod bool) {
 		if node == nil {
 			return
 		}
-		switch node.(type) {
-		case *parser.ClassNode, *parser.CallNode:
-			nodes = append(nodes, node)
+		switch n := node.(type) {
+		case *parser.ClassNode:
+			nodes = append(nodes, n)
+		case *parser.CallNode:
+			// Calls without parentheses inside methods are still collected, as the old regex parser did.
+			if !inMethod || !parenthesized(n) {
+				nodes = append(nodes, n)
+			}
+			// Older concerns declare macros in base.class_eval inside def self.included, which is class context again.
+			if n.Name == "class_eval" {
+				inMethod = false
+			}
+		case *parser.DefNode:
+			inMethod = true
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child)
+			collect(child, inMethod)
 		}
 	}
-	collect(root)
+	collect(root, false)
 	sort.SliceStable(nodes, func(i, j int) bool {
 		return nodes[i].GetLocation().StartOffset < nodes[j].GetLocation().StartOffset
 	})
@@ -109,7 +121,11 @@ func (w *modelWalker) handleCall(call *parser.CallNode) bool {
 	if call.Receiver != nil {
 		return false
 	}
-	if !w.legacyBareCall(call) {
+	if parenthesized(call) {
+		if len(argumentNodes(call)) == 0 || !w.startsLine(call) {
+			return false
+		}
+	} else if !w.legacyBareCall(call) {
 		return false
 	}
 	args := prism.ArgNodes(call)
@@ -117,11 +133,11 @@ func (w *modelWalker) handleCall(call *parser.CallNode) bool {
 	case call.Name == "include":
 		return w.handleInclude(args)
 	case associationNames[call.Name]:
-		return w.handleAssociation(call.Name, args)
+		return w.handleAssociation(call, args)
 	case call.Name == "validate":
 		return w.handleCustomValidation(args)
 	case call.Name == "validates" || strings.HasPrefix(call.Name, "validates_"):
-		return w.handleValidation(call.Name, args)
+		return w.handleValidation(call, args)
 	case call.Name == "scope":
 		return w.handleScope(call, args)
 	case callbackNames[call.Name] || strings.HasPrefix(call.Name, "around_"):
@@ -132,6 +148,39 @@ func (w *modelWalker) handleCall(call *parser.CallNode) bool {
 		return w.handleDelegate(call)
 	}
 	return false
+}
+
+// parenthesized reports whether call is a receiverless call with its arguments in parentheses, such as has_many(:entries).
+func parenthesized(call *parser.CallNode) bool {
+	return call.Receiver == nil && call.OpeningLoc != nil
+}
+
+// argumentNodes returns the call's arguments, including a block argument such as &:touch, which Prism keeps apart from the others.
+func argumentNodes(call *parser.CallNode) []parser.Node {
+	args := prism.ArgNodes(call)
+	if block, ok := call.Block.(*parser.BlockArgumentNode); ok {
+		args = append(args[:len(args):len(args)], block)
+	}
+	return args
+}
+
+func (w *modelWalker) startsLine(call *parser.CallNode) bool {
+	start := call.Location.StartOffset
+	lineStart := bytes.LastIndexByte(w.src[:start], '\n') + 1
+	return len(bytes.TrimSpace(w.src[lineStart:start])) == 0
+}
+
+// declaration returns the source text that handlers read options from. A parenthesized call is rewritten to its form without parentheses on one line, so both forms are summarized the same way. For other calls it is the legacy declaration at offset.
+func (w *modelWalker) declaration(call *parser.CallNode, offset int) string {
+	if !parenthesized(call) {
+		source, _ := legacyDeclaration(w.src, offset)
+		return source
+	}
+	args := argumentNodes(call) // handleCall has checked that there is at least one
+	start := args[0].GetLocation().StartOffset
+	last := args[len(args)-1].GetLocation()
+	end := last.StartOffset + last.Length
+	return call.Name + " " + flattenCallRest(string(w.src[start:end]))
 }
 
 func (w *modelWalker) legacyBareCall(call *parser.CallNode) bool {
@@ -187,7 +236,7 @@ func (w *modelWalker) handleInclude(args []parser.Node) bool {
 	return true
 }
 
-func (w *modelWalker) handleAssociation(name string, args []parser.Node) bool {
+func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Node) bool {
 	if len(args) == 0 {
 		return false
 	}
@@ -196,7 +245,7 @@ func (w *modelWalker) handleAssociation(name string, args []parser.Node) bool {
 		return false
 	}
 	assocName = legacyWord(assocName)
-	source, _ := legacyDeclaration(w.src, args[0].GetLocation().StartOffset)
+	source := w.declaration(call, args[0].GetLocation().StartOffset)
 	var opts []string
 	if value := sourceLooseWordOption(source, "through"); value != "" {
 		opts = append(opts, "through: "+value)
@@ -219,7 +268,7 @@ func (w *modelWalker) handleAssociation(name string, args []parser.Node) bool {
 	if value := sourceLooseWordOption(source, "source"); value != "" {
 		opts = append(opts, "source: "+value)
 	}
-	entry := "  " + name + " :" + assocName
+	entry := "  " + call.Name + " :" + assocName
 	if len(opts) > 0 {
 		entry += ", " + strings.Join(opts, ", ")
 	}
@@ -239,7 +288,7 @@ func (w *modelWalker) handleCustomValidation(args []parser.Node) bool {
 	return true
 }
 
-func (w *modelWalker) handleValidation(macro string, args []parser.Node) bool {
+func (w *modelWalker) handleValidation(call *parser.CallNode, args []parser.Node) bool {
 	if len(args) == 0 {
 		return false
 	}
@@ -248,11 +297,11 @@ func (w *modelWalker) handleValidation(macro string, args []parser.Node) bool {
 		return false
 	}
 	first = legacyWord(first)
-	source, _ := legacyDeclaration(w.src, args[0].GetLocation().StartOffset)
+	source := w.declaration(call, args[0].GetLocation().StartOffset)
 	fields := legacyValidationFields(source, first)
 	details := validationDetails(source)
-	if macro != "validates" {
-		short := strings.TrimPrefix(macro, "validates_")
+	if call.Name != "validates" {
+		short := strings.TrimPrefix(call.Name, "validates_")
 		if short != "" && !contains(details, short) {
 			details = append(details, short)
 		}
@@ -303,7 +352,7 @@ func (w *modelWalker) handleScope(call *parser.CallNode, args []parser.Node) boo
 	}
 	entry := "  " + name
 	if len(args) > 1 {
-		source, _ := legacyDeclaration(w.src, call.Location.StartOffset)
+		source := w.declaration(call, call.Location.StartOffset)
 		if params, hasParams := scopeParams(source, args[1]); hasParams {
 			entry += "(" + params + ")"
 		}
@@ -341,7 +390,7 @@ func blockHasParams(node parser.Node) bool {
 
 func (w *modelWalker) handleCallback(call *parser.CallNode) bool {
 	entry := "  " + call.Name
-	source, _ := legacyDeclaration(w.src, call.Location.StartOffset)
+	source := w.declaration(call, call.Location.StartOffset)
 	if target := legacyCallbackTarget(source, call.Name); target != "" {
 		entry += " :" + target
 	}
@@ -368,7 +417,7 @@ func (w *modelWalker) handleEnum(args []parser.Node) bool {
 }
 
 func (w *modelWalker) handleDelegate(call *parser.CallNode) bool {
-	source, _ := legacyDeclaration(w.src, call.Location.StartOffset)
+	source := w.declaration(call, call.Location.StartOffset)
 	source = strings.TrimSpace(source)
 	if !strings.HasPrefix(source, call.Name) {
 		return false

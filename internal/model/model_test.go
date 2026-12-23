@@ -423,7 +423,7 @@ func TestParse_PreservesLegacySourceShapeQuirks(t *testing.T) {
 		"class Report < ApplicationRecord",
 		"  include Registry.lookup(:searchable)",
 		"  has_many(",
-		"    :ignored_parenthesized,",
+		"    :parenthesized,",
 		"    dependent: :destroy",
 		"  )",
 		"  has_many :entries,",
@@ -445,7 +445,10 @@ func TestParse_PreservesLegacySourceShapeQuirks(t *testing.T) {
 	if want := []string{"  Registry.lookup(:searchable)"}; !reflect.DeepEqual(s.Concerns, want) {
 		t.Fatalf("Concerns = %#v, want %#v", s.Concerns, want)
 	}
-	if want := []string{"  has_many :entries, dependent: destroy"}; !reflect.DeepEqual(s.Assocs, want) {
+	if want := []string{
+		"  has_many :parenthesized, dependent: destroy",
+		"  has_many :entries, dependent: destroy",
+	}; !reflect.DeepEqual(s.Assocs, want) {
 		t.Fatalf("Assocs = %#v, want %#v", s.Assocs, want)
 	}
 	if want := []string{
@@ -459,6 +462,99 @@ func TestParse_PreservesLegacySourceShapeQuirks(t *testing.T) {
 	}
 	if want := []string{"  after_commit"}; !reflect.DeepEqual(s.Callbacks, want) {
 		t.Fatalf("Callbacks = %#v, want %#v", s.Callbacks, want)
+	}
+}
+
+func TestParse_ParenthesizedMacrosMatchBareForm(t *testing.T) {
+	tests := []struct {
+		name string
+		bare string
+		args []string
+	}{
+		{"include", "include Searchable", []string{"Searchable"}},
+		{"association", `has_many :entries, through: :books, class_name: "Ledger::Entry", dependent: :destroy, inverse_of: :account, source: :item`, []string{":entries", "through: :books", `class_name: "Ledger::Entry"`, "dependent: :destroy", "inverse_of: :account", "source: :item"}},
+		{"association flags", "belongs_to :owner, polymorphic: true, optional: true", []string{":owner", "polymorphic: true", "optional: true"}},
+		{"validates", "validates :name, :email, presence: true, length: { maximum: 50 }, allow_nil: true, on: :create", []string{":name", ":email", "presence: true", "length: { maximum: 50 }", "allow_nil: true", "on: :create"}},
+		{"validates macro", "validates_numericality_of :minimum, :maximum, allow_blank: true", []string{":minimum", ":maximum", "allow_blank: true"}},
+		{"custom validation", "validate :totals_match, on: :update", []string{":totals_match", "on: :update"}},
+		{"scope", "scope :recent, -> { order(:id) }", []string{":recent", "-> { order(:id) }"}},
+		{"scope with params", "scope :since, ->(from, to = nil) { where(at: from..to) }", []string{":since", "->(from, to = nil) { where(at: from..to) }"}},
+		{"scope with lambda", "scope :named, lambda { |name| where(name: name) }", []string{":named", "lambda { |name| where(name: name) }"}},
+		{"callback", "after_commit :sync, on: :create", []string{":sync", "on: :create"}},
+		{"callback without options", "before_save :normalize", []string{":normalize"}},
+		{"callback with block argument", "after_save &:touch", []string{"&:touch"}},
+		{"enum", "enum :status, { draft: 0, sent: 1 }", []string{":status", "{ draft: 0, sent: 1 }"}},
+		{"enum with keyword", "enum status: { draft: 0, sent: 1 }", []string{"status: { draft: 0, sent: 1 }"}},
+		{"delegate", "delegate :name, :email, to: :account, allow_nil: true", []string{":name", ":email", "to: :account", "allow_nil: true"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parse := func(declaration string) *model.Summary {
+				return parseTempModel(t, "report.rb", "class Report < ApplicationRecord\n  "+declaration+"\nend\n")
+			}
+			want := parse(tt.bare)
+			if n := len(want.Concerns) + len(want.Assocs) + len(want.Valids) + len(want.Scopes) + len(want.Callbacks) + len(want.Enums) + len(want.Delegates); n != 1 {
+				t.Fatalf("bare form produced %d entries, want 1: %#v", n, want)
+			}
+
+			macro, _, _ := strings.Cut(tt.bare, " ")
+			forms := map[string]string{
+				"single line":             macro + "(" + strings.Join(tt.args, ", ") + ")",
+				"one argument per line":   macro + "(\n    " + strings.Join(tt.args, ",\n    ") + "\n  )",
+				"aligned with first line": macro + "(" + strings.Join(tt.args, ",\n    ") + ")",
+			}
+			if !strings.HasPrefix(tt.args[len(tt.args)-1], "&") {
+				forms["trailing comma"] = macro + "(\n    " + strings.Join(tt.args, ",\n    ") + ",\n  )"
+			}
+			for form, declaration := range forms {
+				if got := parse(declaration); !reflect.DeepEqual(got, want) {
+					t.Errorf("%s:\n%s\ngot  %#v\nwant %#v", form, declaration, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestParse_IgnoresParenthesizedCallsThatAreNotMacros(t *testing.T) {
+	s := parseTempModel(t, "report.rb", `class Report < ApplicationRecord
+  def check
+    validate(:context)
+    items.each do |item|
+      delegate(:name, to: :item)
+    end
+  end
+
+  def self.setup
+    has_many(:entries)
+  end
+
+  before_save()
+  result = validate(:inline)
+end
+`)
+	if len(s.Valids)+len(s.Delegates)+len(s.Assocs)+len(s.Callbacks) != 0 {
+		t.Fatalf("unexpected macros: %#v", s)
+	}
+}
+
+func TestParse_ParenthesizedMacrosInClassEval(t *testing.T) {
+	s := parseTempModel(t, "concerns/reportable.rb", `module Reportable
+  def self.included(base)
+    base.class_eval do
+      has_many(:reports, dependent: :destroy)
+
+      def check
+        validate(:context)
+      end
+    end
+  end
+end
+`)
+	if want := []string{"  has_many :reports, dependent: destroy"}; !reflect.DeepEqual(s.Assocs, want) {
+		t.Fatalf("Assocs = %#v, want %#v", s.Assocs, want)
+	}
+	if len(s.Valids) != 0 {
+		t.Fatalf("Valids = %#v, want none", s.Valids)
 	}
 }
 
