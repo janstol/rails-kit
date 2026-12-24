@@ -9,6 +9,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/services"
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const testdataRoot = "../../testdata"
@@ -178,25 +179,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/services", "billing", "billing_service.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Billing::BillingService\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := services.Resolve(testdataRoot, "app/services", "billing_service")
-		if err == nil {
-			t.Fatal("expected error for ambiguous service name")
-		}
-		if !services.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, services.Resolve, services.IsAmbiguousError, "app/services", "billing_service",
+			"admin/billing_service.rb", "billing/billing_service.rb")
 	})
 
 	t.Run("outside services dir", func(t *testing.T) {

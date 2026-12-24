@@ -9,6 +9,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/presenters"
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const testdataRoot = "../../testdata"
@@ -187,28 +188,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/presenters", "billing", "overall_presenter.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Billing::OverallPresenter < BasePresenter\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := presenters.Resolve(testdataRoot, "app/presenters", "overall_presenter")
-		if err == nil {
-			t.Fatal("expected error for ambiguous presenter name")
-		}
-		if !presenters.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
-		if !strings.Contains(err.Error(), "overall_presenter.rb") {
-			t.Errorf("expected ambiguous error to name every match, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, presenters.Resolve, presenters.IsAmbiguousError, "app/presenters", "overall_presenter",
+			"users/work/overall_presenter.rb", "billing/overall_presenter.rb")
 	})
 
 	t.Run("outside presenters dir", func(t *testing.T) {

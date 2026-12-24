@@ -9,6 +9,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/helpers"
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const testdataRoot = "../../testdata"
@@ -298,28 +299,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		// The real fixture lives at admin/reports_helper.rb (nested), so
-		// resolving by bare basename never hits the direct-path short
-		// circuit; adding a second nested match makes it ambiguous.
-		extra := filepath.Join(testdataRoot, "app/helpers", "billing", "reports_helper.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("module Billing::ReportsHelper\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := helpers.Resolve(testdataRoot, "app/helpers", "reports_helper")
-		if err == nil {
-			t.Fatal("expected error for ambiguous helper name")
-		}
-		if !helpers.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, helpers.Resolve, helpers.IsAmbiguousError, "app/helpers", "reports_helper",
+			"admin/reports_helper.rb", "billing/reports_helper.rb")
 	})
 
 	t.Run("outside helpers dir", func(t *testing.T) {

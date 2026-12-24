@@ -207,32 +207,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		// Two nested files sharing a basename and no top-level match: the
-		// suffixed candidate resolves by basename in two places at once.
-		extra1 := filepath.Join(testdataRoot, "app/datagrids", "reporting", "report_datagrid.rb")
-		extra2 := filepath.Join(testdataRoot, "app/datagrids", "billing", "report_datagrid.rb")
-		for _, extra := range []string{extra1, extra2} {
-			if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-				t.Fatalf("setup: %v", err)
-			}
-			if err := os.WriteFile(extra, []byte("class ReportDatagrid < BaseDatagrid\nend\n"), 0o644); err != nil {
-				t.Fatalf("setup: %v", err)
-			}
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra1)
-			_ = os.Remove(filepath.Dir(extra1))
-			_ = os.Remove(extra2)
-			_ = os.Remove(filepath.Dir(extra2))
-		})
-
-		_, err := datagrids.Resolve(testdataRoot, "app/datagrids", "report")
-		if err == nil {
-			t.Fatal("expected error for ambiguous datagrid name")
-		}
-		if !datagrids.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, datagrids.Resolve, datagrids.IsAmbiguousError, "app/datagrids", "report",
+			"reporting/report_datagrid.rb", "billing/report_datagrid.rb")
 	})
 
 	t.Run("outside datagrids dir", func(t *testing.T) {

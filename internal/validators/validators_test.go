@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 	"github.com/janstol/rails-kit/internal/validators"
 )
 
@@ -245,25 +246,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/validators", "billing", "access_validator.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Billing::AccessValidator < ActiveModel::EachValidator\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := validators.Resolve(testdataRoot, "app/validators", "access_validator")
-		if err == nil {
-			t.Fatal("expected error for ambiguous validator name")
-		}
-		if !validators.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, validators.Resolve, validators.IsAmbiguousError, "app/validators", "access_validator",
+			"admin/access_validator.rb", "billing/access_validator.rb")
 	})
 
 	t.Run("outside validators dir", func(t *testing.T) {

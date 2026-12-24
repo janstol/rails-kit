@@ -9,6 +9,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/decorators"
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const testdataRoot = "../../testdata"
@@ -227,25 +228,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/decorators", "billing", "report_decorator.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Billing::ReportDecorator < ApplicationDecorator\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := decorators.Resolve(testdataRoot, "app/decorators", "report_decorator")
-		if err == nil {
-			t.Fatal("expected error for ambiguous decorator name")
-		}
-		if !decorators.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, decorators.Resolve, decorators.IsAmbiguousError, "app/decorators", "report_decorator",
+			"admin/report_decorator.rb", "billing/report_decorator.rb")
 	})
 
 	t.Run("outside decorators dir", func(t *testing.T) {

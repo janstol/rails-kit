@@ -180,25 +180,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/controllers/reporting/reports_controller.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Reporting::ReportsController\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := controllers.Resolve(testdataRoot, "app/controllers", "reports")
-		if err == nil {
-			t.Fatal("expected error for ambiguous controller name")
-		}
-		if !controllers.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, controllers.Resolve, controllers.IsAmbiguousError, "app/controllers", "reports",
+			"admin/reports_controller.rb", "reporting/reports_controller.rb")
 	})
 }
 

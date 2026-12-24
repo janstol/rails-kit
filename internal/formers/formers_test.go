@@ -9,6 +9,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/formers"
 	"github.com/janstol/rails-kit/internal/term"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const testdataRoot = "../../testdata"
@@ -278,25 +279,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/formers", "billing", "report_former.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Billing::ReportFormer\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := formers.Resolve(testdataRoot, "app/formers", "report_former")
-		if err == nil {
-			t.Fatal("expected error for ambiguous former name")
-		}
-		if !formers.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, formers.Resolve, formers.IsAmbiguousError, "app/formers", "report_former",
+			"admin/report_former.rb", "billing/report_former.rb")
 	})
 
 	t.Run("outside formers dir", func(t *testing.T) {

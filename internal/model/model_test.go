@@ -178,26 +178,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		// Create a second dashboard temporarily to force ambiguity.
-		extra := filepath.Join(testdataRoot, "app/models/analytics/dashboard.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Analytics::Dashboard\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := model.Resolve(testdataRoot, "app/models", "dashboard")
-		if err == nil {
-			t.Error("expected error for ambiguous model name")
-		}
-		if !strings.Contains(err.Error(), "ambiguous") {
-			t.Errorf("expected 'ambiguous' in error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, model.Resolve, model.IsAmbiguousError, "app/models", "dashboard",
+			"admin/dashboard.rb", "analytics/dashboard.rb")
 	})
 }
 

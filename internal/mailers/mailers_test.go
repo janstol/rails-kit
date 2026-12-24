@@ -152,25 +152,8 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("ambiguous basename", func(t *testing.T) {
-		extra := filepath.Join(testdataRoot, "app/mailers/reporting/notification_mailer.rb")
-		if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		if err := os.WriteFile(extra, []byte("class Reporting::NotificationMailer\nend\n"), 0o644); err != nil {
-			t.Fatalf("setup: %v", err)
-		}
-		t.Cleanup(func() {
-			_ = os.Remove(extra)
-			_ = os.Remove(filepath.Dir(extra))
-		})
-
-		_, err := mailers.Resolve(testdataRoot, "app/mailers", "notification")
-		if err == nil {
-			t.Fatal("expected error for ambiguous mailer name")
-		}
-		if !mailers.IsAmbiguousError(err) {
-			t.Errorf("expected ambiguous error, got: %v", err)
-		}
+		testutil.CheckAmbiguousBasename(t, mailers.Resolve, mailers.IsAmbiguousError, "app/mailers", "notification",
+			"admin/notification_mailer.rb", "reporting/notification_mailer.rb")
 	})
 }
 
