@@ -77,6 +77,13 @@ func coded(code string, err error) error {
 func (e *codedError) Error() string { return e.err.Error() }
 func (e *codedError) Unwrap() error { return e.err }
 
+// countArgs gives errors from Cobra's argument count validators the code invalid_argument.
+func countArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		return coded(codeInvalidArgument, validate(cmd, args))
+	}
+}
+
 // jsonWarning says why a result may be incomplete. It must stay comparable, see uniqueWarnings. Location is empty if the problem is not in a file.
 type jsonWarning struct {
 	Code     string          `json:"code"`

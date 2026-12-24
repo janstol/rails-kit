@@ -52,7 +52,7 @@ translations whose placeholders differ, such as %{name}. Languages use different
 plural forms, so only the form "other" is required. Add --check to exit with
 status 1 when something is found, for example in CI. Only YAML files in the
 project are compared, not translations that come from gems.`,
-	Args:              cobra.MaximumNArgs(1),
+	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeLocalesScope,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		compare, err := localesCompareMode(cmd, args)

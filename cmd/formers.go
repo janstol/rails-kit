@@ -45,7 +45,7 @@ Validations, indented under its own entry.
 The name can be a resource name (users, admin/reports), the full file
 basename (users_former, session_form), a CamelCase class name (UserFormer,
 Admin::ReportFormer), or a file path ending in .rb.`,
-	Args:              cobra.MaximumNArgs(1),
+	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeFormerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()

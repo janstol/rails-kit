@@ -40,7 +40,7 @@ is appended or stripped -- the name is matched as given.
 
 Only the service's own file is parsed -- declarations inherited from a
 superclass are not resolved. See parent_class for where to look next.`,
-	Args:              cobra.MaximumNArgs(1),
+	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeServiceNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()

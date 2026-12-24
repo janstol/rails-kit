@@ -139,7 +139,7 @@ callback targets, use "rails-kit skeleton".
 --inherited also shows what the model gets from its parent classes and
 included concerns, one block per class or module, and lists those that are not
 in the project, such as a parent from a gem.`,
-	Args:              cobra.ExactArgs(1),
+	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()

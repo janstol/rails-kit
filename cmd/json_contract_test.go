@@ -292,3 +292,73 @@ func TestJSONErrorEnvelopeNonRailsRoot(t *testing.T) {
 	stdout, stderr, exitCode := runTopLevelForTest(t, []string{"--root", root, "--json", "about"})
 	assertJSONErrorEnvelope(t, stdout, stderr, exitCode, "about", codeNotARailsRoot)
 }
+
+func TestJSONErrorEnvelopeArgumentCount(t *testing.T) {
+	cases := []struct {
+		name    string
+		args    []string
+		command string
+		message string
+	}{
+		{"gem extra", []string{"gem", "a", "b"}, "gem", "accepts at most 1 arg(s), received 2"},
+		{"model missing", []string{"model"}, "model", "accepts 1 arg(s), received 0"},
+		{"model extra", []string{"model", "a", "b"}, "model", "accepts 1 arg(s), received 2"},
+		{"skeleton missing", []string{"skeleton"}, "skeleton", "requires at least 1 arg(s), only received 0"},
+		{"about extra", []string{"about", "extra"}, "about", `unknown command "extra" for "rails-kit about"`},
+		{"completion bash extra", []string{"completion", "bash", "extra"}, "bash", `unknown command "extra" for "rails-kit completion bash"`},
+		{"skill install extra", []string{"skill", "install", "extra"}, "install", `unknown command "extra" for "rails-kit skill install"`},
+	}
+	for _, tc := range cases {
+		for position, args := range map[string][]string{
+			"flag first": append([]string{"--json"}, tc.args...),
+			"flag last":  append(append([]string{}, tc.args...), "--json"),
+		} {
+			t.Run(tc.name+"/"+position, func(t *testing.T) {
+				stdout, stderr, exitCode := runTopLevelForTest(t, args)
+				assertJSONErrorEnvelope(t, stdout, stderr, exitCode, tc.command, codeInvalidArgument)
+				var envelope jsonErrorEnvelopeForTest
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatal(err)
+				}
+				if envelope.Error.Message != tc.message {
+					t.Errorf("message = %q, want %q", envelope.Error.Message, tc.message)
+				}
+			})
+		}
+	}
+}
+
+func TestPlainErrorArgumentCount(t *testing.T) {
+	stdout, stderr, exitCode := runTopLevelForTest(t, []string{"gem", "a", "b"})
+	if want := "Error: accepts at most 1 arg(s), received 2\n"; exitCode != 1 || stdout != "" || stderr != want {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q, want exit 1 and stderr %q", exitCode, stdout, stderr, want)
+	}
+}
+
+func TestArgumentCountAcceptsBoundaries(t *testing.T) {
+	cases := []struct {
+		cmd  *cobra.Command
+		args []string
+	}{
+		{gemCmd, nil},
+		{gemCmd, []string{"a"}},
+		{modelCmd, []string{"a"}},
+		{skeletonCmd, []string{"a"}},
+		{skeletonCmd, []string{"a", "b"}},
+		{aboutCmd, nil},
+	}
+	for _, tc := range cases {
+		if err := tc.cmd.Args(tc.cmd, tc.args); err != nil {
+			t.Errorf("%s %v: unexpected error: %v", tc.cmd.Name(), tc.args, err)
+		}
+	}
+}
+
+func TestJSONErrorEnvelopeUncodedErrorIsInternal(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config", "application.rb"), "")
+	testutil.WriteFile(t, filepath.Join(root, ".rails-kit.yml"), "[broken")
+
+	stdout, stderr, exitCode := runTopLevelForTest(t, []string{"--root", root, "--json", "model", "user"})
+	assertJSONErrorEnvelope(t, stdout, stderr, exitCode, "model", codeInternal)
+}

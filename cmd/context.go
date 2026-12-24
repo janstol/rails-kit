@@ -74,7 +74,7 @@ model's own namespace only.
 A section that can't be filled, for example because there is no schema file, is
 reported as not available and the exit status stays 0. Use --only to choose
 sections: model, schema, routes, related.`,
-	Args:              cobra.ExactArgs(1),
+	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		selected, err := contextSections(cmd)

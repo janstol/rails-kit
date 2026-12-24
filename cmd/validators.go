@@ -44,7 +44,7 @@ structural summary surfaces and grep doesn't.
 The name can be a resource name (phone, admin/access), the full file
 basename (phone_validator), a CamelCase class name (PhoneValidator,
 Admin::AccessValidator), or a file path ending in .rb.`,
-	Args:              cobra.MaximumNArgs(1),
+	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeValidatorNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()

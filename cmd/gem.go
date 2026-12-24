@@ -37,7 +37,7 @@ dependency from the Gemfile and ends at the gem, with the version constraint
 set by the previous gem in the path. It shows a shortest path for each direct
 dependency that leads to the gem and for each gem that requires it, and says
 when more paths exist.`,
-	Args:              cobra.MaximumNArgs(1),
+	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeGemNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if gemWhy && len(args) == 0 {

@@ -32,7 +32,7 @@ falls back to no suggestions rather than an error.`,
 var completionBashCmd = &cobra.Command{
 	Use:   "bash",
 	Short: "Generate bash completion script",
-	Args:  cobra.NoArgs,
+	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return rootCmd.GenBashCompletionV2(os.Stdout, true)
 	},
@@ -41,7 +41,7 @@ var completionBashCmd = &cobra.Command{
 var completionZshCmd = &cobra.Command{
 	Use:   "zsh",
 	Short: "Generate zsh completion script",
-	Args:  cobra.NoArgs,
+	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return rootCmd.GenZshCompletion(os.Stdout)
 	},
@@ -50,7 +50,7 @@ var completionZshCmd = &cobra.Command{
 var completionFishCmd = &cobra.Command{
 	Use:   "fish",
 	Short: "Generate fish completion script",
-	Args:  cobra.NoArgs,
+	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return rootCmd.GenFishCompletion(os.Stdout, true)
 	},

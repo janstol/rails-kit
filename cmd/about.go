@@ -14,7 +14,7 @@ var aboutRunner = about.Runner{}
 var aboutCmd = &cobra.Command{
 	Use:   "about",
 	Short: "Summarize the Rails project environment",
-	Args:  cobra.NoArgs,
+	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
 		if err != nil {

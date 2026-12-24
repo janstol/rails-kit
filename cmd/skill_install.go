@@ -24,7 +24,7 @@ Rails root, or the directory supplied with --root. The default target is
 Claude Code; use --target codex or --target all for Codex support.
 
 When --root is set, install writes to that directory even if it is not a Rails app.`,
-	Args: cobra.NoArgs,
+	Args: countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := validateSkillScope(skillInstallLocal, skillInstallGlobal); err != nil {
 			return err
