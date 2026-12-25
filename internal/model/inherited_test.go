@@ -113,6 +113,30 @@ func TestParseInherited(t *testing.T) {
 		{"parent inside a class with the same name", "admin/order.rb", map[string]string{
 			"admin/order.rb": "module Admin\n  class Order < Order::Base\n  end\nend\n", "order.rb": "class Order\n  class Base\n    has_many :items\n  end\nend\n",
 		}, []string{"Order::Base (order.rb): has_many :items"}},
+		{"autoloaded class with the short name of its parent", "admin/deep/base.rb", map[string]string{
+			"admin/deep/base.rb": "module Admin\n  module Deep\n    class Base < Base\n    end\n  end\nend\n", "base.rb": topBase, "admin/base.rb": adminBase,
+		}, []string{"Base (base.rb): has_many :tops"}},
+		{"autoloaded class with the short name of its parent, which is only in an outer namespace", "admin/deep/base.rb", map[string]string{
+			"admin/deep/base.rb": "module Admin\n  module Deep\n    class Base < Base\n    end\n  end\nend\n", "admin/base.rb": adminBase,
+		}, []string{"parent Base of Admin::Deep::Base: not_found"}},
+		{"autoloaded class with the short name of its parent's namespace", "admin/deep/base.rb", map[string]string{
+			"admin/deep/base.rb": "module Admin\n  module Deep\n    class Base < Base::Core\n    end\n  end\nend\n", "base.rb": topBase, "admin/base.rb": "class Admin::Base\n  class Core\n  end\nend\n",
+		}, []string{"parent Base::Core of Admin::Deep::Base: not_found"}},
+		{"another short name in the same place", "admin/deep/order.rb", map[string]string{
+			"admin/deep/order.rb": "module Admin\n  module Deep\n    class Order < Base\n    end\n  end\nend\n", "base.rb": topBase, "admin/base.rb": adminBase,
+		}, []string{"Admin::Base (admin/base.rb): has_many :admins"}},
+		{"same short name with a compact name inside a module", "admin/deep/base.rb", map[string]string{
+			"admin/deep/base.rb": "module Admin\n  class Deep::Base < Base\n  end\nend\n", "base.rb": topBase, "admin/base.rb": adminBase,
+		}, []string{"Admin::Base (admin/base.rb): has_many :admins"}},
+		{"same short name in the file of the namespace", "order.rb", map[string]string{
+			"order.rb": "class Order < Admin::Deep::Base\nend\n", "admin/deep.rb": "module Admin\n  module Deep\n    class Base < Base\n    end\n  end\nend\n", "base.rb": topBase, "admin/base.rb": adminBase,
+		}, []string{"Admin::Deep::Base < Base (admin/deep.rb)", "Admin::Base (admin/base.rb): has_many :admins"}},
+		{"same short name with a custom inflection", "oauth/deep/base.rb", map[string]string{
+			"oauth/deep/base.rb": "module OAuth\n  module Deep\n    class Base < Base\n    end\n  end\nend\n", "oauth/base.rb": "class OAuth::Base\nend\n", "base.rb": topBase,
+		}, []string{"Base (base.rb): has_many :tops"}},
+		{"same short name in a collapsed directory", "admin/deep/models/base.rb", map[string]string{
+			"admin/deep/models/base.rb": "module Admin\n  module Deep\n    class Base < Base\n    end\n  end\nend\n", "base.rb": topBase, "admin/base.rb": adminBase,
+		}, []string{"Base (base.rb): has_many :tops"}},
 		{"custom inflection", "oauth/order.rb", map[string]string{
 			"oauth/order.rb": "module OAuth\n  class Order < Base\n  end\nend\n", "oauth/base.rb": "class OAuth::Base\n  has_many :tokens\nend\n", "base.rb": topBase,
 		}, []string{"OAuth::Base (oauth/base.rb): has_many :tokens"}},

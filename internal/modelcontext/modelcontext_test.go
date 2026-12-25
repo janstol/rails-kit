@@ -172,6 +172,15 @@ func TestCollect_Table(t *testing.T) {
 			want: modelcontext.Table{Name: "outer_things", Source: modelcontext.SourceParentModel},
 		},
 		{
+			name: "parent with the short name of the model", models: map[string]string{
+				"base":            "class Base < ApplicationRecord\n  self.table_name = \"top_things\"\nend\n",
+				"admin/base":      "class Admin::Base < ApplicationRecord\n  self.table_name = \"admin_things\"\nend\n",
+				"admin/deep/base": "module Admin\n  module Deep\n    class Base < Base\n    end\n  end\nend\n",
+			},
+			input: "Admin::Deep::Base", tables: []string{"admin_things", "top_things"},
+			want: modelcontext.Table{Name: "top_things", Source: modelcontext.SourceParentModel},
+		},
+		{
 			name: "top-level parent with a class in the namespace",
 			models: map[string]string{
 				"base":        "class Base < ApplicationRecord\n  self.table_name = \"top_things\"\nend\n",

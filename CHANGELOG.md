@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `schema` no longer leaves out the table after a partitioned table in `structure.sql`, or after one with `INHERITS` or `WITH`. Its columns used to be shown as part of the table before it.
 - `routes --static` and `context` warn about Ruby syntax errors in the routes files. Routes after such an error used to be missing without a warning.
 - `context` looks up parent models like Ruby when it needs their table. For `class Admin::Order < Base` it uses the table of `Base`, not of `Admin::Base`, and it names a parent class that is not in the project.
+- `context` finds the same parent as Rails for a class with the same short name as its parent. For `class Base < Base` inside `Admin::Deep` it uses the table of `Base`, not of `Admin::Base`.
 - `context` finds the table of a parent model that is nested in another class, such as `User::Base` in `user.rb`, or that is in another `app` directory.
 - `context` warns about Ruby syntax errors in the parent models it reads to find the table.
 - `routes --static --json` with a filter that matches nothing writes only the JSON error object to stderr. Warnings used to be printed before it as text, so the output could not be parsed.

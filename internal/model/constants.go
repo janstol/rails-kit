@@ -185,7 +185,7 @@ func isClass(d definition) bool {
 
 func isModule(d definition) bool { return !isClass(d) }
 
-// resolve finds the constant that Ruby would use for ref: the first one in the enclosing statements from the inside out, then in the namespaces of ancestors, and then at the top level. For A::B only A is searched like that, and B must be inside it. The constant called self is skipped, because a class doesn't exist yet when its superclass is evaluated. The found constant must have a definition that is accepted. The constant is valid if the reason is empty.
+// resolve finds the constant that Ruby would use for ref: the first one in the enclosing statements from the inside out, then in the namespaces of ancestors, and then at the top level. For A::B only A is searched like that, and B must be inside it. The constant called self is skipped, because a class doesn't exist yet when its superclass is evaluated. If Rails is autoloading self from the file of ref, Ruby doesn't search the namespaces further out either. The found constant must have a definition that is accepted. The constant is valid if the reason is empty.
 func (c *constants) resolve(ref reference, self string, ancestors []string, accept func(definition) bool) (constant, Reason) {
 	segments, topLevel, ok := constantPath(ref.node)
 	if !ok {
@@ -197,12 +197,17 @@ func (c *constants) resolve(ref reference, self string, ancestors []string, acce
 		slices.Reverse(namespaces)
 		namespaces = append(namespaces, ancestors...)
 	}
+	autoloading := false
 	for _, namespace := range append(namespaces, "") {
+		if autoloading && namespace != "" {
+			continue
+		}
 		first := segments[0]
 		if namespace != "" {
 			first = namespace + "::" + first
 		}
 		if first == self {
+			autoloading = c.autoloads(ref.file, self)
 			continue
 		}
 		name := first
@@ -359,6 +364,25 @@ func (c *constants) impliedPath(name string) string {
 		}
 	}
 	return ""
+}
+
+// autoloads reports whether file is the one that Rails loads the class or module called name from, and not that of another constant, such as user.rb for User::Base. If the path doesn't follow from the full name, because of a custom inflection or a collapsed directory, the file name decides.
+func (c *constants) autoloads(file *sourceFile, name string) bool {
+	if path := c.impliedPath(name); path != "" {
+		return samePath(path, file.path)
+	}
+	namespace := namespaceOf(name)
+	if namespace != "" && samePath(c.impliedPath(namespace), file.path) {
+		return false
+	}
+	base := strings.TrimSuffix(filepath.Base(file.path), ".rb")
+	return strings.EqualFold(strings.ReplaceAll(base, "_", ""), strings.TrimPrefix(name[len(namespace):], "::"))
+}
+
+func samePath(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	return errA == nil && errB == nil && absA == absB
 }
 
 var errFound = errors.New("found")
