@@ -246,7 +246,7 @@ func TestGemCommandWhyErrors(t *testing.T) {
 		{"suggestion without a locked version", "DEPENDENCIES\n  bundler\n", []string{"bundlr"}, codeNotFound, `gem "bundlr" not found in Gemfile.lock; did you mean 'bundler'?`},
 		{"no gem name", testGemfileLock, nil, codeInvalidArgument, "--why needs a gem name"},
 		{"missing lockfile", "", []string{"rails"}, codeParseError, "parsing Gemfile.lock: "},
-		{"conflict markers", "<<<<<<< HEAD\n" + testGemfileLock, []string{"rails"}, codeParseError, "Gemfile.lock contains merge conflict markers"},
+		{"conflict markers", "<<<<<<< HEAD\n" + testGemfileLock, []string{"rails"}, codeParseError, "parsing Gemfile.lock: Gemfile.lock contains merge conflict markers"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -267,5 +267,32 @@ func TestGemCommandWhyErrors(t *testing.T) {
 				t.Errorf("message = %q, want %q", envelope.Error.Message, tc.wantMessage)
 			}
 		})
+	}
+}
+
+func TestGemCommandFailsOnConflictMarkers(t *testing.T) {
+	const message = "parsing Gemfile.lock: Gemfile.lock contains merge conflict markers"
+	lockfiles := map[string]string{
+		"in the specs":    strings.Replace(testGemfileLock, "    rails (7.1.3)\n", "<<<<<<< HEAD\n    rails (7.1.3)\n=======\n    rails (7.2.0)\n>>>>>>> topic\n", 1),
+		"around sections": "<<<<<<< HEAD\n" + testGemfileLock + "=======\n" + strings.ReplaceAll(testGemfileLock, "7.1.3", "7.2.0") + ">>>>>>> topic\n",
+	}
+	for name, lockfile := range lockfiles {
+		for _, args := range [][]string{{"gem"}, {"gem", "rails"}} {
+			t.Run(name+"/"+strings.Join(args, " "), func(t *testing.T) {
+				root := setupGemRoot(t)
+				testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), lockfile)
+
+				stdout, stderr, exitCode := runTopLevelForTest(t, append([]string{"--root", root}, args...))
+				if stdout != "" || stderr != "Error: "+message+"\n" || exitCode != 1 {
+					t.Errorf("stdout = %q, stderr = %q, exit code = %d", stdout, stderr, exitCode)
+				}
+
+				stdout, stderr, exitCode = runTopLevelForTest(t, append([]string{"--root", root, "--json"}, args...))
+				assertJSONErrorEnvelope(t, stdout, stderr, exitCode, "gem", codeParseError)
+				if !strings.Contains(stderr, message) {
+					t.Errorf("stderr = %q, want %q", stderr, message)
+				}
+			})
+		}
 	}
 }

@@ -3,6 +3,7 @@ package about
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,22 @@ func TestInspectUsesRubyFallbackAndPartialWarnings(t *testing.T) {
 	}
 	if len(report.Warnings) != 3 {
 		t.Errorf("warnings = %v, want dependency, database, and schema warnings", report.Warnings)
+	}
+}
+
+func TestInspectWarnsAboutLockfileConflict(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".ruby-version", "ruby-3.2.4\n")
+	side := "GEM\n  specs:\n    rack (3.1.0)\n    rails (8.0.1)\n\nRUBY VERSION\n   ruby 3.3.1\n\nBUNDLED WITH\n   2.5.6\n"
+	writeFile(t, root, "Gemfile.lock", "<<<<<<< HEAD\n"+side+"=======\n"+side+">>>>>>> topic\n")
+
+	report := Inspect(root, config.Defaults())
+
+	if want := (Versions{Ruby: "3.2.4"}); report.Versions != want {
+		t.Errorf("versions = %+v, want %+v", report.Versions, want)
+	}
+	if want := "dependency versions unavailable: Gemfile.lock contains merge conflict markers"; !slices.Contains(report.Warnings, want) {
+		t.Errorf("warnings = %v, want %q", report.Warnings, want)
 	}
 }
 

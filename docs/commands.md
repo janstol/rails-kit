@@ -14,7 +14,7 @@ rails-kit about --json
 rails-kit about --runtime
 ```
 
-Static inspection reads application, lockfile, Ruby version-manager, literal database adapter, and schema metadata without evaluating ERB, credentials, initializers, or application code. Missing optional metadata produces warnings with a successful partial report.
+Static inspection reads application, lockfile, Ruby version-manager, literal database adapter, and schema metadata without evaluating ERB, credentials, initializers, or application code. Missing optional metadata produces warnings with a successful partial report. If `Gemfile.lock` has merge conflict markers, a warning says so and no versions are read from it.
 
 `--runtime` runs a bounded `bundle exec rails runner` call to report active Rails, Ruby, RubyGems, Rack, Bundler, environment, and database adapter values. Boot noise is ignored. A boot failure retains the static report and adds a warning.
 
@@ -297,6 +297,8 @@ rails-kit gem nokogiri --why
 
 Parses `Gemfile.lock` without Ruby or Bundler. Detailed output includes version, source type and URL, git metadata, and dependencies.
 
+A lockfile with merge conflict markers is an error, with and without a gem name, because gems could be missing or have the version of the other branch.
+
 `--why` shows which direct dependencies bring a gem into the lockfile, and through which gems:
 
 ```text
@@ -321,7 +323,6 @@ What to know when reading the result:
 - The lockfile has no Gemfile groups, `require: false` or platform conditions, so they are not shown. Platform variants of a gem are treated as one gem with the dependencies of all of them, so a path may apply to only some platforms.
 - Bundler plugins and names without a locked version, such as `bundler`, can be explained too.
 - It explains what is locked, not why Bundler chose a particular version.
-- A lockfile with merge conflict markers is an error, because paths could be missing.
 
 ## `concerns`
 

@@ -229,6 +229,16 @@ func TestCompleteGemNames(t *testing.T) {
 	mustEqualStrings(t, candidates, []string{"rails", "rake"})
 }
 
+func TestCompleteGemNamesWithConflictMarkers(t *testing.T) {
+	root := writeCompletionFixture(t)
+	testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), "GEM\n  specs:\n    rails (7.2.0)\n<<<<<<< HEAD\n    rake (13.0.0)\n=======\n    rake (13.1.0)\n>>>>>>> topic\n")
+
+	candidates, _, stdout, stderr := runCompletionForTest(t, gemCmd, root, nil, "")
+	if len(candidates) != 0 || stdout != "" || stderr != "" {
+		t.Errorf("candidates = %v, stdout = %q, stderr = %q, want nothing", candidates, stdout, stderr)
+	}
+}
+
 func TestCompleteServiceNames(t *testing.T) {
 	root := writeCompletionFixture(t)
 	testutil.WriteFile(t, filepath.Join(root, "app/services/user_export_service.rb"), "class UserExportService\nend\n")

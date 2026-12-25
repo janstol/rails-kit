@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `model` and `context` ignore a `self.table_name` in a nested class or in another class of the same file. It used to replace the table of the model, or keep `context` from finding one.
 - `model`, `context`, `related` and `skeleton` find models by more plural names, such as `courses`, `houses`, `cases` and `movies`. `related` does so for file paths too, such as `houses_controller.rb` or `courses.yml`. If the built-in rules give no existing model, the singular that Rails uses is tried as well.
 - With `--json`, a wrong number of arguments, as in `gem a b`, has the error code `invalid_argument`, as documented for wrong input. It used to be `internal`.
+- `gem` and `gem NAME` fail with exit status 1 and the error code `parse_error` if `Gemfile.lock` has merge conflict markers. They used to leave out gems or show the version of the other branch without any message. `about` shows a warning and leaves out the versions from the lockfile, and shell completion offers no gem names.
 
 ## [0.9.0] - 2026-12-23
 

@@ -196,7 +196,7 @@ rails-kit gem nokogiri          # show nokogiri details
 rails-kit gem nokogiri --why    # show which direct dependencies bring nokogiri in
 ```
 
-Use this to quickly check what version of a gem is locked, where it comes from (rubygems, git, or local path), and what its declared dependencies are.
+Use this to quickly check what version of a gem is locked, where it comes from (rubygems, git, or local path), and what its declared dependencies are. If the lockfile has merge conflict markers, the command fails with `parse_error`, and `about` leaves out the versions from it with a warning.
 
 `--why` lists paths from direct dependencies to the gem, with the version constraint that each gem sets on the next. Use it before removing or upgrading a gem. It shows a shortest path from each direct dependency that leads to the gem and at least one path through each gem that requires it. If it says that more paths exist (`other_paths` in JSON), those are other routes through the same direct dependencies and requiring gems. It reads only the lockfile, so it can't tell Gemfile groups or `require: false`.
 

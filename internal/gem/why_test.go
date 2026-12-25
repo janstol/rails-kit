@@ -323,14 +323,14 @@ func TestListAndFindIgnoreWhyData(t *testing.T) {
 	}
 }
 
-func TestHasConflictMarkers(t *testing.T) {
-	if parseString(t, variantsLockfile).HasConflictMarkers() {
-		t.Error("unexpected conflict markers")
-	}
+func TestParseFailsOnConflictMarkers(t *testing.T) {
+	parseString(t, variantsLockfile) // valid without a marker
 	for _, marker := range []string{"<<<<<<< HEAD", "||||||| abc123", "=======", ">>>>>>> topic"} {
-		lf := parseString(t, strings.Replace(variantsLockfile, "    loofah", marker+"\n    loofah", 1))
-		if !lf.HasConflictMarkers() {
-			t.Errorf("%q not recognized", marker)
+		path := filepath.Join(t.TempDir(), "Custom.lock")
+		testutil.WriteFile(t, path, strings.Replace(variantsLockfile, "    loofah", marker+"\n    loofah", 1))
+		lf, err := Parse(path)
+		if lf != nil || err == nil || err.Error() != "Custom.lock contains merge conflict markers" {
+			t.Errorf("%q: got %v, %v, want an error about conflict markers", marker, lf, err)
 		}
 	}
 }

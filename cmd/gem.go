@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -71,9 +70,6 @@ when more paths exist.`,
 
 		name := args[0]
 		if gemWhy {
-			if lockfile.HasConflictMarkers() {
-				return coded(codeParseError, fmt.Errorf("%s contains merge conflict markers", filepath.Base(lockPath)))
-			}
 			return printGemWhy(cmd, lockfile, name)
 		}
 		g := lockfile.Find(name)

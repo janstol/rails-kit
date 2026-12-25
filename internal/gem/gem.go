@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -46,10 +47,9 @@ type Lockfile struct {
 	platforms      []string
 
 	// The fields below are read only by Why. Unlike gems, requirements merges the dependencies of all platform variants of a gem, and it includes plugins.
-	direct          []Dependency
-	requirements    map[string][]Dependency
-	pluginVersions  map[string]string
-	conflictMarkers bool
+	direct         []Dependency
+	requirements   map[string][]Dependency
+	pluginVersions map[string]string
 }
 
 // RubyVersion returns the Ruby version recorded in Gemfile.lock.
@@ -62,9 +62,6 @@ func (l *Lockfile) BundlerVersion() string { return l.bundlerVersion }
 func (l *Lockfile) Platforms() []string {
 	return append([]string(nil), l.platforms...)
 }
-
-// HasConflictMarkers reports whether the file contains merge conflict markers. Parse doesn't fail on them, but gems after a marker are missing.
-func (l *Lockfile) HasConflictMarkers() bool { return l.conflictMarkers }
 
 // List returns all gems sorted alphabetically by name.
 func (l *Lockfile) List() []Gem {
@@ -147,11 +144,14 @@ func (c *sectionContext) sourceType() SourceType {
 	}
 }
 
-// Parse reads a Gemfile.lock file and returns the parsed Lockfile.
+// Parse reads a Gemfile.lock file and returns the parsed Lockfile. Like Bundler, it fails on merge conflict markers, because gems could be missing or have the version of the other branch.
 func Parse(path string) (*Lockfile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening Gemfile.lock: %w", err)
+	}
+	if hasConflictMarkers(data) {
+		return nil, fmt.Errorf("%s contains merge conflict markers", filepath.Base(path))
 	}
 
 	lf := &Lockfile{
@@ -282,9 +282,6 @@ func parseMetadata(data []byte, lf *Lockfile) {
 		line := scanner.Text()
 		if line != "" && line[0] != ' ' {
 			section = strings.TrimSpace(line)
-			if isConflictMarker(line) {
-				lf.conflictMarkers = true
-			}
 			continue
 		}
 		value := strings.TrimSpace(line)
@@ -314,6 +311,15 @@ func appendNewDependency(deps []Dependency, dep Dependency) []Dependency {
 		}
 	}
 	return append(deps, dep)
+}
+
+func hasConflictMarkers(data []byte) bool {
+	for line := range bytes.Lines(data) {
+		if isConflictMarker(string(line)) {
+			return true
+		}
+	}
+	return false
 }
 
 func isConflictMarker(line string) bool {
