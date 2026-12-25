@@ -318,3 +318,14 @@ func TestWarningsWatchJSON(t *testing.T) {
 		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
 	}
 }
+
+func TestWarningsResourceOptionsJSON(t *testing.T) {
+	root := writeWarningsRoot(t, map[string]string{
+		"config/routes.rb": "Rails.application.routes.draw do\n  resources :posts, only: :index\n  resources :comments, only: :index, shallow: true\nend\n",
+	})
+	stdout, _, exitCode := runRoutesFilter(t, root, "--static", "--json")
+	if exitCode != 0 {
+		t.Fatalf("exit = %d", exitCode)
+	}
+	assertWarningLines(t, decodeWarnings(t, stdout).Warnings, "unsupported_route config/routes.rb:3")
+}

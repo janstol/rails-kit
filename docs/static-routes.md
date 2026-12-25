@@ -15,6 +15,7 @@ rails-kit routes --static --check   # boots Rails
 The parser models:
 
 - `resources`, `resource`, `namespace`, `scope`, `controller`, `member`, and `collection`
+- `resources` and `resource` with literal `only:`, `except:`, `path:`, `controller:`, `as:`, `param:`, `concerns:` and `module:` options, and with a `do` or `{ }` block of any size
 - `namespace` names as symbols or strings, with literal `path:`, `as:`, `module:` and `controller:` options
 - `root` with a target, `controller:` and `action:`, a redirect, `as:` and `via:`
 - standard verb routes, and `match` with static `via:` methods
@@ -23,7 +24,7 @@ The parser models:
 - literal redirects with optional numeric status codes
 - constant and constant-qualified zero-argument mount points
 - inline regular-expression constraints for named path parameters
-- single-declaration inline blocks and comma-continued verb declarations
+- single-declaration inline blocks of `namespace`, `member` and `collection`, and comma-continued verb declarations
 
 Helper names follow Rails:
 
@@ -101,7 +102,9 @@ Static output is an approximation, not a replacement for `rails routes`. The par
 - internal engine or Rack application routes
 - custom runtime `draw_paths` or `engine_name` values
 - callable or parameterized concerns
-- executable, dynamic, nested, or multi-statement inline blocks
+- executable, dynamic, nested, or multi-statement inline blocks of `namespace`, `member` and `collection`
+- other options of `resources` and `resource`, such as `shallow:`, `path_names:`, `constraints:` and `defaults:`. The routes are shown with a warning that names the options
+- dynamic options of `resources` and `resource`, such as `only: ACTIONS`, `**options` or `&block`. They are ignored with a warning and the routes are shown
 - options of `namespace` other than `path:`, `as:`, `module:` and `controller:`. The routes are shown with a warning
 - dynamic names or options of `namespace`. The block is skipped with a warning
 - multiline or dynamic scopes, controller blocks, mounts, or `match` declarations

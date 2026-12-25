@@ -466,27 +466,34 @@ func memberCollectionFrame(frame routeFrame, kind string) routeFrame {
 }
 
 // handleResources handles `resources`/`resource` declarations and their
-// nested `do...end` block.
+// nested block.
 func (p *staticParser) handleResources(routesPath string, src []byte, call *parser.CallNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	names := prism.ArgNodes(call)
+	line := prism.LineAt(src, call.Location.StartOffset)
+	var result StaticResult
 	var assocs []*parser.AssocNode
 	if len(names) > 1 {
-		if assocs = prism.KeywordAssocs(names[len(names)-1]); assocs != nil {
+		options := names[len(names)-1]
+		if assocs = prism.KeywordAssocs(options); assocs != nil {
 			names = names[:len(names)-1]
 		}
+		if hasOptionSplat(options) || slices.ContainsFunc(assocs, hasDynamicKey) {
+			result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "dynamic "+call.Name+" options are not modeled: "+firstLine(src, call.Location)))
+		}
+	}
+	if _, literal := call.Block.(*parser.BlockNode); call.Block != nil && !literal {
+		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, call.Name+" block is not modeled: "+firstLine(src, call.Location)))
 	}
 
 	// Like Rails, declare each name separately with the same options and block.
-	var result StaticResult
 	for _, node := range names {
 		name, ok := stringOrSymbol(node)
 		if !ok {
-			line := prism.LineAt(src, call.Location.StartOffset)
 			result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "dynamic resource name was skipped: "+firstLine(src, node.GetLocation())))
 			continue
 		}
 		declared := p.declareResource(routesPath, src, call, name, assocs, frame, errs)
-		// The shared block is walked once per name, so drop warnings it already produced.
+		// The shared options and block are read once per name, so drop warnings they already produced.
 		declared.Warnings = slices.DeleteFunc(declared.Warnings, func(w StaticWarning) bool {
 			return slices.Contains(result.Warnings, w)
 		})
@@ -501,8 +508,11 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	line := prism.LineAt(src, call.Location.StartOffset)
 	cf := frame
 
-	options := parseResourceOptionsAST(src, assocs, singularResource)
+	options, messages := parseResourceOptionsAST(src, call, assocs)
 	var result StaticResult
+	for _, message := range messages {
+		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, message))
+	}
 	if v := assocValue(assocs, "module"); v != nil {
 		if module, literal := scopeScalar(src, v); literal {
 			// Rails wraps the resource in `scope module:`, so nested routes are affected too.
@@ -571,7 +581,8 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 
 	// Rails runs the block first, then the concerns and then the resource's own routes. The first route with a helper name gets it, so walk them in that order and only list the own routes first.
 	var nested, concerns StaticResult
-	if blockKind(src, call.Block) == "do" {
+	// Prism puts the rest of the file into a block without its closing brace, so leave that out. The syntax error is reported anyway.
+	if !braceMalformed(src, call.Block) {
 		nested = p.walkBlock(routesPath, src, call.Block, blockFrame, errs)
 	}
 	if len(options.concerns) > 0 {
@@ -597,61 +608,82 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	return result
 }
 
-// parseResourceOptionsAST builds a resourceOptions from a resources call's
-// options, mirroring the old parseResourceOptions.
-func parseResourceOptionsAST(src []byte, assocs []*parser.AssocNode, singular bool) resourceOptions {
-	options := resourceOptions{actions: allResourceActions(singular)}
-	if only := assocValue(assocs, "only"); only != nil {
-		if actions := symbolList(only); actions != nil {
-			options.actions = actionSet(actions)
+// hasDynamicKey reports whether the key of an option is not a plain symbol.
+func hasDynamicKey(a *parser.AssocNode) bool {
+	_, ok := prism.SymbolValue(a.Key)
+	return !ok
+}
+
+// parseResourceOptionsAST returns the options of a `resources` or `resource` call and messages about those that are not modeled. An option with a dynamic value counts as not given.
+func parseResourceOptionsAST(src []byte, call *parser.CallNode, assocs []*parser.AssocNode) (resourceOptions, []string) {
+	options := resourceOptions{actions: allResourceActions(call.Name == "resource")}
+	var messages, unsupported, except []string
+	for _, a := range assocs {
+		key, ok := prism.SymbolValue(a.Key)
+		if !ok {
+			continue // handleResources warns about it
 		}
-	} else if except := assocValue(assocs, "except"); except != nil {
-		if excluded := symbolList(except); excluded != nil {
-			for _, action := range excluded {
-				delete(options.actions, action)
+		literal := true
+		switch key {
+		case "only":
+			var only []string
+			if only, literal = symbolList(a.Value); only != nil {
+				options.actions = actionSet(only)
 			}
+		case "except":
+			except, literal = symbolList(a.Value)
+		case "concerns":
+			options.concerns, literal = symbolList(a.Value)
+		case "path":
+			// A path overrides the segment even when it is empty (`path: ''` collapses the resource name out of the URL).
+			options.path, literal = stringOrSymbol(a.Value)
+			options.hasPath = literal
+		case "controller":
+			options.controller, literal = stringOrSymbol(a.Value)
+		case "as":
+			options.helper, literal = stringOrSymbol(a.Value)
+		case "param":
+			options.param, literal = stringOrSymbol(a.Value)
+		case "module":
+			// handled by declareResource
+		default:
+			unsupported = append(unsupported, key)
+		}
+		if !literal && !isNil(a.Value) {
+			messages = append(messages, "dynamic "+call.Name+" "+key+" is not modeled: "+firstLine(src, call.Location))
 		}
 	}
-	if v := assocValue(assocs, "path"); v != nil && !isNil(v) {
-		// A present path option overrides the segment even when empty
-		// (`path: ''` collapses the resource name out of the URL).
-		options.path = scalar(src, v)
-		options.hasPath = true
+	for _, action := range except {
+		delete(options.actions, action)
 	}
-	if v := assocValue(assocs, "controller"); v != nil {
-		options.controller = optionScalar(src, v)
+	if len(unsupported) > 0 {
+		messages = append(messages, call.Name+" options are only partially modeled: "+strings.Join(unsupported, ", "))
 	}
-	if v := assocValue(assocs, "as"); v != nil {
-		options.helper = optionScalar(src, v)
-	}
-	if v := assocValue(assocs, "param"); v != nil {
-		options.param = optionScalar(src, v)
-	}
-	if v := assocValue(assocs, "concerns"); v != nil {
-		options.concerns = symbolList(v)
-	}
-	return options
+	return options, messages
 }
 
 // symbolList extracts a list of names from an option value node: an ArrayNode
-// of symbols/strings, or a single symbol/string. A nil result means absent.
-func symbolList(n parser.Node) []string {
-	if n == nil {
-		return nil
-	}
+// of symbols/strings, or a single symbol/string. It returns false if the value
+// or one of the elements is dynamic. A nil list means that none was found.
+func symbolList(n parser.Node) ([]string, bool) {
 	if arr, ok := n.(*parser.ArrayNode); ok {
 		out := make([]string, 0, len(arr.Elements))
+		literal := true
 		for _, e := range arr.Elements {
 			if v, ok := stringOrSymbol(e); ok {
 				out = append(out, v)
+			} else {
+				literal = false
 			}
 		}
-		return out
+		// Without its closing bracket, the list contains the code after it. The syntax error is reported anyway.
+		unclosed := arr.ClosingLoc != nil && arr.ClosingLoc.Length == 0
+		return out, literal || unclosed
 	}
 	if v, ok := stringOrSymbol(n); ok {
-		return []string{v}
+		return []string{v}, true
 	}
-	return nil
+	return nil, false
 }
 
 func actionSet(actions []string) map[string]bool {

@@ -3145,3 +3145,140 @@ func TestParseStatic_DynamicDeclarationsWarn(t *testing.T) {
 		}
 	}
 }
+
+func TestParseStatic_ResourceBraceBlocks(t *testing.T) {
+	cases := []struct {
+		header, body string
+		want         []string
+	}{
+		{"resources(:posts, only: :index)", "resources :comments, only: :index", []string{
+			"posts GET /posts posts#index",
+			"post_comments GET /posts/:post_id/comments comments#index",
+		}},
+		{"resources(:posts, only: :index)", "get :a, on: :member; resources(:comments, only: :show) { member { get :b } }", []string{
+			"posts GET /posts posts#index",
+			"a_post GET /posts/:id/a posts#a",
+			"post_comment GET /posts/:post_id/comments/:id comments#show",
+			"b_post_comment GET /posts/:post_id/comments/:id/b comments#b",
+		}},
+		{"resources(:cats, :dogs, only: :index)", "\n  get :x, on: :collection\n  collection { get :y }\n", []string{
+			"cats GET /cats cats#index",
+			"x_cats GET /cats/x cats#x",
+			"y_cats GET /cats/y cats#y",
+			"dogs GET /dogs dogs#index",
+			"x_dogs GET /dogs/x dogs#x",
+			"y_dogs GET /dogs/y dogs#y",
+		}},
+		{"resource(:cart, only: :show)", "get :total", []string{
+			"cart GET /cart carts#show",
+			"total_cart GET /cart/total carts#total",
+		}},
+	}
+	for _, tc := range cases {
+		assertStaticRows(t, tc.header+" { "+tc.body+" }", tc.want...)
+		assertStaticRows(t, tc.header+" do\n"+tc.body+"\nend", tc.want...)
+	}
+	assertStaticRows(t, "concern :noted do\n  resources(:notes, only: :index) { get :latest, on: :collection }\nend\nresources :posts, only: [], concerns: :noted",
+		"post_notes GET /posts/:post_id/notes notes#index",
+		"latest_post_notes GET /posts/:post_id/notes/latest notes#latest",
+	)
+}
+
+func TestParseStatic_ResourceBraceBlockInDrawnFile(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  namespace(:admin) { draw :posts }\nend\n")
+	drawDir := filepath.Join(filepath.Dir(path), "routes")
+	if err := os.Mkdir(drawDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(drawDir, "posts.rb"), []byte("resources(:posts, only: []) { resources :comments, only: :index }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 0 || len(result.Entries) != 1 || result.Entries[0].URIPattern != "/admin/posts/:post_id/comments" || result.Entries[0].Prefix != "admin_post_comments" {
+		t.Errorf("result = %+v", result)
+	}
+}
+
+func TestParseStatic_ResourceBlockWithoutClosingBrace(t *testing.T) {
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  resources(:posts, only: :index) { resources :comments\n  get \"after\", to: \"items#index\"\nend\n")
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 1 || result.Entries[0].URIPattern != "/posts" || len(result.SyntaxErrors) == 0 {
+		t.Errorf("result = %+v, want only /posts and a syntax error", result)
+	}
+}
+
+func TestParseStatic_ResourceOptionWarnings(t *testing.T) {
+	index := []string{"posts GET /posts posts#index"}
+	all := []string{
+		"posts GET /posts posts#index",
+		"POST /posts posts#create",
+		"new_post GET /posts/new posts#new",
+		"edit_post GET /posts/:id/edit posts#edit",
+		"post GET /posts/:id posts#show",
+		"PATCH /posts/:id posts#update",
+		"PUT /posts/:id posts#update",
+		"DELETE /posts/:id posts#destroy",
+	}
+	const partial = "resources options are only partially modeled: "
+	cases := []struct {
+		declaration string
+		rows        []string
+		messages    []string
+	}{
+		{"resources :posts, only: :index, shallow: true", index, []string{partial + "shallow"}},
+		{"resources :posts, only: :index, path_names: { new: \"neu\" }", index, []string{partial + "path_names"}},
+		{"resources :posts, only: :index, constraints: { id: /\\d+/ }", index, []string{partial + "constraints"}},
+		{"resources :posts, only: :index, id: /\\d+/", index, []string{partial + "id"}},
+		{"resources :posts, only: :index, defaults: { format: :json }", index, []string{partial + "defaults"}},
+		{"resources :posts, only: :index, format: false", index, []string{partial + "format"}},
+		{"resources :posts, shallow: true, only: :index, format: false", index, []string{partial + "shallow, format"}},
+		{"resource :post, only: :show, format: false", []string{"post GET /post posts#show"}, []string{"resource options are only partially modeled: format"}},
+		{"resources :posts, :cats, only: :index, shallow: true", append(slices.Clone(index), "cats GET /cats cats#index"), []string{partial + "shallow"}},
+
+		{"resources :posts, **OPTIONS", all, []string{"dynamic resources options are not modeled: "}},
+		{"resources :posts, only: :index, **OPTIONS", index, []string{"dynamic resources options are not modeled: "}},
+		{"resources :posts, KEY => 1, only: :index", index, []string{"dynamic resources options are not modeled: "}},
+		{"resources :posts, only: :index, &routes", index, []string{"resources block is not modeled: "}},
+
+		{"resources :posts, only: ACTIONS", all, []string{"dynamic resources only is not modeled: "}},
+		{"resources :posts, only: [:index, EXTRA]", index, []string{"dynamic resources only is not modeled: "}},
+		{"resources :posts, except: ACTIONS", all, []string{"dynamic resources except is not modeled: "}},
+		{"resources :posts, only: :index, path: PATH", index, []string{"dynamic resources path is not modeled: "}},
+		{"resources :posts, only: :index, path: \"#{PATH}\"", index, []string{"dynamic resources path is not modeled: "}},
+		{"resources :posts, only: :index, controller: NAME", index, []string{"dynamic resources controller is not modeled: "}},
+		{"resources :posts, only: :index, as: NAME", index, []string{"dynamic resources as is not modeled: "}},
+		{"resources :posts, only: :index, param: NAME", index, []string{"dynamic resources param is not modeled: "}},
+		{"resources :posts, only: :index, concerns: NAMES", index, []string{"dynamic resources concerns is not modeled: "}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.declaration, func(t *testing.T) {
+			rows, warnings := parseStaticRows(t, tc.declaration)
+			if !slices.Equal(rows, tc.rows) {
+				t.Errorf("routes = %v, want %v", rows, tc.rows)
+			}
+			if len(warnings) != len(tc.messages) {
+				t.Fatalf("warnings = %+v, want %v", warnings, tc.messages)
+			}
+			for i, message := range tc.messages {
+				if strings.HasSuffix(message, ": ") {
+					message += tc.declaration
+				}
+				if warnings[i].Message != message || warnings[i].Line != 2 {
+					t.Errorf("warning = %+v, want %q in line 2", warnings[i], message)
+				}
+			}
+		})
+	}
+}
+
+func TestParseStatic_ResourceOnlyWithExcept(t *testing.T) {
+	assertStaticRows(t, "resources :posts, only: [:index, :show], except: :show", "posts GET /posts posts#index")
+	assertStaticRows(t, "resources :posts, except: :show, only: [:index, :show]", "posts GET /posts posts#index")
+	assertStaticRows(t, "resources :posts, only: :index, except: nil, concerns: nil", "posts GET /posts posts#index")
+}
