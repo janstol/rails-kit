@@ -273,6 +273,23 @@ func TestParseStructureMatchesParse(t *testing.T) {
 	}
 }
 
+func TestParseStructureMatchesParseForUnloggedAndForeignTables(t *testing.T) {
+	const src = "CREATE TABLE public.users (\n    id bigint\n);\n\nCREATE UNLOGGED TABLE public.caches (\n    id bigint\n);\n\nCREATE FOREIGN TABLE public.remotes (\n    id bigint\n)\nSERVER other;\n"
+	path := filepath.Join(t.TempDir(), "structure.sql")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := ListTables(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	structured := mustParseStructure(t, "structure.sql", src).names.ListTables()
+	const want = "caches,users"
+	if strings.Join(listed, ",") != want || strings.Join(structured, ",") != want {
+		t.Errorf("ListTables = %v, ParseStructure = %v, want %s", listed, structured, want)
+	}
+}
+
 func TestEmptyDiffJSONHasNoNulls(t *testing.T) {
 	for _, diff := range []Diff{
 		compareSources(t, "schema.rb", "", ""),

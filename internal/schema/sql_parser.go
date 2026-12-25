@@ -12,7 +12,7 @@ const (
 )
 
 var (
-	reSQLCreateTable = regexp.MustCompile(`(?i)^\s*CREATE\s+TABLE\s+` + sqlTableRef + `\s*\(`)
+	reSQLCreateTable = regexp.MustCompile(`(?i)^\s*CREATE\s+(?:UNLOGGED\s+)?TABLE\s+` + sqlTableRef + `\s*\(`)
 	reSQLCreateIndex = regexp.MustCompile(`(?i)^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(?:ONLY\s+)?` + sqlTableRef + `[\s(]`)
 	reSQLAlterTable  = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?` + sqlTableRef + `\s*$`)
 	reSQLForeignKey  = regexp.MustCompile(`(?i)FOREIGN\s+KEY`)

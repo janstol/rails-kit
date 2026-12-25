@@ -34,6 +34,8 @@ Supports both Ruby schema files and PostgreSQL `structure.sql` output. If the co
 
 In `structure.sql`, a table name that exists in several PostgreSQL schemas is listed with its schema and must be requested that way, such as `rails-kit schema audit.users`. The short name alone fails and names the choices. Names that exist in only one schema are listed short and accepted in either form.
 
+Unlogged tables in `structure.sql` are listed like other tables. Foreign tables are left out, as Rails leaves them out of `schema.rb`.
+
 ### Foreign keys from and to a table
 
 `--references` lists the relationships of the named tables in both directions, instead of their definitions.
@@ -77,7 +79,7 @@ Changed tables:
 - **Revision:** `main` means the tip of `main`, so changes made there after your branch started also show up, in reverse. For the changes of a branch only, use `--diff "$(git merge-base main HEAD)"`.
 - **What is compared:** tables with their options and comments, columns with type, default, nullability and other options, and indexes, keys and constraints. Whitespace, code comments, the schema version and the order of tables, columns and options make no difference. A rename appears as a drop and an add, and a changed index, key or constraint too.
 - **What is not compared:** enums, extensions, views and their indexes, functions, triggers, sequences, foreign tables, row-level security, replica identity, tablespaces, and in `structure.sql` comments on anything but tables and columns. If only these change, the result is "No schema changes".
-- **Formats:** `schema.rb` of any database, and `structure.sql` from PostgreSQL. A MySQL or SQLite `structure.sql` is an error, and so is a revision that has the other format. In `structure.sql`, `--diff` also covers unlogged tables, which plain `schema` does not list.
+- **Formats:** `schema.rb` of any database, and `structure.sql` from PostgreSQL. A MySQL or SQLite `structure.sql` is an error, and so is a revision that has the other format.
 
 The exit status is 0 with and without differences. In a shallow clone, such as in many CI jobs, older revisions can be missing. Calls in `schema.rb` whose table name is not a plain string are skipped with a warning. Rails never writes such calls.
 

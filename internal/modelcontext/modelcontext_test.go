@@ -523,11 +523,13 @@ func TestCollect_StructureSQL(t *testing.T) {
 		return c
 	}
 
-	c := collect(t, "CREATE TABLE sales.orders (\n    id bigint\n);\n")
-	if c.Schema == nil || c.Schema.Name != "orders" {
-		t.Errorf("schema = %+v, unavailable = %+v", c.Schema, c.Unavailable)
+	for _, create := range []string{"CREATE TABLE", "CREATE UNLOGGED TABLE"} {
+		c := collect(t, create+" sales.orders (\n    id bigint\n);\n")
+		if c.Schema == nil || c.Schema.Name != "orders" {
+			t.Errorf("%s: schema = %+v, unavailable = %+v", create, c.Schema, c.Unavailable)
+		}
 	}
-	c = collect(t, "CREATE TABLE sales.orders (\n    id bigint\n);\nCREATE TABLE audit.orders (\n    id bigint\n);\n")
+	c := collect(t, "CREATE TABLE sales.orders (\n    id bigint\n);\nCREATE TABLE audit.orders (\n    id bigint\n);\n")
 	if len(c.Unavailable) != 1 || !strings.Contains(c.Unavailable[0].Reason, "ambiguous") {
 		t.Errorf("unavailable = %+v, want an ambiguous table", c.Unavailable)
 	}

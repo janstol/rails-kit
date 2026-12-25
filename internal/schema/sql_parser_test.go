@@ -339,10 +339,16 @@ func TestSQLTableEndsAtItsOwnSemicolon(t *testing.T) {
 			want: map[string]string{},
 		},
 		{
-			name: "unlogged and foreign tables",
-			sql: "CREATE UNLOGGED TABLE public.cache (\n    id bigint\n)\nWITH (fillfactor='70');\n\n" +
-				"CREATE FOREIGN TABLE public.remote (\n    id bigint\n)\nSERVER other\nOPTIONS (\n    table_name 'remote'\n);\n",
+			name: "foreign table",
+			sql:  "CREATE FOREIGN TABLE public.remote (\n    id bigint\n)\nSERVER other\nOPTIONS (\n    table_name 'remote'\n);\n",
 			want: map[string]string{},
+		},
+		{name: "unlogged table", sql: "CREATE UNLOGGED TABLE public.logs (\n    id bigint\n)\nWITH (fillfactor='70');\n"},
+		{
+			name: "unlogged table with index and foreign key",
+			sql: "CREATE UNLOGGED TABLE public.logs (\n    id bigint\n);\n" +
+				"\nCREATE INDEX index_logs ON public.logs USING btree (id);\n" +
+				"\nALTER TABLE ONLY public.logs\n    ADD CONSTRAINT fk_logs FOREIGN KEY (id) REFERENCES public.last(id);\n",
 		},
 		{
 			name: "partition with index and foreign key",
