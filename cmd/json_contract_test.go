@@ -1,10 +1,14 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
+	"flag"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/janstol/rails-kit/internal/testutil"
@@ -247,7 +251,7 @@ type jsonErrorEnvelopeForTest struct {
 	} `json:"error"`
 }
 
-func assertJSONErrorEnvelope(t *testing.T, stdout, stderr string, exitCode int, wantCommand, wantCode string) {
+func assertJSONErrorEnvelope(t *testing.T, stdout, stderr string, exitCode int, wantCommand, wantCode string) jsonErrorEnvelopeForTest {
 	t.Helper()
 	if exitCode != 1 {
 		t.Fatalf("exit code = %d, want 1", exitCode)
@@ -268,6 +272,7 @@ func assertJSONErrorEnvelope(t *testing.T, stdout, stderr string, exitCode int, 
 	if envelope.Error.Code != wantCode {
 		t.Fatalf("error.code = %q, want %q", envelope.Error.Code, wantCode)
 	}
+	return envelope
 }
 
 func TestJSONErrorEnvelopeMissingModel(t *testing.T) {
@@ -316,11 +321,8 @@ func TestJSONErrorEnvelopeArgumentCount(t *testing.T) {
 		} {
 			t.Run(tc.name+"/"+position, func(t *testing.T) {
 				stdout, stderr, exitCode := runTopLevelForTest(t, args)
-				assertJSONErrorEnvelope(t, stdout, stderr, exitCode, tc.command, codeInvalidArgument)
-				var envelope jsonErrorEnvelopeForTest
-				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
-					t.Fatal(err)
-				}
+				envelope := assertJSONErrorEnvelope(t, stdout, stderr, exitCode, tc.command, codeInvalidArgument)
+
 				if envelope.Error.Message != tc.message {
 					t.Errorf("message = %q, want %q", envelope.Error.Message, tc.message)
 				}
@@ -362,4 +364,89 @@ func TestJSONErrorEnvelopeUncodedErrorIsInternal(t *testing.T) {
 
 	stdout, stderr, exitCode := runTopLevelForTest(t, []string{"--root", root, "--json", "model", "user"})
 	assertJSONErrorEnvelope(t, stdout, stderr, exitCode, "model", codeInternal)
+}
+
+// Run each invocation in a fresh process because Cobra retains parsed flags between calls.
+func TestRoutesCLIHelper(t *testing.T) {
+	if os.Getenv("RAILS_KIT_TEST_ROUTES_HELPER") != "1" {
+		return
+	}
+	os.Exit(run(flag.Args()))
+}
+
+func runRoutesCLI(t *testing.T, root string, args ...string) (string, string, int) {
+	t.Helper()
+	argv := []string{"-test.run=^TestRoutesCLIHelper$", "--", "routes", "--root", root}
+	cmd := exec.Command(os.Args[0], append(argv, args...)...)
+	cmd.Env = append(os.Environ(), "RAILS_KIT_TEST_ROUTES_HELPER=1")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
+		t.Fatal(err)
+	}
+	return stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()
+}
+
+func TestRuntimeRoutesJSON(t *testing.T) {
+	for _, mode := range []struct {
+		name  string
+		flags []string
+	}{
+		{"cold", nil},
+		{"refresh", []string{"--refresh"}},
+		{"no-cache", []string{"--no-cache"}},
+	} {
+		t.Run(mode.name+"/missing", func(t *testing.T) {
+			testutil.WriteFakeBundle(t, fakeBundleDir(t), checkClean)
+			out, stderr, status := runRoutesCLI(t, writeCheckRoot(t), append([]string{"missing", "--json"}, mode.flags...)...)
+			envelope := assertJSONErrorEnvelope(t, out, stderr, status, "routes", codeNotFound)
+			if !strings.Contains(envelope.Error.Message, "missing") {
+				t.Errorf("missing filter in error: %s", stderr)
+			}
+		})
+		t.Run(mode.name+"/boot", func(t *testing.T) {
+			testutil.WriteFakeBundleFailing(t, fakeBundleDir(t), "boot failed\n", 1)
+			out, stderr, status := runRoutesCLI(t, writeCheckRoot(t), append([]string{"--json"}, mode.flags...)...)
+			envelope := assertJSONErrorEnvelope(t, out, stderr, status, "routes", codeInternal)
+			for _, detail := range []string{"boot failed", "try --static"} {
+				if !strings.Contains(envelope.Error.Message, detail) {
+					t.Errorf("missing %q in error: %s", detail, stderr)
+				}
+			}
+		})
+	}
+	t.Run("cache write warning", func(t *testing.T) {
+		root := writeCheckRoot(t)
+		testutil.WriteFakeBundle(t, fakeBundleDir(t), checkClean)
+		if err := os.MkdirAll(filepath.Join(root, "tmp", "routes_cache.txt"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		out, stderr, status := runRoutesCLI(t, root, "missing", "--refresh", "--json")
+		assertJSONErrorEnvelope(t, out, stderr, status, "routes", codeNotFound)
+	})
+	t.Run("success", func(t *testing.T) {
+		testutil.WriteFakeBundle(t, fakeBundleDir(t), checkClean)
+		out, stderr, status := runRoutesCLI(t, writeCheckRoot(t), "--json")
+		if status != 0 || stderr != "" {
+			t.Fatalf("exit %d, stderr %q", status, stderr)
+		}
+		var data routesJSON
+		unwrapJSONEnvelope(t, out, "routes", &data)
+		if len(data.Routes) != 2 {
+			t.Errorf("expected two routes, got %s", out)
+		}
+	})
+}
+
+func TestRuntimeRoutesHumanProgress(t *testing.T) {
+	root := writeCheckRoot(t)
+	testutil.WriteFakeBundle(t, fakeBundleDir(t), checkClean)
+	out, stderr, status := runRoutesCLI(t, root)
+	if status != 0 || out != checkClean || !strings.Contains(stderr, "Running rails routes") {
+		t.Fatalf("cold run: exit %d, stdout %q, stderr %q", status, out, stderr)
+	}
+	out, stderr, status = runRoutesCLI(t, root)
+	if status != 0 || out != checkClean || stderr != "" {
+		t.Errorf("cache hit: exit %d, stdout %q, stderr %q", status, out, stderr)
+	}
 }

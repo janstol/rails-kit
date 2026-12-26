@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -151,15 +152,16 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 		return nil
 	}
 
+	progress := routesProgressWriter()
 	var output string
 	var err error
 	switch {
 	case routesNoCache:
-		output, err = routes.Run(ctx, root, os.Stderr)
+		output, err = routes.Run(ctx, root, progress)
 	case routesRefresh:
-		output, err = routes.Refresh(ctx, root, os.Stderr)
+		output, err = routes.Refresh(ctx, root, progress)
 	default:
-		output, err = routes.Cache(ctx, root, os.Stderr)
+		output, err = routes.Cache(ctx, root, progress)
 	}
 	if err != nil {
 		return fmt.Errorf("fetching routes: %w (hint: try --static for an offline, pure-Go approximation)", err)
@@ -190,6 +192,14 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 	}
 	fmt.Print(filtered)
 	return nil
+}
+
+// Keep stderr available for a single JSON error envelope, even if a cache write fails.
+func routesProgressWriter() io.Writer {
+	if jsonFlag {
+		return io.Discard
+	}
+	return os.Stderr
 }
 
 // parseStaticRoutes reads the route files for `routes --static`.

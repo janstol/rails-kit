@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -28,11 +26,7 @@ func runRoutesCheck(ctx context.Context, cmd *cobra.Command, root string, args [
 	bootError := func(err error) error {
 		return fmt.Errorf("--check needs to boot Rails and run \"bundle exec rails routes\": %w", err)
 	}
-	progress := io.Writer(os.Stderr)
-	if jsonFlag {
-		progress = io.Discard // so that stderr holds one JSON object if the check fails
-	}
-	output, err := routes.Run(ctx, root, progress)
+	output, err := routes.Run(ctx, root, routesProgressWriter())
 	if err != nil {
 		return withWarnings(bootError(err), warnings)
 	}
