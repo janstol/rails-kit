@@ -1,0 +1,20 @@
+{
+  "en.library.books.actions": {
+    "found": true,
+    "value": [
+      "Read",
+      "Borrow"
+    ]
+  },
+  "en.library.books.greeting": {
+    "found": true,
+    "value": "Welcome, %{name}!"
+  },
+  "en.library.books.missing": {
+    "found": false
+  },
+  "en.library.books.title": {
+    "found": true,
+    "value": "All books"
+  }
+}

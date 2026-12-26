@@ -1,0 +1,24 @@
+[
+  {
+    "class": "Book",
+    "superclass": "ActiveRecord::Base",
+    "table": "books",
+    "associations": [
+      [
+        "belongs_to",
+        "writer"
+      ]
+    ]
+  },
+  {
+    "class": "Writer",
+    "superclass": "ActiveRecord::Base",
+    "table": "authors",
+    "associations": [
+      [
+        "has_many",
+        "books"
+      ]
+    ]
+  }
+]

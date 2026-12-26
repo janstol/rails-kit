@@ -1,0 +1,20 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    adapter (1.2.0)
+      core (~> 2.0)
+    adapter (1.2.0-x86_64-linux)
+      core (~> 2.0)
+      native
+    core (2.1.0)
+    native (1.0.0)
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  adapter
+
+BUNDLED WITH
+   4.1.0

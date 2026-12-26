@@ -38,7 +38,7 @@ Malformed input can produce a parse error. Repeated calls should agree on result
 
 ## Rails parser references
 
-The route and schema tests compare parser output with checked-in Rails data offline. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
+The offline reference tests compare routes, schema, inflections, lockfile variants, translations and models with checked-in data from Rails and its dependencies. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
 
 ## Golden files
 

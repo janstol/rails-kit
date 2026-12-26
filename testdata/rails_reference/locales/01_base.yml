@@ -1,0 +1,8 @@
+en:
+  library:
+    books:
+      title: Books
+      greeting: "Welcome, %{name}!"
+      actions:
+        - Read
+        - Borrow
