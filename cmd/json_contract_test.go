@@ -198,6 +198,18 @@ func TestJSONDetailKeepsNullValues(t *testing.T) {
 func runTopLevelForTest(t *testing.T, args []string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 
+	for _, command := range []*cobra.Command{modelCmd, contextCmd, routesCmd} {
+		f := command.Flags().Lookup("strict")
+		reset := func() {
+			if err := f.Value.Set("false"); err != nil {
+				t.Fatal(err)
+			}
+			f.Changed = false
+		}
+		reset()
+		t.Cleanup(reset)
+	}
+
 	prevRootFlag, prevJSONFlag, prevColorFlag := rootFlag, jsonFlag, colorFlag
 	rootFlag, jsonFlag, colorFlag = "", false, "auto"
 	t.Cleanup(func() {
@@ -446,5 +458,16 @@ func TestRuntimeRoutesHumanProgress(t *testing.T) {
 	out, stderr, status = runRoutesCLI(t, root)
 	if status != 0 || out != checkClean || stderr != "" {
 		t.Errorf("cache hit: exit %d, stdout %q, stderr %q", status, out, stderr)
+	}
+}
+
+func assertCheckFailure(t *testing.T, stderr, command, message string) {
+	t.Helper()
+	var envelope jsonErrorEnvelope
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatalf("expected one error envelope: %v\n%s", err, stderr)
+	}
+	if envelope.SchemaVersion != jsonSchemaVersion || envelope.Command != command || envelope.Error != (jsonError{Code: codeCheckFailed, Message: message}) || envelope.Warnings != nil {
+		t.Errorf("unexpected check failure: %s", stderr)
 	}
 }

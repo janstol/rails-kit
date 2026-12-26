@@ -49,21 +49,13 @@ func runRoutesCheck(ctx context.Context, cmd *cobra.Command, root string, args [
 		return withWarnings(routesFilterError(err), warnings)
 	}
 
-	// With --json, a failed check has its warnings only in the report, since stderr holds the JSON error.
-	if !jsonFlag || result.Empty() {
-		printWarnings(cmd, warnings)
-	}
-	if jsonFlag {
-		if err := printJSON(cmd, result, warnings...); err != nil {
-			return err
-		}
-	} else {
-		fmt.Print(formatRoutesComparison(result))
-	}
+	var failure string
 	if !result.Empty() {
-		return coded(codeCheckFailed, fmt.Errorf("static routes differ from Rails: %s", summarizeRoutesComparison(result)))
+		failure = "static routes differ from Rails: " + summarizeRoutesComparison(result)
 	}
-	return nil
+	return printReport(cmd, warnings, failure,
+		func() routes.Comparison { return result },
+		func() string { return formatRoutesComparison(result) })
 }
 
 func formatRoutesComparison(result routes.Comparison) string {

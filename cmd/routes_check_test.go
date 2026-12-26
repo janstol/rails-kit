@@ -192,7 +192,11 @@ func TestRoutesCheckWarnings(t *testing.T) {
 
 	t.Run("no report", func(t *testing.T) {
 		testutil.WriteFakeBundleFailing(t, fakeBundleDir(t), "boom\n", 1)
-		stdout, stderr, _ := runRoutesTopLevel(t, root, "--static", "--check", "--json")
+		stdout, stderr, exit := runRoutesTopLevel(t, root, "--static", "--check", "--json")
+		strictOut, strictErr, strictExit := runRoutesTopLevel(t, root, "--static", "--check", "--strict", "--json")
+		if exit != 1 || strictExit != exit || strictOut != stdout || strictErr != stderr {
+			t.Errorf("strict changed boot failure: %d %q %q", strictExit, strictOut, strictErr)
+		}
 		envelope := decodeWarnings(t, stderr)
 		assertWarningLines(t, envelope.Warnings, "unsupported_route config/routes.rb:4")
 		if stdout != "" || envelope.Error == nil || envelope.Error.Code != codeInternal {
@@ -361,5 +365,54 @@ func TestRoutesJSONIncludesRoutesWithoutVerb(t *testing.T) {
 		if want := `[{"prefix":"any","verb":"","uri_pattern":"/any(.:format)","controller_action":"any#thing"},{"prefix":"blorgh","verb":"","uri_pattern":"/blog","controller_action":"Blorgh::Engine"}]`; string(got) != want {
 			t.Errorf("routes = %s", got)
 		}
+	}
+}
+
+func TestRoutesCheckStrict(t *testing.T) {
+	const skipped = "    [0-9]+\n  /x}\n"
+	const difference = "static routes differ from Rails: 1 only in --static"
+	for _, tc := range []struct{ name, output, reason string }{
+		{"clean", checkClean, ""},
+		{"warning", checkClean + skipped, strictFailure},
+		{"difference", checkHeader + checkUsers, difference},
+		{"both", checkHeader + checkUsers + skipped, difference + "; " + strictFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeCheckRoot(t)
+			testutil.WriteFakeBundle(t, fakeBundleDir(t), tc.output)
+			for _, format := range []string{"text", "json"} {
+				args := []string{"--static", "--check", "--strict"}
+				if format == "json" {
+					args = append(args, "--json")
+				}
+				stdout, stderr, exit := runRoutesTopLevel(t, root, args...)
+				if stdout == "" {
+					t.Fatalf("missing report: %s", stderr)
+				}
+				if tc.reason == "" {
+					want := ""
+					if format == "text" {
+						want = "Running rails routes (this may take a moment)...\n"
+					}
+					if exit != 0 || stderr != want {
+						t.Errorf("exit %d, stderr %q", exit, stderr)
+					}
+					continue
+				}
+				if exit != 1 {
+					t.Errorf("exit %d, want 1", exit)
+				}
+				warned := strings.HasSuffix(tc.output, skipped)
+				if format == "json" {
+					assertCheckFailure(t, stderr, "routes", tc.reason)
+					warnings := decodeWarnings(t, stdout).Warnings
+					if warned && (len(warnings) != 1 || warnings[0]["code"] != warningUnreadableOutput) {
+						t.Errorf("warnings %v", warnings)
+					}
+				} else if !strings.HasSuffix(stderr, "Error: "+tc.reason+"\n") || (warned && strings.Count(stderr, "Warning: ") != 1) {
+					t.Errorf("stderr %q", stderr)
+				}
+			}
+		})
 	}
 }

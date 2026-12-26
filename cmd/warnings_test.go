@@ -329,3 +329,86 @@ func TestWarningsResourceOptionsJSON(t *testing.T) {
 	}
 	assertWarningLines(t, decodeWarnings(t, stdout).Warnings, "unsupported_route config/routes.rb:3")
 }
+
+const strictFailure = "--strict found incomplete parsing results"
+
+func TestStrictReports(t *testing.T) {
+	root := writeWarningsRoot(t, map[string]string{
+		"app/models/order.rb":    "class Order < Purchase\nend\n",
+		"app/models/purchase.rb": "class Purchase < ApplicationRecord\n  X = [1\nend\n",
+		"app/models/user.rb":     "class User < ApplicationRecord\nend\n",
+		"config/routes.rb":       "Rails.application.routes.draw do\n  resources :users\n  concern :bad do\n" + unsupportedMount + "  end\n  concerns :bad\n  concerns :bad\nend\n",
+	})
+	for _, tc := range []struct {
+		name, command, warning string
+		args                   []string
+		exit                   int
+	}{
+		{"clean model", "model", "", []string{"user"}, 0},
+		{"syntax", "model", "syntax_error", []string{"purchase", "--locations"}, 0},
+		{"parent", "model", "syntax_error", []string{"order", "--inherited"}, 0},
+		{"missing model", "model", "", []string{"absent"}, 1},
+		{"optional schema", "context", "", []string{"user", "--only", "schema"}, 0},
+		{"context routes", "context", "unsupported_route", []string{"user"}, 0},
+		{"missing context", "context", "", []string{"absent"}, 1},
+		{"filtered", "routes", "unsupported_route", []string{"--static", "users"}, 0},
+		{"fatal filter", "routes", "", []string{"--static", "absent"}, 1},
+	} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(tc.name+"/"+format, func(t *testing.T) {
+				t.Cleanup(func() { modelInherited, modelLocations = false, false })
+				runCommand := func(args ...string) (string, string, int) {
+					switch tc.command {
+					case "routes":
+						return runRoutesTopLevel(t, root, args...)
+					case "context":
+						return runContext(t, root, args...)
+					default:
+						return runTopLevelForTest(t, append([]string{"model", "--root", root}, args...))
+					}
+				}
+				args := tc.args
+				if format == "json" {
+					args = append(args, "--json")
+				}
+				out, diagnostics, status := runCommand(args...)
+				stdout, stderr, exit := runCommand(append(args, "--strict")...)
+				if status != tc.exit || (out == "") != (status == 1) || stdout != out {
+					t.Fatalf("default (%d) %q %q, strict (%d) %q %q", status, out, diagnostics, exit, stdout, stderr)
+				}
+				if tc.warning == "" {
+					if exit != status || stderr != diagnostics {
+						t.Errorf("exit %d, stderr %q, want %d %q", exit, stderr, status, diagnostics)
+					}
+					return
+				}
+				if exit != 1 || !strings.Contains(diagnostics, "Warning: ") {
+					t.Fatalf("exit %d, default stderr %q", exit, diagnostics)
+				}
+				if format == "json" {
+					assertCheckFailure(t, stderr, tc.command, strictFailure)
+					warnings := decodeWarnings(t, stdout).Warnings
+					if len(warnings) == 0 || warnings[0]["code"] != tc.warning || (tc.warning == "unsupported_route" && len(warnings) != 1) {
+						t.Errorf("warnings: %v", warnings)
+					}
+				} else if stderr != diagnostics+"Error: "+strictFailure+"\n" {
+					t.Errorf("stderr %q", stderr)
+				}
+			})
+		}
+	}
+}
+
+func TestStrictRouteFlags(t *testing.T) {
+	root := writeCheckRoot(t)
+	for _, tc := range []struct {
+		args    []string
+		message string
+	}{
+		{nil, "--strict requires --static"},
+		{[]string{"--static", "--watch"}, "--strict cannot be combined with --watch"},
+	} {
+		stdout, stderr, exit := runRoutesTopLevel(t, root, append([]string{"--strict", "--json"}, tc.args...)...)
+		assertRoutesJSONError(t, stdout, stderr, exit, codeInvalidArgument, tc.message)
+	}
+}

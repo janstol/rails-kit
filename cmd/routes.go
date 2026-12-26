@@ -77,6 +77,8 @@ reads nor writes the cache. Verbs, paths, targets and helper names are
 compared, but not the order of routes, constraints, defaults or the routes
 inside mounted engines. Patterns limit the report.
 
+--strict keeps the static report and exits 1 on parsing warnings, even outside the filter. With --check, skipped Rails output lines also count and the comparison still runs.
+
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
 file under config/routes/ changes, polling mtimes at --watch-interval
 (default 1s). It composes with --static, patterns, and --json. On a TTY the
@@ -92,6 +94,16 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 		}
 		if routesLocations && !routesStatic {
 			return coded(codeInvalidArgument, fmt.Errorf("--locations requires --static"))
+		}
+		strict, err := cmd.Flags().GetBool("strict")
+		if err != nil {
+			return err
+		}
+		if strict && !routesStatic {
+			return coded(codeInvalidArgument, errors.New("--strict requires --static"))
+		}
+		if strict && routesWatch {
+			return coded(codeInvalidArgument, errors.New("--strict cannot be combined with --watch"))
 		}
 		if routesCheck {
 			switch {
@@ -136,19 +148,19 @@ func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []stri
 				return withWarnings(routesFilterError(err), warnings)
 			}
 		}
-		printWarnings(cmd, warnings)
-		if jsonFlag {
-			if entries == nil {
-				entries = []routes.RouteEntry{}
-			}
-			return printJSON(cmd, routesJSON{Routes: entries}, warnings...)
-		}
-		if routesLocations {
-			fmt.Print(routes.FormatTableWithLocations(entries))
-		} else {
-			fmt.Print(routes.FormatTable(entries))
-		}
-		return nil
+		return printReport(cmd, warnings, "",
+			func() routesJSON {
+				if entries == nil {
+					entries = []routes.RouteEntry{}
+				}
+				return routesJSON{Routes: entries}
+			},
+			func() string {
+				if routesLocations {
+					return routes.FormatTableWithLocations(entries)
+				}
+				return routes.FormatTable(entries)
+			})
 	}
 
 	progress := routesProgressWriter()
@@ -282,6 +294,7 @@ func runRoutesWatch(ctx context.Context, cmd *cobra.Command, root string, args [
 
 func init() {
 	rootCmd.AddCommand(routesCmd)
+	routesCmd.Flags().Bool("strict", false, "Exit 1 after reporting parsing warnings (requires --static, incompatible with --watch)")
 	routesCmd.Flags().BoolVar(&routesRefresh, "refresh", false, "Force cache regeneration")
 	routesCmd.Flags().BoolVar(&routesNoCache, "no-cache", false, "Skip cache entirely (don't read or write)")
 	routesCmd.Flags().BoolVar(&routesStatic, "static", false, "Parse config/routes.rb directly (offline, pure Go, approximate)")

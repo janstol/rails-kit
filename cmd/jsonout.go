@@ -141,6 +141,48 @@ func formatWarnings(warnings []jsonWarning) string {
 	return sb.String()
 }
 
+func hasPartialResult(warnings []jsonWarning) bool {
+	for _, w := range warnings {
+		switch w.Code {
+		case warningSyntaxError, warningUnsupportedRoute, warningUnreadableOutput:
+			return true
+		}
+	}
+	return false
+}
+
+// printReport renders only the requested format. A completed check can fail while keeping the report on stdout.
+func printReport[T any](cmd *cobra.Command, warnings []jsonWarning, failure string, data func() T, render func() string) error {
+	strict, err := cmd.Flags().GetBool("strict")
+	if err != nil {
+		return err
+	}
+	if strict && hasPartialResult(warnings) {
+		if failure != "" {
+			failure += "; "
+		}
+		failure += "--strict found incomplete parsing results"
+	}
+	if jsonFlag {
+		if err := printJSON(cmd, data(), warnings...); err != nil {
+			return err
+		}
+	} else if _, err := fmt.Fprint(cmd.OutOrStdout(), render()); err != nil {
+		return err
+	}
+
+	// A failed JSON report already contains the warnings. Keep stderr for a single error envelope.
+	if !jsonFlag || failure == "" {
+		if _, err := fmt.Fprint(cmd.ErrOrStderr(), formatWarnings(warnings)); err != nil {
+			return err
+		}
+	}
+	if failure != "" {
+		return coded(codeCheckFailed, errors.New(failure))
+	}
+	return nil
+}
+
 // printWarnings writes warnings to stderr as text, with --json too. Call it only once the command can no longer fail, and use withWarnings before that.
 func printWarnings(cmd *cobra.Command, warnings []jsonWarning) {
 	_, _ = fmt.Fprint(cmd.ErrOrStderr(), formatWarnings(warnings))

@@ -81,7 +81,11 @@ Different helpers (1):
 Not compared: 26 routes added by Rails itself (Active Storage, Action Mailbox, Turbo).
 ```
 
-If nothing differs, it prints `Static routes match Rails (17 routes).` and exits with status 0. Differences exit with status 1, and so does every failure, for example when Rails does not boot. Use the [error code](json.md#error-codes) of `--json` to tell them apart: it is `check_failed` only for differences.
+By default, if nothing differs, it prints `Static routes match Rails (17 routes).` and exits with status 0. Differences exit with status 1, and so does every failure, for example when Rails does not boot. Use the [error code](json.md#error-codes) of `--json` to tell them apart: differences produce `check_failed`.
+
+Use `rails-kit routes --static --strict` to exit 1 on Ruby syntax errors or unsupported route warnings while keeping the route list. Warnings from drawn files and concerns count even when patterns narrow the output. This option cannot run with `--watch`.
+
+With `--strict --check`, the comparison still runs. Skipped lines in the Rails table also count as warnings. Differences, warnings or both produce one `check_failed` error and keep the comparison on stdout. Fatal errors such as a failed boot or an invalid filter take precedence and leave stdout empty.
 
 - Verbs, paths, targets and helper names are compared. Different spellings of the same route are equal, such as `GET|POST` and two routes with one verb each, or `/(:locale)/books` and `(/:locale)/books`. `(.:format)` is ignored.
 - Helper names are compared per path, because the row that shows the name can differ. A name that belongs to a missing route is not reported again.
@@ -112,8 +116,8 @@ Static output is an approximation, not a replacement for `rails routes`. The par
 - dynamic, callable, block, or option-hash redirects
 - request, object, block, resource-level, and other unsupported constraints
 
-Conditional mounts are retained with warnings because conditions are not evaluated. Unsupported or partially modeled DSL emits source-specific warnings on stderr while successfully parsed routes remain on stdout, including in JSON mode. Invalid, unreadable, unsafe, cyclic, or missing drawn files and concerns also produce warnings, and so do Ruby syntax errors, which can hide all routes after them.
+Conditional mounts are retained with warnings because conditions are not evaluated. By default, unsupported or partially modeled DSL emits source-specific warnings on stderr while successfully parsed routes remain on stdout, including in JSON mode. Invalid, unreadable, unsafe, cyclic, or missing drawn files and concerns also produce warnings, and so do Ruby syntax errors, which can hide all routes after them.
 
-With `--json`, the same warnings are also in the `warnings` array of the output, with their file and line. See [JSON output](json.md#warnings).
+With `--json`, the same warnings are also in the `warnings` array of the output, with their file and line. When a check fails, only the stdout report contains warnings and stderr contains one error object. See [JSON output](json.md#warnings).
 
 To see what is missing or different in your app, use [`--check`](#comparing-with-rails), which boots Rails. Use runtime `rails-kit routes` when exact route output is required for CI, production audits, or behavior that depends on executable application code.

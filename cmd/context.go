@@ -98,13 +98,9 @@ sections: model, schema, routes, related.`,
 			warnings = append(warnings, syntaxWarnings(root, parent.Path, parent.ParseErrors)...)
 		}
 		warnings = append(warnings, routeWarnings(root, c.RouteSyntaxErrors, c.RouteWarnings)...)
-		printWarnings(cmd, warnings)
-
-		if jsonFlag {
-			return printJSON(cmd, newContextJSON(c, selected), warnings...)
-		}
-		fmt.Print(formatContext(c, selected, stdoutStyler()))
-		return nil
+		return printReport(cmd, warnings, "",
+			func() contextJSON { return newContextJSON(c, selected) },
+			func() string { return formatContext(c, selected, stdoutStyler()) })
 	},
 }
 
@@ -243,6 +239,7 @@ func completeContextSections(_ *cobra.Command, _ []string, toComplete string) ([
 
 func init() {
 	rootCmd.AddCommand(contextCmd)
+	contextCmd.Flags().Bool("strict", false, "Exit 1 on model or route parsing warnings. Unavailable sections alone are allowed")
 	contextCmd.Flags().StringSliceVar(&contextOnly, "only", nil, "Sections to show, separated by commas: model, schema, routes, related (default all)")
 	if err := contextCmd.RegisterFlagCompletionFunc("only", completeContextSections); err != nil {
 		panic(err)

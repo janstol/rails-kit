@@ -19,7 +19,7 @@ empty, and exits with status 1:
 { "schema_version": 1, "command": "model", "error": { "code": "not_found", "message": "model \"nope\" not found" } }
 ```
 
-**Exception:** when `doctor` finds blocking errors or a check requested with `--check` finds problems, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
+**Exception:** when `doctor` finds blocking errors, `--check` finds problems or `--strict` detects partial parsing, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
 
 `command` is the invoked subcommand's name (e.g. `model`, `schema`, `gem` — not `rails-kit`).
 
@@ -62,7 +62,7 @@ rather than a fabricated taxonomy.
 | `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous, or a `routes` filter matched nothing; for named lookups, the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Wrong number of arguments, or conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
-| `check_failed` | `doctor` or a `--check` invocation found blocking problems; the report is on stdout |
+| `check_failed` | `doctor`, `--check` or `--strict` found a problem and kept the report on stdout |
 | `internal` | Fallback for any error not covered above |
 
 ## Warnings
@@ -96,9 +96,11 @@ When rails-kit could not read part of the source, the command still succeeds wit
 | `unsupported_schema` | `schema --diff` skipped a statement in `schema.rb` whose table name is not a plain string, so changes to that table are missing. Or `schema --references` skipped such a statement or a foreign key with computed names, or could not find the column of a foreign key |
 | `unreadable_output` | `routes --static --check` skipped lines in the output of `rails routes` that are not routes. Has no `location` |
 
-Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
+By default, warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
-On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When `doctor` finds blocking errors or `routes --static --check` finds differences, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
+With `model --strict`, `context --strict` and `routes --static --strict`, any `syntax_error`, `unsupported_route` or `unreadable_output` warning causes exit 1 with `check_failed`. This includes warnings from inherited and included files. Missing optional context sections and inference notes alone do not fail the check. With `--check`, differences and parsing warnings share one error. Fatal errors keep their original code.
+
+On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When the error code is `check_failed`, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
 
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 

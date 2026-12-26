@@ -100,12 +100,12 @@ func runModelInherited(cmd *cobra.Command, root string, cfg config.Config, model
 	for _, file := range result.Files {
 		warnings = append(warnings, syntaxWarnings(root, file.Path, file.ParseErrors)...)
 	}
-	printWarnings(cmd, warnings)
+	return printReport(cmd, warnings, "",
+		func() inheritedModelJSON { return newInheritedModelJSON(result) },
+		func() string { return model.FormatInherited(result, modelLocations, stdoutStyler()) })
+}
 
-	if !jsonFlag {
-		fmt.Print(model.FormatInherited(result, modelLocations, stdoutStyler()))
-		return nil
-	}
+func newInheritedModelJSON(result *model.Inherited) inheritedModelJSON {
 	out := inheritedModelJSON{
 		modelJSON:  newModelJSONForFlags(result.Model),
 		Inherited:  make([]sourceJSON, 0, len(result.Sources)),
@@ -117,7 +117,7 @@ func runModelInherited(cmd *cobra.Command, root string, cfg config.Config, model
 	for _, u := range result.Unresolved {
 		out.Unresolved = append(out.Unresolved, unresolvedJSON(u))
 	}
-	return printJSON(cmd, out, warnings...)
+	return out
 }
 
 var modelCmd = &cobra.Command{
@@ -161,24 +161,20 @@ in the project, such as a parent from a gem.`,
 			return fmt.Errorf("parsing model: %w", err)
 		}
 		warnings := syntaxWarnings(root, modelPath, summary.ParseErrors)
-		printWarnings(cmd, warnings)
-
-		if jsonFlag {
-			return printJSON(cmd, newModelJSONForFlags(summary), warnings...)
-		}
-
-		if modelLocations {
-			fmt.Print(model.FormatWithLocations(summary, stdoutStyler()))
-			return nil
-		}
-
-		fmt.Print(model.Format(summary, stdoutStyler()))
-		return nil
+		return printReport(cmd, warnings, "",
+			func() modelJSON { return newModelJSONForFlags(summary) },
+			func() string {
+				if modelLocations {
+					return model.FormatWithLocations(summary, stdoutStyler())
+				}
+				return model.Format(summary, stdoutStyler())
+			})
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(modelCmd)
+	modelCmd.Flags().Bool("strict", false, "Exit 1 after reporting syntax warnings, including those from --inherited")
 	modelCmd.Flags().BoolVar(&modelLocations, "locations", false, "Show line numbers and list methods")
 	modelCmd.Flags().BoolVar(&modelInherited, "inherited", false, "Include declarations from parent classes and concerns")
 }

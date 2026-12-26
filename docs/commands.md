@@ -4,7 +4,9 @@ All commands auto-detect the Rails root by walking up from the current directory
 
 ## JSON output
 
-Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. If the result may be incomplete, because of a Ruby syntax error or a route or schema statement that was skipped, the envelope also has a `warnings` array with a code, message, file and line for each problem. The same warnings go to stderr as text. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
+With `--json`, stdout carries a report with `schema_version`, `command` and `data`. The shape of `data` depends on the command and mode, regardless of result count. Fatal errors leave stdout empty and write an error object to stderr. A completed check that fails keeps the report and writes a separate `check_failed` error to stderr. See the [JSON contract](json.md) for payloads and warning codes.
+
+Use `--strict` with `model`, `context` or `routes --static` to keep partial results and exit 1 on parsing warnings. By default these warnings leave the exit status unchanged. In text mode, stderr lists the warnings followed by the reason for failure. With `--json`, a failed check lists warnings only in the stdout report.
 
 ## `doctor`
 
@@ -110,6 +112,7 @@ rails-kit routes --no-cache
 rails-kit routes --static
 rails-kit routes --static --locations
 rails-kit routes --static --check
+rails-kit routes --static --strict
 rails-kit routes --json
 rails-kit routes --watch
 rails-kit routes --static --watch
@@ -121,6 +124,8 @@ The default command runs `bundle exec rails routes` and caches output separately
 `--static` reads route files without Ruby, Bundler, or a Rails boot (except with `--check`). It is fast but approximate and cannot be combined with `--refresh` or `--no-cache`. See [Static Routes](static-routes.md) for supported DSL forms and limitations.
 
 `--locations` adds a last column with the file and line that declares each route, such as `config/routes/admin.rb:1`. It requires `--static`, because `rails routes` does not print source lines in its table. See [Locations](static-routes.md#locations).
+
+`--strict` requires `--static` and cannot run with `--watch`. Warnings count even outside the route filter. With `--check`, the comparison still runs and skipped lines from Rails also count.
 
 `--check` compares the static result with Rails and exits with status 1 if verbs, paths, targets or helper names differ. It requires `--static`, but unlike the rest of `--static` it needs an app that can boot, because it runs `bundle exec rails routes`. It ignores the cache and cannot be combined with `--locations` or `--watch`. Patterns limit the report. See [Comparing with Rails](static-routes.md#comparing-with-rails).
 
@@ -194,10 +199,11 @@ rails-kit model order_item
 rails-kit model app/models/user.rb
 rails-kit model user --locations
 rails-kit model user --inherited
+rails-kit model user --inherited --strict
 rails-kit model user --json
 ```
 
-Summarizes the class, parent, custom table name, concerns, associations, validations, scopes, callbacks, enums, and delegates. Parsing is static, AST-backed by Prism, and intentionally compact. Recoverable Ruby syntax errors produce line-specific warnings on stderr while successfully recovered fields remain on stdout, including in JSON mode.
+Summarizes the class, parent, custom table name, concerns, associations, validations, scopes, callbacks, enums, and delegates. Parsing is static, AST-backed by Prism, and intentionally compact. Recoverable Ruby syntax errors leave recovered fields on stdout. With `--strict`, syntax warnings also cause exit 1, including warnings from parent classes and concerns read with `--inherited`.
 
 When no model has the exact name given, a plural name (a table name such as `users` or `order_items`, or `Admin::Dashboards`) falls back to the singular model, using the built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md) first and then the default rules of Rails. A model whose own name is plural still resolves to itself, and `.rb` paths are never rewritten.
 
@@ -275,6 +281,7 @@ rails-kit context user
 rails-kit context Admin::Order
 rails-kit context user --only schema,routes
 rails-kit context user --json
+rails-kit context user --only model,schema --strict
 ```
 
 Combines `model`, the model's table from `schema`, its routes from `routes --static`, and `related` in one call. It reads files only: Rails is not booted and the routes cache is neither read nor written. Names work as in `model`. `--only` limits the output to some of `model`, `schema`, `routes` and `related`.
@@ -285,7 +292,7 @@ Except for a table name set in the model, tables, routes and files are matched b
 - **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply.
 - **Related files:** as in `related`. Formers and services are matched by a part of their name and marked as partial matches.
 
-If a section can't be filled, for example because there is no schema file, the output says why and the exit status is still 0. An unknown model is an error. Ruby syntax errors in the model, its parent models or the routes files, and routes that could not be read, produce warnings on stderr.
+An unknown model is an error. Missing optional sections such as an unavailable schema, inferred matches and omitted sections alone leave the exit status at 0. With `--strict`, syntax errors in the model, its parents or route files and unsupported routes cause exit 1. Only warnings from files actually read count. For example, `--only schema` skips route parsing but still reads the model.
 
 ## `skeleton`
 
