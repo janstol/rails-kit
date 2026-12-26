@@ -156,6 +156,11 @@ func TestContextErrors(t *testing.T) {
 		{[]string{"order", "--only=tables"}, codeInvalidArgument, `invalid --only value "tables" (use model, schema, routes, related)`},
 		{[]string{"order", "--only="}, codeInvalidArgument, `invalid --only value ""`},
 		{[]string{"order", "--only=model,"}, codeInvalidArgument, `invalid --only value ""`},
+		{[]string{"users#"}, codeInvalidArgument, "controller#action"},
+		{[]string{"../users#update"}, codeInvalidArgument, "controller#action"},
+		{[]string{"users#update"}, codeNotFound, "users#update"},
+		{[]string{"app/controllers/orders_controller.rb"}, codeNotFound, "orders_controller.rb"},
+		{[]string{"app/services/orders/create.rb"}, codeNotFound, "orders/create.rb"},
 		{[]string{"ordr"}, codeNotFound, "resolving model: model file not found for 'ordr'; did you mean 'order'?"},
 	} {
 		stdout, stderr, exitCode := runContext(t, root, append(tt.args, "--json")...)
@@ -174,8 +179,10 @@ func TestContextStaysOffline(t *testing.T) {
 	testutil.WriteFakeBundleEditing(t, binDir, marker, "called", "")
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if _, stderr, exitCode := runContext(t, root, "order"); exitCode != 0 {
-		t.Fatalf("exit = %d, stderr = %q", exitCode, stderr)
+	for _, target := range []string{"order", "orders#update"} {
+		if _, stderr, exitCode := runContext(t, root, target); exitCode != 0 {
+			t.Fatalf("exit = %d, stderr = %q", exitCode, stderr)
+		}
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("bundle was called")
@@ -231,5 +238,83 @@ end`
 	}
 	if got := contextData(t, stdout).Model; !reflect.DeepEqual(got, &data) {
 		t.Errorf("context model = %+v, want %+v", got, data)
+	}
+}
+
+func TestContextTargets(t *testing.T) {
+	const controller = "app/controllers/admin/users_controller.rb"
+	const service = "app/services/users/create.rb"
+	root := writeContextRoot(t, map[string]string{
+		controller:           "class Admin::UsersController; end",
+		"app/models/user.rb": "class User; end",
+		service:              "",
+		"db/schema.rb":       "  create_table \"users\" do |t|\n  end\n",
+		"config/routes.rb":   "Rails.application.routes.draw do\n resources :users\n namespace :admin do\n resources :users\n end\nend",
+	})
+	for target, kind := range map[string]string{controller: "controller", service: "service", "users#update": "action"} {
+		stdout, stderr, exit := runContext(t, root, target, "--json")
+		if exit != 0 || stderr != "" {
+			t.Fatalf("%s: %d %s", target, exit, stderr)
+		}
+		data := contextData(t, stdout)
+		if data.Input == nil || data.Input.Kind != kind || data.Input.Target != target || !data.Input.ModelInferred || data.Name != "user" || data.Model == nil || data.Schema == nil || data.Schema.Table != "users" || data.Routes == nil || data.Routes.Inferred != (kind == "service") || data.Related == nil || len(data.Unavailable) != 0 {
+			t.Fatal(stdout)
+		}
+		if kind == "service" && len(data.Routes.Routes) <= 1 {
+			t.Fatal(stdout)
+		}
+		for _, category := range data.Related.Categories {
+			for _, file := range category.Files {
+				if file == target {
+					t.Fatal(stdout)
+				}
+			}
+		}
+	}
+	stdout, stderr, exit := runContext(t, root, "users#update", "--only=routes")
+	if exit != 0 || stderr != "" || !strings.HasPrefix(stdout, "users#update (inferred model: user)\n\nRoutes: users (exact target, static approximation)\n") || strings.Count(stdout, "users#update") != 3 {
+		t.Fatalf("%d %q %q", exit, stdout, stderr)
+	}
+}
+
+func TestContextActionIsolation(t *testing.T) {
+	root := writeContextRoot(t, map[string]string{
+		"app/controllers/users_controller.rb": "class UsersController\n def show; end\nend",
+	})
+	stdout, stderr, exit := runContext(t, root, "users#show", "--strict", "--json")
+	if exit != 0 || stderr != "" {
+		t.Fatalf("%d %s", exit, stderr)
+	}
+	data := contextData(t, stdout)
+	if data.Name != "users#show" || data.Model != nil || len(data.Unavailable) != 4 || data.Unavailable[2].Reason != "config/routes.rb not found" {
+		t.Fatal(stdout)
+	}
+	testutil.WriteFile(t, filepath.Join(root, "app/models/user.rb"), "class User <")
+	testutil.WriteFile(t, filepath.Join(root, "config/routes.rb"), "Rails.application.routes.draw do\n resources :users\nend")
+	stdout, stderr, exit = runContext(t, root, "users#update", "--only=routes", "--strict", "--json")
+	if exit != 0 || stderr != "" {
+		t.Fatalf("%d %s", exit, stderr)
+	}
+	data = contextData(t, stdout)
+	if data.Model != nil || data.Routes == nil || len(data.Unavailable) != 0 {
+		t.Fatal(stdout)
+	}
+}
+
+func TestContextRouteOnlyEvidence(t *testing.T) {
+	root := writeContextRoot(t, map[string]string{
+		"config/routes.rb": "Rails.application.routes.draw do\n resources :orders\n get dynamic_path, to: 'orders#show'\nend",
+	})
+	stdout, stderr, exit := runContext(t, root, "orders#update", "--only=model", "--strict", "--json")
+	if exit != 0 || stderr != "" {
+		t.Fatalf("%d %s", exit, stderr)
+	}
+	data := contextData(t, stdout)
+	if data.Model == nil || data.Routes != nil || data.Schema != nil || data.Related != nil || len(data.Unavailable) != 0 || strings.Contains(stdout, `"warnings"`) {
+		t.Fatal(stdout)
+	}
+	stdout, stderr, exit = runContext(t, root, "orders#update", "--only=routes", "--strict", "--json")
+	if exit != 1 || !strings.Contains(stdout, "unsupported_route") || jsonErrorOf(t, stderr).Code != codeCheckFailed {
+		t.Fatalf("%d %s %s", exit, stdout, stderr)
 	}
 }

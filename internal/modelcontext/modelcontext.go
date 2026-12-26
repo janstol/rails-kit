@@ -1,4 +1,4 @@
-// Package modelcontext collects what the project files say about one model: its structure, table, routes and related files.
+// Package modelcontext collects model, schema, route and related file information from offline project files.
 package modelcontext
 
 import (
@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/janstol/rails-kit/internal/config"
@@ -31,10 +32,11 @@ var Sections = []string{SectionModel, SectionSchema, SectionRoutes, SectionRelat
 
 // Context is the collected information. Schema and Routes are nil when the section was not selected or is unavailable. Unavailable is never nil.
 type Context struct {
-	Name              string // model name derived from its path, such as "admin/order"
+	Input             *Input
+	Name              string // resolved model or normalized subject
 	ModelPath         string
-	Model             *model.Summary // always set
-	Parents           []model.File   // other files read to find the table of a parent model
+	Model             *model.Summary
+	Parents           []model.File // other files read to find the table of a parent model
 	Schema            *Schema
 	Routes            *Routes
 	Related           []related.Category // without the model file itself
@@ -50,9 +52,10 @@ type Schema struct {
 	Definition string
 }
 
-// Routes holds the routes of the controller named after the model.
+// Routes holds static routes for the selected controller or action.
 type Routes struct {
 	Controller string
+	Inferred   bool
 	Entries    []routes.RouteEntry
 }
 
@@ -65,41 +68,67 @@ type Unavailable struct {
 // ErrModelNotFound wraps errors about a model name that does not resolve to a file.
 var ErrModelNotFound = errors.New("resolving model")
 
-// Collect resolves input to a model and gathers the selected sections from files only. A section that can't be filled is listed in Unavailable; only a missing or unreadable model is an error.
+// Collect gathers only selected sections, plus the evidence needed to validate the input.
 func Collect(root string, cfg config.Config, input string, selected map[string]bool) (*Context, error) {
 	p := pluralize.New(cfg.Plurals)
-	modelPath, err := model.ResolveName(root, cfg.ModelsPath, input, p)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrModelNotFound, err)
-	}
-	name, err := modelName(config.ResolvePath(root, cfg.ModelsPath), modelPath)
+	in, err := resolveInput(root, cfg, input, p)
 	if err != nil {
 		return nil, err
 	}
-	summary, err := model.Parse(modelPath, root, cfg.ModelsPath)
-	if err != nil {
-		return nil, fmt.Errorf("parsing model: %w", err)
+	c := &Context{Input: in.Input, Name: in.name, ModelPath: in.modelPath, Unavailable: []Unavailable{}}
+	if c.Name == "" {
+		c.Name = in.subject
 	}
-
-	c := &Context{Name: name, ModelPath: modelPath, Model: summary, Unavailable: []Unavailable{}}
-	plural := p.Pluralize(path.Base(name))
-
-	if selected[SectionSchema] {
-		if err := c.collectSchema(root, cfg, p); err != nil {
-			c.unavailable(SectionSchema, err)
+	if in.modelErr == nil && (in.Input == nil || selected[SectionModel] || selected[SectionSchema]) {
+		c.Model, err = model.Parse(in.modelPath, root, cfg.ModelsPath)
+		if err != nil {
+			if in.Input == nil {
+				return nil, fmt.Errorf("parsing model: %w", err)
+			}
+			in.modelErr = fmt.Errorf("parsing model: %w", err)
 		}
 	}
-	if selected[SectionRoutes] {
-		if err := c.collectRoutes(root, p, path.Join(path.Dir(name), plural)); err != nil {
-			c.unavailable(SectionRoutes, err)
+	for _, section := range Sections {
+		if !selected[section] {
+			continue
+		}
+		needsModel := section != SectionRoutes || in.controller == ""
+		if needsModel && in.modelErr != nil {
+			c.unavailable(section, in.modelErr)
+			continue
+		}
+		var sectionErr error
+		switch section {
+		case SectionSchema:
+			sectionErr = c.collectSchema(root, cfg, p)
+		case SectionRoutes:
+			sectionErr = c.collectRoutes(root, p, in)
+		case SectionRelated:
+			sectionErr = c.collectRelated(root, cfg, p.Pluralize(path.Base(in.name)), in)
+		}
+		if sectionErr != nil {
+			c.unavailable(section, sectionErr)
 		}
 	}
-	if selected[SectionRelated] {
-		if err := c.collectRelated(root, cfg, plural); err != nil {
-			c.unavailable(SectionRelated, err)
-		}
+	if in.action != "" && !c.matchesAction(root, cfg, p, in, selected[SectionRoutes]) {
+		return nil, fmt.Errorf("%w: %s", ErrInputNotFound, input)
 	}
 	return c, nil
+}
+
+func (c *Context) matchesAction(root string, cfg config.Config, p *pluralize.Pluralizer, in resolvedInput, routesSelected bool) bool {
+	if c.Routes != nil && len(c.Routes.Entries) > 0 {
+		return true
+	}
+	if in.hasAction(root, cfg) {
+		return true
+	}
+	if routesSelected {
+		return false
+	}
+	// A route alone can establish the action. Keep validation-only diagnostics out of the report.
+	var evidence Context
+	return evidence.collectRoutes(root, p, in) == nil && len(evidence.Routes.Entries) > 0
 }
 
 func (c *Context) unavailable(section string, err error) {
@@ -154,7 +183,7 @@ func (c *Context) collectSchema(root string, cfg config.Config, p *pluralize.Plu
 	return nil
 }
 
-func (c *Context) collectRoutes(root string, p *pluralize.Pluralizer, controller string) error {
+func (c *Context) collectRoutes(root string, p *pluralize.Pluralizer, in resolvedInput) error {
 	routesPath := filepath.Join(root, "config", "routes.rb")
 	if _, err := os.Stat(routesPath); errors.Is(err, fs.ErrNotExist) {
 		return errors.New("config/routes.rb not found")
@@ -165,23 +194,27 @@ func (c *Context) collectRoutes(root string, p *pluralize.Pluralizer, controller
 	}
 
 	c.RouteSyntaxErrors, c.RouteWarnings = parsed.SyntaxErrors, parsed.Warnings
-	c.Routes = &Routes{Controller: controller, Entries: []routes.RouteEntry{}}
+	c.Routes = &Routes{Controller: in.controller, Inferred: in.Input == nil || in.Kind == "service", Entries: []routes.RouteEntry{}}
 	for _, entry := range parsed.Entries {
-		if target, _, ok := strings.Cut(entry.ControllerAction, "#"); ok && target == controller {
+		// Rails inspector appends constraints to the displayed target.
+		endpoint, _, _ := strings.Cut(entry.ControllerAction, " {")
+		target, action, ok := strings.Cut(endpoint, "#")
+		if ok && target == in.controller && (in.action == "" || action == in.action) {
 			c.Routes.Entries = append(c.Routes.Entries, entry)
 		}
 	}
 	return nil
 }
 
-func (c *Context) collectRelated(root string, cfg config.Config, plural string) error {
-	categories, err := related.Find(root, cfg, c.Name, plural)
+func (c *Context) collectRelated(root string, cfg config.Config, plural string, in resolvedInput) error {
+	categories, err := related.FindForController(root, cfg, c.Name, plural, in.controller)
 	if err != nil {
 		return err
 	}
 	c.Related = []related.Category{}
 	for _, category := range categories {
-		if category.Label != "Model" {
+		category.Files = slices.DeleteFunc(category.Files, func(file string) bool { return file == in.subject })
+		if category.Label != "Model" && len(category.Files) > 0 {
 			c.Related = append(c.Related, category)
 		}
 	}

@@ -19,6 +19,7 @@ import (
 var contextOnly []string
 
 type contextJSON struct {
+	Input       *modelcontext.Input      `json:"input,omitempty"`
 	Name        string                   `json:"name"`
 	Model       *modelJSON               `json:"model,omitempty"`
 	Schema      *contextSchemaJSON       `json:"schema,omitempty"`
@@ -58,22 +59,17 @@ type contextUnavailableJSON struct {
 }
 
 var contextCmd = &cobra.Command{
-	Use:   "context <name>",
-	Short: "Model structure, table, routes and related files in one view",
-	Long: `Summarize everything the project files say about a model: its structure, table
-definition, routes and related files. Nothing is executed: Rails is not booted
-and routes are parsed as with "routes --static".
+	Use:   "context <target>",
+	Short: "Show model, schema, routes and related files for a model, controller, action or service",
+	Long: `Read project files offline. Accepts model names, constants, plurals and paths, controller and service files, or an exact controller#action.
 
-The name works as in "model": user, order_item, Admin::Order, a plural name or
-a file path ending in .rb.
+Controller paths select all their static routes. An action selects every matching verb and path. Service files suggest a model by name or enclosing resource. Ambiguous model matches leave dependent sections unavailable.
 
-Only a table name set in the model is certain. Other tables, routes and files
-are matched by name and marked as inferred. Routes and files are matched in the
-model's own namespace only.
-
-A section that can't be filled, for example because there is no schema file, is
-reported as not available and the exit status stays 0. Use --only to choose
-sections: model, schema, routes, related.`,
+Use --only to select model, schema, routes or related. Unavailable sections alone leave the exit status at 0.`,
+	Example: `  rails-kit context Admin::Order
+  rails-kit context app/controllers/admin/users_controller.rb
+  rails-kit context 'users#update' --only routes
+  rails-kit context app/services/users/create.rb`,
 	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -88,12 +84,18 @@ sections: model, schema, routes, related.`,
 
 		c, err := modelcontext.Collect(root, cfg, args[0], selected)
 		if err != nil {
-			if errors.Is(err, modelcontext.ErrModelNotFound) {
+			if errors.Is(err, modelcontext.ErrInvalidAction) {
+				return coded(codeInvalidArgument, err)
+			}
+			if errors.Is(err, modelcontext.ErrModelNotFound) || errors.Is(err, modelcontext.ErrInputNotFound) {
 				return coded(codeNotFound, err)
 			}
 			return err
 		}
-		warnings := syntaxWarnings(root, c.ModelPath, c.Model.ParseErrors)
+		var warnings []jsonWarning
+		if c.Model != nil {
+			warnings = syntaxWarnings(root, c.ModelPath, c.Model.ParseErrors)
+		}
 		for _, parent := range c.Parents {
 			warnings = append(warnings, syntaxWarnings(root, parent.Path, parent.ParseErrors)...)
 		}
@@ -125,8 +127,8 @@ func contextSections(cmd *cobra.Command) (map[string]bool, error) {
 }
 
 func newContextJSON(c *modelcontext.Context, selected map[string]bool) contextJSON {
-	out := contextJSON{Name: c.Name, Unavailable: make([]contextUnavailableJSON, len(c.Unavailable))}
-	if selected[modelcontext.SectionModel] {
+	out := contextJSON{Input: c.Input, Name: c.Name, Unavailable: make([]contextUnavailableJSON, len(c.Unavailable))}
+	if selected[modelcontext.SectionModel] && c.Model != nil {
 		m := newModelJSON(c.Model)
 		out.Model = &m
 	}
@@ -140,7 +142,7 @@ func newContextJSON(c *modelcontext.Context, selected map[string]bool) contextJS
 		}
 	}
 	if c.Routes != nil {
-		out.Routes = &contextRoutesJSON{Controller: c.Routes.Controller, Inferred: true, Routes: c.Routes.Entries}
+		out.Routes = &contextRoutesJSON{Controller: c.Routes.Controller, Inferred: c.Routes.Inferred, Routes: c.Routes.Entries}
 	}
 	if c.Related != nil {
 		out.Related = &contextRelatedJSON{Categories: make([]contextCategoryJSON, len(c.Related))}
@@ -157,7 +159,7 @@ func newContextJSON(c *modelcontext.Context, selected map[string]bool) contextJS
 // formatContext starts with the output of the model command, or only its title when that section is not selected, followed by the other sections.
 func formatContext(c *modelcontext.Context, selected map[string]bool, st term.Styler) string {
 	summary := c.Model
-	if !selected[modelcontext.SectionModel] {
+	if summary != nil && !selected[modelcontext.SectionModel] {
 		summary = &model.Summary{ClassName: summary.ClassName, ParentClass: summary.ParentClass, RelPath: summary.RelPath}
 	}
 
@@ -173,6 +175,18 @@ func formatContext(c *modelcontext.Context, selected map[string]bool, st term.St
 		}
 	}
 
+	var header string
+	if c.Input != nil {
+		header = st.Bold(c.Input.Target)
+		if c.Input.ModelInferred {
+			header += st.Dim(" (inferred model: " + c.Name + ")")
+		}
+		header += "\n\n"
+	}
+	if summary != nil && (c.Input == nil || selected[modelcontext.SectionModel]) {
+		header += model.Format(summary, st)
+	}
+	addUnavailable("Model", modelcontext.SectionModel)
 	if c.Schema != nil {
 		add("Schema: "+c.Schema.Name, tableNote(c.Schema.Table), schema.Highlight(c.Schema.Path, c.Schema.Definition, st))
 	}
@@ -182,14 +196,18 @@ func formatContext(c *modelcontext.Context, selected map[string]bool, st term.St
 		if len(c.Routes.Entries) > 0 {
 			body = routes.FormatTable(c.Routes.Entries)
 		}
-		add("Routes: "+c.Routes.Controller, "inferred from the controller name, static approximation", body)
+		note := "exact target, static approximation"
+		if c.Routes.Inferred {
+			note = "inferred from the controller name, static approximation"
+		}
+		add("Routes: "+c.Routes.Controller, note, body)
 	}
 	addUnavailable("Routes", modelcontext.SectionRoutes)
 	if c.Related != nil {
 		add("Related files", "inferred from file names", formatRelated(c.Related))
 	}
 	addUnavailable("Related files", modelcontext.SectionRelated)
-	return model.Format(summary, st) + strings.Join(sections, "\n")
+	return header + strings.Join(sections, "\n")
 }
 
 func tableNote(table modelcontext.Table) string {

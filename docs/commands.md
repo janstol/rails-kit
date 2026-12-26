@@ -279,6 +279,9 @@ Constants are looked up like in Ruby, so `class Admin::Order < Base` uses `::Bas
 ```sh
 rails-kit context user
 rails-kit context Admin::Order
+rails-kit context app/controllers/admin/users_controller.rb
+rails-kit context 'users#update' --only routes
+rails-kit context app/services/users/create.rb
 rails-kit context user --only schema,routes
 rails-kit context user --json
 rails-kit context user --only model,schema --strict
@@ -286,13 +289,17 @@ rails-kit context user --only model,schema --strict
 
 Combines `model`, the model's table from `schema`, its routes from `routes --static`, and `related` in one call. It reads files only: Rails is not booted and the routes cache is neither read nor written. Names work as in `model`. `--only` limits the output to some of `model`, `schema`, `routes` and `related`.
 
-Except for a table name set in the model, tables, routes and files are matched by name, and the output marks them as inferred:
+A controller file selects all routes for that controller. An action such as `admin/users#update` selects every verb and path for that exact target. The target must appear in static routes or as a public method in the controller file. A service such as `users/create.rb` suggests the resource `users` and keeps all routes for the inferred model. The lookup follows naming conventions and does not trace Ruby calls.
+
+Controller and service paths can be absolute or relative to the project root and respect configured directories and plurals. A model in the matching namespace takes precedence. A unique basename can also match. If several models tie, dependent sections list the alternatives and direct route matches remain available. The related files section excludes the input file.
+
+For model lookups, the following rules apply.
 
 - **Table:** `self.table_name` is used if the model sets it to a plain string. If it is set in another way, no table is shown instead of a guess. Otherwise the conventional name is looked up in the schema, for `Admin::Order` first `admin_orders` and then `orders`. If both exist, the first is shown and the other is named, because `table_name_prefix` is not evaluated. A model without its own table uses the table of its parent model (single-table inheritance). The parent is looked up as in [`model --inherited`](#model), up to `ApplicationRecord`. If it is not in the project and no table was found, the output names it.
 - **Routes:** routes of the controller with the model's plural name in the same namespace, so `Order` shows `orders` but not `admin/orders`. The limits of [Static Routes](static-routes.md) apply.
 - **Related files:** as in `related`. Formers and services are matched by a part of their name and marked as partial matches.
 
-An unknown model is an error. Missing optional sections such as an unavailable schema, inferred matches and omitted sections alone leave the exit status at 0. With `--strict`, syntax errors in the model, its parents or route files and unsupported routes cause exit 1. Only warnings from files actually read count. For example, `--only schema` skips route parsing but still reads the model.
+An unknown model is an error. Missing optional sections such as an unavailable schema, inferred matches and omitted sections alone leave the exit status at 0. With `--strict`, syntax errors in the model, its parents or route files and unsupported routes cause exit 1. For a model lookup, `--only schema` skips routes and still reads the model. For an action lookup, the command may read routes to validate the target even when the routes section is omitted. Warnings from that validation stay out of the report and do not trigger `--strict`.
 
 ## `skeleton`
 

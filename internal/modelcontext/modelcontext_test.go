@@ -620,3 +620,74 @@ func TestCollect_Related(t *testing.T) {
 		t.Errorf("categories = %v, want %v", got, want)
 	}
 }
+
+func TestControllerContext(t *testing.T) {
+	const file = "web/admin/folk_controller.rb"
+	root := writeRoot(t, map[string]string{
+		file:                                 "class Admin::FolkController\n def local_only; end\nend",
+		"records/person.rb":                  "class Person; end",
+		"app/views/admin/folk/show.html.erb": "",
+		"app/views/folk/show.html.erb":       "",
+		"operations/admin/folk/create.rb":    "",
+		"config/routes.rb": `Rails.application.routes.draw do
+ patch "/one/:id", to: "admin/folk#update", constraints: { id: /[0-9]+/ }
+ put "/two", to: "admin/folk#update"
+ get "/three", to: "admin/folk#update_all"
+ get "/four", to: "folk#update"
+end`,
+	})
+	cfg := config.Defaults()
+	cfg.ControllersPath = "web"
+	cfg.ModelsPath = "records"
+	cfg.ServicesPath = filepath.Join(root, "operations")
+	cfg.Plurals = map[string]string{"person": "folk"}
+	c, err := modelcontext.Collect(root, cfg, filepath.Join(root, file), only("model", "routes", "related"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name != "person" || c.Model == nil || c.Routes == nil || c.Routes.Inferred || len(c.Routes.Entries) != 3 || len(c.Related) != 1 || c.Related[0].Label != "Views" || !strings.Contains(c.Related[0].Files[0], "admin/folk") {
+		t.Fatalf("controller fallback: %+v", c)
+	}
+	testutil.WriteFile(t, filepath.Join(root, "records/admin/person.rb"), "class Admin::Person; end")
+	for input, count := range map[string]int{"admin/folk#update": 2, "admin/folk#local_only": 0, "operations/admin/folk/create.rb": 3} {
+		c, err := modelcontext.Collect(root, cfg, input, only("routes"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Name != "admin/person" || c.Model != nil || c.Routes == nil || c.Routes.Controller != "admin/folk" || len(c.Routes.Entries) != count || c.Routes.Inferred != (c.Input.Kind == "service") {
+			t.Errorf("%s: %+v", input, c)
+		}
+	}
+}
+
+func TestAmbiguousContext(t *testing.T) {
+	root := writeRoot(t, map[string]string{
+		"app/models/staff/user.rb": "", "app/models/admin/user.rb": "",
+		"app/services/users/create.rb": "",
+		"config/routes.rb":             "Rails.application.routes.draw do\n resources :users\nend",
+	})
+	for _, target := range []string{"users#update", "app/services/users/create.rb"} {
+		c, err := modelcontext.Collect(root, config.Defaults(), target, only(modelcontext.Sections...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 4
+		if target == "users#update" {
+			want = 3
+			if c.Routes == nil || len(c.Routes.Entries) != 2 {
+				t.Fatalf("lost exact routes: %+v", c)
+			}
+		}
+		if c.Name != target || c.Model != nil || len(c.Unavailable) != want {
+			t.Fatalf("%+v", c)
+		}
+		for _, u := range c.Unavailable {
+			if u.Reason != "ambiguous model: admin/user, staff/user" {
+				t.Errorf("%+v", u)
+			}
+		}
+	}
+	if _, err := modelcontext.Collect(root, config.Defaults(), "user", only("routes")); !errors.Is(err, modelcontext.ErrModelNotFound) {
+		t.Fatalf("direct ambiguity: %v", err)
+	}
+}

@@ -16,7 +16,7 @@ model: haiku
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`; with `--static --check` → `{ matching, only_in_rails: [route], only_in_static: [route], target_differences: [{ verb, uri_pattern, static, rails }], helper_differences: [{ uri_pattern, static: [], rails: [] }], framework_routes: [route] }`
 - `related` → `{ model, plural, categories: [{ label, files }] }`
 - `model` → `{ class_name, parent_class?, rel_path, table_name?, concerns, associations, validations, scopes, callbacks, enums, delegates, methods?, locations?, inherited?, unresolved? }` — `methods` and `locations` only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`; `inherited` and `unresolved` only with `--inherited`: `inherited` entries have the fields of a model plus `kind` (`parent` or `concern`) and `included_by?`, `unresolved` entries are `{ kind, name, referenced_by, reason }`
-- `context` → `{ name, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason }] }`
+- `context` → `{ name, input?: { kind, target, model_inferred }, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason }] }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
 - `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`; with `--missing`/`--against` → `{ locale, against, missing, type_mismatches, placeholders: [{ path, missing, unexpected }] }`
@@ -49,7 +49,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Inspect test fixtures for a model | `rails-kit fixtures` |
 | Look up a locale key or browse translation scopes | `rails-kit locales` |
 | Find missing translations or differing placeholders between two locales | `rails-kit locales --missing cs --against en` |
-| Start work on a model: structure, table, routes and related files in one call | `rails-kit context` |
+| Explore a model, controller, action or service in one call | `rails-kit context` |
 | Understand a model's associations, scopes, validations | `rails-kit model` |
 | Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
@@ -319,15 +319,23 @@ rg -n '\.account&\.' app lib test                                      # safe na
 
 ## rails-kit context
 
-Everything about one model in a single call: the `model` summary, its table definition, its static routes and its related files. Use it first when starting work on a model, instead of calling `model`, `schema`, `routes --static` and `related` separately.
+Start with a model name, a controller or service file, or a quoted `controller#action` target. The command combines the model summary, table definition, static routes and related files without booting Rails.
 
 ```bash
 rails-kit context order
 rails-kit context Admin::Order
+rails-kit context app/controllers/admin/users_controller.rb
+rails-kit context 'users#update' --only routes
+rails-kit context app/services/users/create.rb
 rails-kit context order --only schema,routes   # sections: model, schema, routes, related
 ```
 
-Tables, routes and files marked `inferred` are matched by name. Check them before relying on them: another controller may serve the model, and services with a partial name match may be unrelated. Only routes in the model's own namespace are shown, so look for `admin/orders` with `rails-kit routes --static admin/orders`. A section shown as `not available` gives the reason, and the exit status is still 0.
+A controller file selects all routes for that controller. An action selects every matching verb and path and must appear in static routes or as a public method in that controller. A service file suggests a model from its name or enclosing resource. For example, `users/create.rb` suggests `User` and keeps all its conventional routes.
+
+Check inferred matches before relying on them. If models tie, the affected sections list the alternatives and direct routes remain available. In JSON, `input` appears only for controller, action and service lookups. Its `model_inferred` flag indicates a unique model match.
+
+Unavailable sections alone leave the exit status at 0. Use `--strict` to exit 1 on parsing warnings while keeping the report. Warnings from routes read only to validate an action are excluded.
+
 
 ---
 

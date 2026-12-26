@@ -323,7 +323,15 @@ Syntax errors in every file that was read are in `warnings`, also if the file do
 }
 ```
 
-- `name` (string): the model's path below the models directory, such as `admin/order`
+For controller paths, actions and service paths, the response also includes input metadata. For example, `rails-kit context 'users#update' --json` can return this field inside `data`.
+
+```json
+{ "input": { "kind": "action", "target": "users#update", "model_inferred": true } }
+```
+
+- `input` is absent for direct model lookups. Its `kind` is `controller`, `action` or `service`. The `target` preserves the original argument. A true `model_inferred` means a model was matched by convention.
+- `name` gives the model path below the models directory, such as `admin/order`. Without a unique model it gives the normalized file path or action. Ambiguous matches list sorted model names in the affected `unavailable` reasons.
+- `routes.inferred` is false for exact controller and action matches and true for model and service lookups. An action retains all matching verbs and paths. Direct routes can be present without a model.
 - `model`: the same shape as the `model` command
 - `schema.source`: `declared` (set in the model), `class_name` or `parent_model`; `schema.other_candidates` lists further tables that fit the naming convention
 - `related.categories[].match`: `exact_name` or `name_segment`

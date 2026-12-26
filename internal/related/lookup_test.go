@@ -724,3 +724,16 @@ func TestResolveLookup_SingularErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceEnclosingResource(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Defaults()
+	cfg.ServicesPath = "operations"
+	p := pluralize.New(map[string]string{"person": "folk"})
+	testutil.WriteFile(t, filepath.Join(root, "app/models/admin/person.rb"), "")
+	testutil.WriteFile(t, filepath.Join(root, "operations/admin/folk/create.rb"), "")
+	name, plural, err := related.ResolveLookup(root, cfg, "operations/admin/folk/create.rb", p)
+	if err != nil || name != "admin/person" || plural != "folk" {
+		t.Fatalf("got %q %q %v", name, plural, err)
+	}
+}

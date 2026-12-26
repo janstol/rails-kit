@@ -132,7 +132,7 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 			return StemCandidates(rel, "_former.rb", p)
 		}},
 		{prefix: cfg.ServicesPath, resolve: func(rel string) []string {
-			return StemCandidates(rel, "_service.rb", p)
+			return ServiceCandidates(rel, p)
 		}},
 		{prefix: cfg.DatagridsPath, resolve: func(rel string) []string {
 			return ResourceCandidates(rel, "_datagrid.rb", p)
@@ -273,6 +273,20 @@ func StemCandidates(rel, suffix string, p *pluralize.Pluralizer) []string {
 	var candidates []string
 	for i := len(parts); i >= 1; i-- {
 		candidates = append(candidates, singularPaths(dir, strings.Join(parts[:i], "_"), p)...)
+	}
+	return candidates
+}
+
+// ServiceCandidates includes the enclosing resource for operations such as users/create.rb.
+func ServiceCandidates(rel string, p *pluralize.Pluralizer) []string {
+	if !strings.HasSuffix(rel, ".rb") {
+		return nil
+	}
+	candidates := StemCandidates(rel, "_service.rb", p)
+	if dir := filepath.Dir(rel); dir != "." {
+		candidates = append(candidates, singularPaths(filepath.Dir(dir), filepath.Base(dir), p)...)
+	} else if len(candidates) == 0 {
+		candidates = StemCandidates(rel, ".rb", p)
 	}
 	return candidates
 }

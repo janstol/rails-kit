@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `context` accepts controller files, actions such as `users#update` and service files. It shows matching routes offline and lists possible models when several fit the same name.
 - `schema users --references` lists the foreign keys from and to a table, with the columns on both sides. Columns such as `user_id` without a declared constraint are matched by name and marked as inferred. It works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `schema --diff main` shows which tables, columns, indexes, keys and constraints changed since a Git revision, including changed defaults and nullability. `schema users --diff HEAD~5` looks at one table only. It reads the old version from Git without touching the checkout, and works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `gem NAME --why` shows which direct dependencies bring a gem into the lockfile and through which gems, for example `rails-kit gem nokogiri --why`. It reads only `Gemfile.lock` and also explains names without a locked version, such as `bundler`.

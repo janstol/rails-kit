@@ -31,6 +31,13 @@ var segmentMatched = map[string]bool{"Former": true, "Service": true, "Service t
 
 // Find returns file categories for the given model name, relative to railsRoot.
 func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category, error) {
+	return FindForController(railsRoot, cfg, name, plural, filepath.Join(filepath.Dir(name), plural))
+}
+
+// FindForController uses the supplied controller for web files while retaining the model namespace for fixtures and model-related files.
+func FindForController(railsRoot string, cfg config.Config, name, plural, controller string) ([]Category, error) {
+	webNS, resource := filepath.Split(filepath.FromSlash(controller))
+	webNS = strings.TrimSuffix(filepath.ToSlash(webNS), "/")
 	r := railsRoot
 	modelsDir := config.ResolvePath(railsRoot, cfg.ModelsPath)
 	fixturesDir := config.ResolvePath(railsRoot, cfg.FixturesPath)
@@ -51,13 +58,13 @@ func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category,
 			return exactGlob(filepath.Join(modelsDir, name+".rb"))
 		}},
 		{"Controller", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.ControllersPath), namespace, plural+"_controller.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.ControllersPath), webNS, resource+"_controller.rb")
 		}},
 		{"Views", func() ([]string, error) {
-			return walkMatchDirNS(config.ResolvePath(r, cfg.ViewsPath), namespace, plural)
+			return walkMatchDirNS(config.ResolvePath(r, cfg.ViewsPath), webNS, resource)
 		}},
 		{"Helper", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.HelpersPath), namespace, plural+"_helper.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.HelpersPath), webNS, resource+"_helper.rb")
 		}},
 		{"Decorator", func() ([]string, error) {
 			return exactGlob(filepath.Join(config.ResolvePath(r, cfg.DecoratorsPath), name+"_decorator.rb"))
@@ -94,13 +101,13 @@ func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category,
 			return exactGlob(filepath.Join(config.ResolvePath(r, cfg.TestModelsPath), name+"_test.rb"))
 		}},
 		{"Controller test", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.TestControllersPath), namespace, plural+"_controller_test.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.TestControllersPath), webNS, resource+"_controller_test.rb")
 		}},
 		{"System test", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.TestSystemPath), namespace, plural+"_test.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.TestSystemPath), webNS, resource+"_test.rb")
 		}},
 		{"Helper test", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.TestHelpersPath), namespace, plural+"_helper_test.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.TestHelpersPath), webNS, resource+"_helper_test.rb")
 		}},
 		{"Job test", func() ([]string, error) {
 			return exactGlob(filepath.Join(config.ResolvePath(r, cfg.TestJobsPath), name+"_job_test.rb"))
@@ -120,16 +127,16 @@ func Find(railsRoot string, cfg config.Config, name, plural string) ([]Category,
 			return exactGlob(filepath.Join(config.ResolvePath(r, cfg.SpecModelsPath), name+"_spec.rb"))
 		}},
 		{"Controller spec", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.SpecControllersPath), namespace, plural+"_controller_spec.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.SpecControllersPath), webNS, resource+"_controller_spec.rb")
 		}},
 		{"Request spec", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.SpecRequestsPath), namespace, plural+"_spec.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.SpecRequestsPath), webNS, resource+"_spec.rb")
 		}},
 		{"System spec", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.SpecSystemPath), namespace, plural+"_spec.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.SpecSystemPath), webNS, resource+"_spec.rb")
 		}},
 		{"Helper spec", func() ([]string, error) {
-			return walkMatchNS(config.ResolvePath(r, cfg.SpecHelpersPath), namespace, plural+"_helper_spec.rb")
+			return walkMatchNS(config.ResolvePath(r, cfg.SpecHelpersPath), webNS, resource+"_helper_spec.rb")
 		}},
 		{"Job spec", func() ([]string, error) {
 			return exactGlob(filepath.Join(config.ResolvePath(r, cfg.SpecJobsPath), name+"_job_spec.rb"))
