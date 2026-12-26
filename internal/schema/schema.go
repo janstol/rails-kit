@@ -2,24 +2,14 @@ package schema
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/janstol/rails-kit/internal/suggest"
-)
-
-var (
-	reCreateTable     = regexp.MustCompile(`^\s*create_table\s+"([^"]+)"`)
-	reCreateJoinTable = regexp.MustCompile(`^\s*create_join_table\s+:(\w+),\s*:(\w+)`)
-	reJoinTableName   = regexp.MustCompile(`table_name:\s*(?::(\w+)|"([^"]+)"|'([^']+)')`)
-	reAddIndex        = regexp.MustCompile(`^\s*add_index\s+"([^"]+)"`)
-	reAddForeignKey   = regexp.MustCompile(`^\s*add_foreign_key\s+"([^"]+)"`)
 )
 
 // JoinTableName returns the canonical join table name for two tables (alphabetically sorted).
@@ -53,29 +43,18 @@ type Schema struct {
 // Both db/schema.rb (Ruby DSL) and db/structure.sql (PostgreSQL DDL) are supported;
 // the format is detected by file extension.
 func Parse(schemaPath string) (*Schema, error) {
-	lines, err := readLines(schemaPath)
-	if err != nil {
-		return nil, err
-	}
-
 	if strings.HasSuffix(schemaPath, ".sql") {
+		lines, err := readLines(schemaPath)
+		if err != nil {
+			return nil, err
+		}
 		return parseSQLFile(lines), nil
 	}
-
-	s := &Schema{
-		tables:  make(map[string]bool),
-		blocks:  parseBlocks(lines),
-		indexes: collectLines(lines, reAddIndex),
-		fkeys:   collectLines(lines, reAddForeignKey),
+	src, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open schema: %w", err)
 	}
-	for _, line := range lines {
-		if m := reCreateTable.FindStringSubmatch(line); m != nil {
-			s.tables[m[1]] = true
-		} else if tableName, ok := createJoinTableName(line); ok {
-			s.tables[tableName] = true
-		}
-	}
-	return s, nil
+	return parseRubySchema(src)
 }
 
 // ListTables returns all table names found in the schema, sorted. A name that exists in several PostgreSQL schemas is qualified, such as "audit.users".
@@ -244,51 +223,6 @@ func ExtractTableMap(schemaPath string, names []string) (map[string]string, erro
 	return s.ExtractTableMap(names)
 }
 
-// parseBlocks extracts create_table...end blocks keyed by table name.
-// NOTE: This function uses a simple depth counter based on 'do' and 'end'
-// keywords. It may fail to correctly parse blocks that contain nested 'do'/'end'
-// structures (e.g., case statements) that are not part of the create_table
-// block's own structure. This is a known trade-off for parsing speed and
-// simplicity.
-func parseBlocks(lines []string) map[string][]string {
-	blocks := make(map[string][]string)
-	var currentTable string
-	depth := 0
-
-	for _, line := range lines {
-		if currentTable == "" {
-			if m := reCreateTable.FindStringSubmatch(line); m != nil {
-				currentTable = m[1]
-				depth = 1
-				blocks[currentTable] = []string{line}
-			} else if tableName, ok := createJoinTableName(line); ok {
-				currentTable = tableName
-				depth = 1
-				blocks[currentTable] = []string{line}
-			}
-			continue
-		}
-		blocks[currentTable] = append(blocks[currentTable], line)
-		depth += blockDepthDelta(line)
-		if depth <= 0 {
-			currentTable = ""
-			depth = 0
-		}
-	}
-	return blocks
-}
-
-// collectLines groups lines by table name using the given regexp (must have table name in group 1).
-func collectLines(lines []string, re *regexp.Regexp) map[string][]string {
-	result := make(map[string][]string)
-	for _, line := range lines {
-		if m := re.FindStringSubmatch(line); m != nil {
-			result[m[1]] = append(result[m[1]], line)
-		}
-	}
-	return result
-}
-
 func readLines(path string) (lines []string, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -316,96 +250,9 @@ func readLines(path string) (lines []string, err error) {
 	return lines, nil
 }
 
-func blockDepthDelta(line string) int {
-	sanitized := stripRubyStringsAndComments(line)
-	fields := bytes.Fields([]byte(sanitized))
-	delta := 0
-	for _, field := range fields {
-		switch string(field) {
-		case "do":
-			delta++
-		case "end":
-			delta--
-		}
-	}
-	return delta
-}
-
-func stripRubyStringsAndComments(line string) string {
-	var b strings.Builder
-	b.Grow(len(line))
-
-	inSingle := false
-	inDouble := false
-	escaped := false
-
-	for i := range len(line) {
-		ch := line[i]
-
-		switch {
-		case inSingle:
-			if escaped {
-				escaped = false
-				continue
-			}
-			if ch == '\\' {
-				escaped = true
-				continue
-			}
-			if ch == '\'' {
-				inSingle = false
-			}
-		case inDouble:
-			if escaped {
-				escaped = false
-				continue
-			}
-			if ch == '\\' {
-				escaped = true
-				continue
-			}
-			if ch == '"' {
-				inDouble = false
-			}
-		default:
-			switch ch {
-			case '#':
-				return b.String()
-			case '\'':
-				inSingle = true
-			case '"':
-				inDouble = true
-			default:
-				if isRubyWordByte(ch) {
-					b.WriteByte(ch)
-				} else {
-					b.WriteByte(' ')
-				}
-			}
-		}
-	}
-
-	return b.String()
-}
-
 func isRubyWordByte(ch byte) bool {
 	return ch == '_' ||
 		(ch >= 'a' && ch <= 'z') ||
 		(ch >= 'A' && ch <= 'Z') ||
 		(ch >= '0' && ch <= '9')
-}
-
-func createJoinTableName(line string) (string, bool) {
-	m := reCreateJoinTable.FindStringSubmatch(line)
-	if m == nil {
-		return "", false
-	}
-	if tm := reJoinTableName.FindStringSubmatch(line); tm != nil {
-		for i := 1; i < len(tm); i++ {
-			if tm[i] != "" {
-				return tm[i], true
-			}
-		}
-	}
-	return JoinTableName(m[1], m[2]), true
 }

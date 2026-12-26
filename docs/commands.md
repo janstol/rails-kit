@@ -45,6 +45,10 @@ rails-kit schema users --diff HEAD~5
 
 Supports both Ruby schema files and PostgreSQL `structure.sql` output. If the configured format is absent, rails-kit tries the alternate conventional format.
 
+In `schema.rb`, `schema` and `context` recognize literal table names such as `'users'`, `"users"` and `:users`, including calls with parentheses or arguments on multiple lines. A join table uses its literal `table_name:` override or the two names in alphabetical order joined by an underscore. Computed and interpolated table names are skipped because rails-kit does not execute Ruby.
+
+Table details preserve the original Ruby block, followed by external indexes and outgoing foreign keys. Use `--references` to see incoming keys too. Listing and detail can recover definitions from incomplete files. Both `--diff` and `--references` require valid syntax.
+
 In `structure.sql`, a table name that exists in several PostgreSQL schemas is listed with its schema and must be requested that way, such as `rails-kit schema audit.users`. The short name alone fails and names the choices. Names that exist in only one schema are listed short and accepted in either form.
 
 Unlogged tables in `structure.sql` are listed like other tables. Foreign tables are left out, as Rails leaves them out of `schema.rb`.
@@ -94,7 +98,7 @@ Changed tables:
 - **What is not compared:** enums, extensions, views and their indexes, functions, triggers, sequences, foreign tables, row-level security, replica identity, tablespaces, and in `structure.sql` comments on anything but tables and columns. If only these change, the result is "No schema changes".
 - **Formats:** `schema.rb` of any database, and `structure.sql` from PostgreSQL. A MySQL or SQLite `structure.sql` is an error, and so is a revision that has the other format.
 
-The exit status is 0 with and without differences. In a shallow clone, such as in many CI jobs, older revisions can be missing. Calls in `schema.rb` whose table name is not a plain string are skipped with a warning. Rails never writes such calls.
+The exit status is 0 with and without differences. In a shallow clone, such as in many CI jobs, older revisions can be missing. Calls in `schema.rb` with computed table names are skipped with a warning.
 
 ## `routes`
 

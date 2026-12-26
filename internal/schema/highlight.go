@@ -1,6 +1,16 @@
 package schema
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+var (
+	reCreateTable     = regexp.MustCompile(`^\s*create_table\s+"([^"]+)"`)
+	reCreateJoinTable = regexp.MustCompile(`^\s*create_join_table\s+:(\w+),\s*:(\w+)`)
+	reAddIndex        = regexp.MustCompile(`^\s*add_index\s+"([^"]+)"`)
+	reAddForeignKey   = regexp.MustCompile(`^\s*add_foreign_key\s+"([^"]+)"`)
+)
 
 // Styler is the minimal styling surface Highlight needs. term.Styler
 // satisfies this structurally, so this package does not need to import

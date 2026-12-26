@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -33,73 +32,33 @@ type rubyReader struct {
 }
 
 func parseRubyStructure(src []byte) (*Structure, error) {
-	parsed, err := astutil.ParseSource(src)
+	r := &rubyReader{Structure: newStructure(), src: src}
+	calls, err := r.discover(true)
 	if err != nil {
 		return nil, err
 	}
-	// A partial tree would look like dropped tables and columns.
-	if len(parsed.Diagnostics) > 0 {
-		d := parsed.Diagnostics[0]
-		return nil, fmt.Errorf("line %d: Ruby syntax error: %s", d.Line, d.Message)
-	}
-	r := &rubyReader{Structure: newStructure(), src: src}
-	if parsed.Program == nil {
-		return r.Structure, nil
-	}
-
-	calls := astutil.CollectCalls(parsed.Program, func(call *parser.CallNode) bool {
-		return call.Receiver == nil
-	})
-	for _, call := range calls {
-		if call.Name == "create_table" || call.Name == "create_join_table" {
-			r.readTable(call)
+	for _, d := range calls {
+		if d.kind == "create_table" || d.kind == "create_join_table" {
+			r.readTable(d)
 		}
 	}
-	for _, call := range calls {
-		if kind, ok := rubyDefinitions[call.Name]; ok && strings.HasPrefix(call.Name, "add_") {
-			r.readTableDefinition(call, kind)
+	for _, d := range calls {
+		if kind, ok := rubyDefinitions[d.kind]; ok {
+			r.readTableDefinition(d, kind)
 		}
 	}
 	return r.Structure, nil
 }
 
-func (r *rubyReader) readTable(call *parser.CallNode) {
-	args, options := r.arguments(call)
+func (r *rubyReader) readTable(d rubyCall) {
+	call, name, options := d.call, d.table, d.options
 	delete(options, "force")
 	table := &Table{}
-
-	var name string
-	if call.Name == "create_table" {
-		var ok bool
-		if len(args) > 0 {
-			name, ok = rubyName(args[0])
-		}
-		if !ok {
-			r.skip(call)
-			return
-		}
+	if d.kind == "create_table" {
 		r.readPrimaryKey(table, options)
 	} else {
-		var names []string
-		for _, arg := range args {
-			if n, ok := rubyName(arg); ok {
-				names = append(names, n)
-			}
-		}
-		custom, hasCustom := options["table_name"]
-		if len(names) != 2 || len(args) != 2 {
-			r.skip(call)
-			return
-		}
-		name = JoinTableName(names[0], names[1])
-		if hasCustom {
-			var ok bool
-			if name, ok = rubyName(custom); !ok {
-				r.skip(call)
-				return
-			}
-			delete(options, "table_name")
-		}
+		names := d.joinNames
+		delete(options, "table_name")
 		// Rails derives the two column names by singularizing the table names, which is not possible without the inflections of the project. References makes a guess.
 		table.join = &joinTable{tables: names, columnType: Value{Source: "bigint"}}
 		if columnOptions, ok := options["column_options"].(*parser.HashNode); ok {
@@ -226,17 +185,8 @@ func (r *rubyReader) applyColumnOptions(column *Column, options map[string]parse
 	}
 }
 
-func (r *rubyReader) readTableDefinition(call *parser.CallNode, kind string) {
-	args, options := r.arguments(call)
-	var name string
-	ok := false
-	if len(args) > 0 {
-		name, ok = rubyName(args[0])
-	}
-	if !ok {
-		r.skip(call)
-		return
-	}
+func (r *rubyReader) readTableDefinition(d rubyCall, kind string) {
+	call, name, args, options := d.call, d.table, d.args, d.options
 	// The table is missing for indexes on materialized views.
 	if table := r.tables[name]; table != nil {
 		table.define(kind, r.definition(args[1:], options))
