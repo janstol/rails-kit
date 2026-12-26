@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/janstol/rails-kit/internal/routes"
 	"github.com/janstol/rails-kit/internal/testutil"
 )
 
@@ -25,7 +27,10 @@ func writeRoutesFilterRoot(t *testing.T, cache string) string {
 	if err := os.Chtimes(routesRb, past, past); err != nil {
 		t.Fatal(err)
 	}
-	testutil.WriteFile(t, filepath.Join(root, "tmp", "routes_cache.txt"), cache)
+	testutil.WriteFakeBundle(t, fakeBundleDir(t), cache)
+	if _, err := routes.Refresh(t.Context(), root, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	return root
 }
 

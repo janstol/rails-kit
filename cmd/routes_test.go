@@ -68,7 +68,7 @@ func TestRoutesCommandIgnoresInvalidRailsKitConfig(t *testing.T) {
 		t.Fatalf("unexpected output: %s", out)
 	}
 
-	cacheFile := filepath.Join(root, "tmp", "routes_cache.txt")
+	cacheFile := routeCacheFile(t, root)
 	if _, err := os.Stat(cacheFile); err != nil {
 		t.Fatalf("expected cache file to be written: %v", err)
 	}
@@ -187,7 +187,7 @@ end
 	}
 
 	// No cache file should be written for --static.
-	if _, statErr := os.Stat(filepath.Join(root, "tmp", "routes_cache.txt")); statErr == nil {
+	if _, statErr := os.Stat(filepath.Join(root, "tmp")); statErr == nil {
 		t.Fatal("expected no cache file to be written for --static")
 	}
 }
@@ -795,7 +795,7 @@ func TestRoutesRunHonorsPassedContext(t *testing.T) {
 		t.Fatalf("expected error wrapping context.Canceled, got: %v", err)
 	}
 
-	if _, statErr := os.Stat(filepath.Join(root, "tmp", "routes_cache.txt")); statErr == nil {
+	if _, statErr := os.Stat(filepath.Join(root, "tmp")); statErr == nil {
 		t.Fatal("expected no cache file to be written")
 	}
 }
@@ -896,4 +896,28 @@ func TestRoutesWatchCancelsInFlightRender(t *testing.T) {
 	if strings.Contains(string(stdoutBytes), "users#index") {
 		t.Fatalf("expected no route rows on stdout (render should have been canceled), got: %q", stdoutBytes)
 	}
+}
+
+func routeCacheFile(t *testing.T, root string) string {
+	t.Helper()
+	files, err := os.ReadDir(filepath.Join(root, "tmp"))
+	if err != nil || len(files) != 1 || !strings.HasPrefix(files[0].Name(), "routes_cache_v") {
+		t.Fatalf("expected one scoped cache, got %v, %v", files, err)
+	}
+	return filepath.Join(root, "tmp", files[0].Name())
+}
+
+func TestRoutesNoCacheBypassesExistingEntry(t *testing.T) {
+	root := writeRoutesFilterRoot(t, filterTestTable)
+	testutil.WriteFakeBundle(t, fakeBundleDir(t), checkHeader+checkBeta)
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{{[]string{"--no-cache"}, checkHeader + checkBeta}, {nil, filterTestTable}} {
+		out, stderr, status := runRoutesTopLevel(t, root, tc.flags...)
+		if status != 0 || out != tc.want {
+			t.Fatalf("exit %d, stdout %q, stderr %q", status, out, stderr)
+		}
+	}
+	routeCacheFile(t, root)
 }

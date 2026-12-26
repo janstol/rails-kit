@@ -30,3 +30,14 @@ func FindFrom(dir string) (string, error) {
 	}
 	return "", fmt.Errorf("could not find Rails root (no config/application.rb found)")
 }
+
+// Environment returns the effective Rails environment for the current process.
+func Environment() string {
+	if value := os.Getenv("RAILS_ENV"); value != "" {
+		return value
+	}
+	if value := os.Getenv("RACK_ENV"); value != "" {
+		return value
+	}
+	return "development"
+}

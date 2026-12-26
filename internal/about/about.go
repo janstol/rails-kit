@@ -12,6 +12,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/gem"
+	"github.com/janstol/rails-kit/internal/railsroot"
 )
 
 type Versions struct {
@@ -47,7 +48,7 @@ var (
 
 // Inspect reads project metadata without loading Rails or evaluating project code.
 func Inspect(root string, cfg config.Config) Report {
-	report := Report{Root: root, Environment: environment(), Source: "static"}
+	report := Report{Root: root, Environment: railsroot.Environment(), Source: "static"}
 
 	appData, err := os.ReadFile(filepath.Join(root, "config", "application.rb"))
 	if err != nil {
@@ -107,16 +108,6 @@ func applicationName(source string) string {
 		}
 	}
 	return ""
-}
-
-func environment() string {
-	if value := os.Getenv("RAILS_ENV"); value != "" {
-		return value
-	}
-	if value := os.Getenv("RACK_ENV"); value != "" {
-		return value
-	}
-	return "development"
 }
 
 func gemVersion(lock *gem.Lockfile, name string) string {

@@ -73,13 +73,14 @@ func TestInspectWarnsAboutLockfileConflict(t *testing.T) {
 }
 
 func TestEnvironmentFallsBackToRackThenDevelopment(t *testing.T) {
+	root := makeProject(t)
 	t.Setenv("RAILS_ENV", "")
 	t.Setenv("RACK_ENV", "staging")
-	if got := environment(); got != "staging" {
+	if got := Inspect(root, config.Defaults()).Environment; got != "staging" {
 		t.Errorf("environment = %q, want staging", got)
 	}
 	t.Setenv("RACK_ENV", "")
-	if got := environment(); got != "development" {
+	if got := Inspect(root, config.Defaults()).Environment; got != "development" {
 		t.Errorf("environment = %q, want development", got)
 	}
 }

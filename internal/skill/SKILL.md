@@ -111,7 +111,7 @@ Use this before reading a model file when you need to know column names and type
 
 ## rails-kit routes
 
-By default, runs and filters `bundle exec rails routes`, caching the output in `tmp/routes_cache.txt`. Use `--static` for fast offline parsing without booting Rails.
+The default command runs `bundle exec rails routes` and caches output separately for each Rails environment in `tmp/routes_cache_v1_<digest>.json`. The first nonempty value of `RAILS_ENV` or `RACK_ENV` selects the environment, defaulting to `development`. Changes to `config/routes.rb`, Ruby files under `config/routes/`, or `Gemfile.lock` invalidate cached routes. Use `--refresh` to regenerate the current environment after changing other app-specific settings. Use `--no-cache` to skip both reads and writes. Use `--static` for fast offline parsing without booting Rails.
 
 ```bash
 rails-kit routes                    # all routes

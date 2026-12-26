@@ -1,0 +1,269 @@
+package routes_test
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/janstol/rails-kit/internal/routes"
+	"github.com/janstol/rails-kit/internal/testutil"
+)
+
+func cacheRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	rb := filepath.Join(root, "config", "routes.rb")
+	testutil.WriteFile(t, rb, "# routes")
+	backdate(t, rb)
+	return root
+}
+
+func backdate(t *testing.T, path string) {
+	t.Helper()
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, past, past); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func onlyCache(t *testing.T, root string) string {
+	t.Helper()
+	files, err := os.ReadDir(filepath.Join(root, "tmp"))
+	if err != nil || len(files) != 1 || !strings.HasPrefix(files[0].Name(), "routes_cache_v") {
+		t.Fatalf("expected one scoped cache, got %v, %v", files, err)
+	}
+	return filepath.Join(root, "tmp", files[0].Name())
+}
+
+func checkCache(t *testing.T, root, want string) {
+	t.Helper()
+	got, err := routes.Cache(t.Context(), root, io.Discard)
+	if err != nil || got != want {
+		t.Fatalf("Cache = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestCacheEnvironment(t *testing.T) {
+	root := cacheRoot(t)
+	for _, key := range []string{"RAILS_ENV", "RACK_ENV"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testutil.WriteFakeBundle(t, bin, "dev")
+	checkCache(t, root, "dev")
+	testutil.WriteFakeBundle(t, bin, "test")
+	t.Setenv("RAILS_ENV", "test")
+	checkCache(t, root, "test")
+	testutil.WriteFakeBundle(t, bin, "fresh")
+	t.Setenv("RAILS_ENV", "")
+	t.Setenv("RACK_ENV", "")
+	checkCache(t, root, "dev")
+	t.Setenv("RACK_ENV", "test")
+	checkCache(t, root, "test")
+	t.Setenv("RAILS_ENV", "development")
+	checkCache(t, root, "dev")
+	if got, err := routes.Refresh(t.Context(), root, io.Discard); err != nil || got != "fresh" {
+		t.Fatalf("refresh = %q, %v", got, err)
+	}
+	testutil.WriteFakeBundle(t, bin, "unexpected")
+	checkCache(t, root, "fresh")
+	t.Setenv("RAILS_ENV", "test")
+	checkCache(t, root, "test")
+}
+
+func TestCacheIgnoresLegacyFiles(t *testing.T) {
+	root := cacheRoot(t)
+	t.Setenv("RAILS_ENV", "../../odd /"+strings.Repeat("x", 300))
+	for _, name := range []string{"routes_cache.txt", "routes_dir.flag"} {
+		testutil.WriteFile(t, filepath.Join(root, "tmp", name), "legacy")
+	}
+	defer stubBundle(t, "current")()
+	checkCache(t, root, "current")
+	files, err := os.ReadDir(filepath.Join(root, "tmp"))
+	if err != nil || len(files) != 3 {
+		t.Fatalf("cache files = %v, %v", files, err)
+	}
+	for _, file := range files {
+		if strings.HasPrefix(file.Name(), "routes_cache_v") && !strings.Contains(file.Name(), "odd") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(root, "tmp", file.Name()))
+		if err != nil || string(data) != "legacy" {
+			t.Fatalf("changed legacy file %s: %q, %v", file.Name(), data, err)
+		}
+	}
+}
+
+func TestCacheInvalidation(t *testing.T) {
+	for _, change := range []string{"routes.rb", "nested edit", "nested deletion", "directory removal", "directory creation", "equal timestamp", "non-Ruby edit", "lock creation", "lock removal", "lock content", "unreadable lock", "missing routes"} {
+		t.Run(change, func(t *testing.T) {
+			root := cacheRoot(t)
+			rb := filepath.Join(root, "config", "routes.rb")
+			dir := filepath.Join(root, "config", "routes")
+			nested := filepath.Join(dir, "admin", "users.rb")
+			other := filepath.Join(dir, "notes.txt")
+			lock := filepath.Join(root, "Gemfile.lock")
+			if change != "directory creation" && change != "equal timestamp" {
+				testutil.WriteFile(t, nested, "users")
+				testutil.WriteFile(t, other, "text")
+				backdate(t, nested)
+				backdate(t, filepath.Dir(nested))
+				backdate(t, dir)
+			}
+			if change == "lock removal" || change == "lock content" {
+				testutil.WriteFile(t, lock, "one")
+				backdate(t, lock)
+			}
+			defer stubBundle(t, "old")()
+			checkCache(t, root, "old")
+			file := onlyCache(t, root)
+			defer stubBundle(t, "new")()
+			checkCache(t, root, "old")
+			want := "new"
+			var err error
+			switch change {
+			case "routes.rb":
+				testutil.WriteFile(t, rb, "changed routes")
+			case "nested edit":
+				testutil.WriteFile(t, nested, "changed users")
+			case "nested deletion":
+				err = os.Remove(nested)
+			case "directory removal":
+				err = os.RemoveAll(dir)
+			case "directory creation":
+				err = os.Mkdir(dir, 0755)
+				backdate(t, dir)
+			case "equal timestamp":
+				info, e := os.Stat(rb)
+				if e != nil {
+					t.Fatal(e)
+				}
+				err = os.Chtimes(file, info.ModTime(), info.ModTime())
+			case "non-Ruby edit":
+				testutil.WriteFile(t, other, "changed")
+				want = "old"
+			case "lock creation":
+				testutil.WriteFile(t, lock, "")
+			case "lock removal":
+				err = os.Remove(lock)
+			case "lock content":
+				info, e := os.Stat(lock)
+				if e != nil {
+					t.Fatal(e)
+				}
+				testutil.WriteFile(t, lock, "two")
+				err = os.Chtimes(lock, info.ModTime(), info.ModTime())
+			case "unreadable lock":
+				err = os.Mkdir(lock, 0755)
+			case "missing routes":
+				err = os.Remove(rb)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCache(t, root, want)
+			if change == "unreadable lock" || change == "missing routes" {
+				defer stubBundle(t, "again")()
+				checkCache(t, root, "again")
+			}
+		})
+	}
+}
+
+func TestCacheCorruption(t *testing.T) {
+	root := cacheRoot(t)
+	defer stubBundle(t, "old")()
+	checkCache(t, root, "old")
+	file := onlyCache(t, root)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stubBundle(t, "new")()
+	for key, value := range map[string]any{"Version": 99, "Environment": "wrong", "Sources": nil, "Output": nil} {
+		var record map[string]any
+		if err := json.Unmarshal(data, &record); err != nil {
+			t.Fatal(err)
+		}
+		record[key] = value
+		corrupt, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testutil.WriteFile(t, file, string(corrupt))
+		checkCache(t, root, "new")
+	}
+	testutil.WriteFile(t, file, "{")
+	checkCache(t, root, "new")
+}
+
+func TestLockChangesDuringBoot(t *testing.T) {
+	for _, change := range []string{"create", "edit", "remove"} {
+		t.Run(change, func(t *testing.T) {
+			root := cacheRoot(t)
+			lock := filepath.Join(root, "Gemfile.lock")
+			if change != "create" {
+				testutil.WriteFile(t, lock, "one")
+			}
+			if change == "remove" {
+				if runtime.GOOS == "windows" {
+					t.Skip("uses a shell script")
+				}
+				bin := t.TempDir()
+				t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+				if err := os.WriteFile(filepath.Join(bin, "bundle"), []byte("#!/bin/sh\nrm Gemfile.lock && printf result\n"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				defer stubBundleEditing(t, lock, "changed", "result")()
+			}
+			checkCache(t, root, "result")
+			assertNoCacheWritten(t, root)
+		})
+	}
+}
+
+func TestConcurrentRefresh(t *testing.T) {
+	root := cacheRoot(t)
+	output := strings.Repeat("routes", 10000)
+	defer stubBundle(t, output)()
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			run := routes.Refresh
+			if i%2 == 0 {
+				run = routes.Cache
+			}
+			if got, err := run(t.Context(), root, io.Discard); err != nil || got != output {
+				t.Errorf("writer %d: %d bytes, %v", i, len(got), err)
+			}
+		})
+	}
+	wg.Wait()
+	onlyCache(t, root)
+	defer stubBundle(t, "unexpected")()
+	checkCache(t, root, output)
+}
+
+func TestFailedRefreshPreservesCache(t *testing.T) {
+	root := cacheRoot(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testutil.WriteFakeBundle(t, bin, "working")
+	checkCache(t, root, "working")
+	testutil.WriteFakeBundleFailing(t, bin, "boot failed", 1)
+	if _, err := routes.Refresh(t.Context(), root, io.Discard); err == nil {
+		t.Fatal("expected boot failure")
+	}
+	checkCache(t, root, "working")
+}

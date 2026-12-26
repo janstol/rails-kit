@@ -418,9 +418,7 @@ func TestRuntimeRoutesJSON(t *testing.T) {
 	t.Run("cache write warning", func(t *testing.T) {
 		root := writeCheckRoot(t)
 		testutil.WriteFakeBundle(t, fakeBundleDir(t), checkClean)
-		if err := os.MkdirAll(filepath.Join(root, "tmp", "routes_cache.txt"), 0755); err != nil {
-			t.Fatal(err)
-		}
+		testutil.WriteFile(t, filepath.Join(root, "tmp"), "not a directory")
 		out, stderr, status := runRoutesCLI(t, root, "missing", "--refresh", "--json")
 		assertJSONErrorEnvelope(t, out, stderr, status, "routes", codeNotFound)
 	})

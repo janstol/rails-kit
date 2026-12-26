@@ -253,7 +253,11 @@ func TestRoutesCheckTimeout(t *testing.T) {
 
 func TestRoutesCheckIgnoresCache(t *testing.T) {
 	root := writeRoutesFilterRoot(t, filterTestTable)
-	cachePath := filepath.Join(root, "tmp", "routes_cache.txt")
+	cachePath := routeCacheFile(t, root)
+	original, err := os.ReadFile(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.Stat(cachePath)
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +280,7 @@ func TestRoutesCheckIgnoresCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(content) != filterTestTable || !after.ModTime().Equal(before.ModTime()) || len(files) != 1 {
+	if string(content) != string(original) || !after.ModTime().Equal(before.ModTime()) || len(files) != 1 {
 		t.Errorf("cache changed: %q, files = %v", content, files)
 	}
 }

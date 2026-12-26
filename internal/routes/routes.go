@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -64,125 +62,6 @@ func Run(ctx context.Context, railsRoot string, stderr io.Writer) (string, error
 		return "", fmt.Errorf("running rails routes: %w", err)
 	}
 	return string(out), nil
-}
-
-// writeCacheFiles writes the routes output to the cache file and updates the flag file.
-func writeCacheFiles(railsRoot string, out string, stderr io.Writer) {
-	cacheFile := filepath.Join(railsRoot, "tmp", "routes_cache.txt")
-	routesDir := filepath.Join(railsRoot, "config", "routes")
-
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "Warning: could not create routes cache directory: %v\n", err)
-		return
-	}
-	// Track whether config/routes/ existed at cache-write time.
-	flagFile := filepath.Join(railsRoot, "tmp", "routes_dir.flag")
-	if _, err := os.Stat(routesDir); err == nil {
-		if err := writeFileAtomic(flagFile, nil, 0644); err != nil {
-			_, _ = fmt.Fprintf(stderr, "Warning: could not write routes cache metadata: %v\n", err)
-			return
-		}
-	} else {
-		if err := os.Remove(flagFile); err != nil && !os.IsNotExist(err) {
-			_, _ = fmt.Fprintf(stderr, "Warning: could not update routes cache metadata: %v\n", err)
-			return
-		}
-	}
-
-	// Publish the cache last so its mtime marks a completely written cache state.
-	if err := writeFileAtomic(cacheFile, []byte(out), 0644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "Warning: could not write routes cache: %v\n", err)
-		return
-	}
-}
-
-func writeFileAtomic(path string, data []byte, perm fs.FileMode) (retErr error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		if retErr != nil {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, path)
-}
-
-// generate runs Rails and publishes a cache only when the route sources are
-// unchanged across the run. Booting Rails takes seconds; an edit landing in
-// that window would otherwise get a cache whose mtime is newer than the edit,
-// which CacheValid reads as fresh.
-func generate(ctx context.Context, railsRoot string, stderr io.Writer) (string, error) {
-	routesRb := filepath.Join(railsRoot, "config", "routes.rb")
-	routesDir := filepath.Join(railsRoot, "config", "routes")
-
-	before := Fingerprint(routesRb, routesDir)
-	out, err := Run(ctx, railsRoot, stderr)
-	if err != nil {
-		return "", err
-	}
-	if Fingerprint(routesRb, routesDir) != before {
-		_, _ = fmt.Fprintln(stderr, "Warning: route sources changed while rails routes was running; not caching this result")
-		return out, nil
-	}
-	writeCacheFiles(railsRoot, out, stderr)
-	return out, nil
-}
-
-// Refresh unconditionally runs `bundle exec rails routes` and writes the
-// result to cache, unless the route sources changed while Rails was running,
-// in which case the output is still returned but no cache is published.
-// If ctx has no deadline, a 60-second timeout is applied automatically.
-// If stderr is nil, os.Stderr is used.
-func Refresh(ctx context.Context, railsRoot string, stderr io.Writer) (string, error) {
-	if stderr == nil {
-		stderr = os.Stderr
-	}
-	return generate(ctx, railsRoot, stderr)
-}
-
-// Cache reads cached routes output or regenerates it if stale. When
-// regenerating, the result is published to cache only if the route sources
-// stayed unchanged for the duration of the run; otherwise the output is
-// still returned but no cache is written.
-// Returns the full routes output as a string.
-// If ctx has no deadline, a 60-second timeout is applied automatically.
-// If stderr is nil, os.Stderr is used.
-func Cache(ctx context.Context, railsRoot string, stderr io.Writer) (string, error) {
-	cacheFile := filepath.Join(railsRoot, "tmp", "routes_cache.txt")
-	routesRb := filepath.Join(railsRoot, "config", "routes.rb")
-	routesDir := filepath.Join(railsRoot, "config", "routes")
-
-	if CacheValid(cacheFile, routesRb, routesDir) {
-		data, err := os.ReadFile(cacheFile)
-		if err != nil {
-			return "", fmt.Errorf("reading routes cache: %w", err)
-		}
-		return string(data), nil
-	}
-
-	if stderr == nil {
-		stderr = os.Stderr
-	}
-	return generate(ctx, railsRoot, stderr)
 }
 
 // isTableHeader reports whether line has the canonical Rails routes columns.
@@ -373,57 +252,4 @@ func FilterEntries(entries []RouteEntry, patterns []string) ([]RouteEntry, error
 func (e RouteEntry) matches(patterns []string) bool {
 	haystack := strings.ToLower(e.Prefix + " " + e.Verb + " " + e.URIPattern + " " + e.ControllerAction)
 	return slices.ContainsFunc(patterns, func(p string) bool { return strings.Contains(haystack, strings.ToLower(p)) })
-}
-
-func CacheValid(cacheFile, routesRb, routesDir string) bool {
-	cacheInfo, err := os.Stat(cacheFile)
-	if err != nil {
-		return false
-	}
-	cacheMtime := cacheInfo.ModTime()
-
-	routesInfo, err := os.Stat(routesRb)
-	if err != nil || !cacheMtime.After(routesInfo.ModTime()) {
-		return false
-	}
-
-	if dirInfo, err := os.Stat(routesDir); err == nil {
-		if !cacheMtime.After(dirInfo.ModTime()) {
-			return false
-		}
-		var invalid bool
-		if err := filepath.WalkDir(routesDir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if invalid {
-				return fs.SkipAll
-			}
-			if d.IsDir() {
-				if path != routesDir {
-					info, err := d.Info()
-					if err != nil || !cacheMtime.After(info.ModTime()) {
-						invalid = true
-					}
-				}
-			} else if strings.HasSuffix(path, ".rb") {
-				info, err := d.Info()
-				if err != nil || !cacheMtime.After(info.ModTime()) {
-					invalid = true
-				}
-			}
-			return nil
-		}); err != nil {
-			return false
-		}
-		return !invalid
-	}
-
-	// config/routes/ doesn't exist. If the flag file indicates it existed at
-	// cache-write time, the cache is stale.
-	flagFile := filepath.Join(filepath.Dir(cacheFile), "routes_dir.flag")
-	if _, err := os.Stat(flagFile); err == nil {
-		return false
-	}
-	return true
 }

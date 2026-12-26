@@ -41,11 +41,10 @@ var routesCmd = &cobra.Command{
 With no arguments, prints all routes (using cache if available).
 With patterns, prints only routes matching any pattern (case-insensitive).
 
-The cache is stored in tmp/routes_cache.txt and is invalidated when
-	config/routes.rb or any file in config/routes/ is modified. If those
-	sources change while rails routes is running, the result is printed but
-	not cached, so the next invocation regenerates instead of serving stale
-	output.
+Routes are cached separately in tmp/ for each Rails environment (first nonempty RAILS_ENV, then RACK_ENV, then development).
+Changes to config/routes.rb, Ruby files under config/routes/, or Gemfile.lock invalidate cached routes.
+If these inputs change during a run, the output is printed without updating the cache.
+Use --refresh for other app-specific settings or --no-cache to bypass reads and writes.
 
 --static parses config/routes.rb directly in pure Go, without booting
 Rails or shelling out to bundler (except with --check, see below). It's

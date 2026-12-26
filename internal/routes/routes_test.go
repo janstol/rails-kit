@@ -6,10 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/janstol/rails-kit/internal/routes"
 	"github.com/janstol/rails-kit/internal/testutil"
@@ -33,353 +31,6 @@ Loading environment...
                          new_user GET    /users/new                         users#new
                               GET    /users/:id                         users#show`
 
-func TestCacheValid(t *testing.T) {
-	dir := t.TempDir()
-
-	// Create nested routes directory with a .rb file
-	nestedDir := filepath.Join(dir, "config", "routes", "sub")
-	if err := os.MkdirAll(nestedDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	nestedFile := filepath.Join(nestedDir, "nested.rb")
-	if err := os.WriteFile(nestedFile, []byte("# nested route"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Create routes.rb
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.MkdirAll(filepath.Dir(routesRb), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Create cache file with a time older than the source files
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	past := time.Now().Add(-2 * time.Second)
-	if err := os.Chtimes(cacheFile, past, past); err != nil {
-		t.Fatal(err)
-	}
-
-	// Modify the nested file so it is newer than the cache
-	if err := os.WriteFile(nestedFile, []byte("# updated nested route"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Cache should be invalid because nested file is newer
-	out := routes.CacheValid(cacheFile, routesRb, filepath.Join(dir, "config", "routes"))
-	if out {
-		t.Error("expected cache to be invalid after nested file modification")
-	}
-}
-
-func TestCacheValidNoRoutesDir(t *testing.T) {
-	dir := t.TempDir()
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.MkdirAll(filepath.Dir(routesRb), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	// Make cache newer than routes.rb
-	future := time.Now().Add(2 * time.Second)
-	if err := os.Chtimes(cacheFile, future, future); err != nil {
-		t.Fatal(err)
-	}
-
-	// config/routes/ dir does not exist — cache should still be valid
-	valid := routes.CacheValid(cacheFile, routesRb, filepath.Join(dir, "config", "routes"))
-	if !valid {
-		t.Error("expected cache to be valid when routes dir does not exist")
-	}
-}
-
-func TestCacheValidAfterDeletion(t *testing.T) {
-	dir := t.TempDir()
-
-	routesDir := filepath.Join(dir, "config", "routes")
-	if err := os.MkdirAll(routesDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	routeFile := filepath.Join(routesDir, "admin.rb")
-	if err := os.WriteFile(routeFile, []byte("# admin routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Backdate source files to -10s and the routesDir to -10s,
-	// set cache to -5s so it appears newer than the files.
-	veryPast := time.Now().Add(-10 * time.Second)
-	slightlyPast := time.Now().Add(-5 * time.Second)
-
-	for _, p := range []string{routesRb, routeFile, routesDir} {
-		if err := os.Chtimes(p, veryPast, veryPast); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Chtimes(cacheFile, slightlyPast, slightlyPast); err != nil {
-		t.Fatal(err)
-	}
-
-	// Verify cache is valid before deletion
-	valid := routes.CacheValid(cacheFile, routesRb, routesDir)
-	if !valid {
-		t.Fatal("expected cache to be valid before deletion")
-	}
-
-	// Delete the route file — directory mtime updates to now (after slightlyPast)
-	if err := os.Remove(routeFile); err != nil {
-		t.Fatal(err)
-	}
-
-	// Cache should now be invalid because the directory mtime changed
-	valid = routes.CacheValid(cacheFile, routesRb, routesDir)
-	if valid {
-		t.Error("expected cache to be invalid after route file deletion")
-	}
-}
-
-func TestCacheValidAfterNestedDeletion(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("NTFS defers a directory's last-write-time update on child add/remove, so it doesn't reliably bump within this test's seconds-scale window")
-	}
-	dir := t.TempDir()
-
-	routesDir := filepath.Join(dir, "config", "routes")
-	subDir := filepath.Join(routesDir, "sub")
-	if err := os.MkdirAll(subDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	nestedFile := filepath.Join(subDir, "nested.rb")
-	if err := os.WriteFile(nestedFile, []byte("# nested"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Backdate all source files/dirs to -10s, set cache to -5s (newer)
-	veryPast := time.Now().Add(-10 * time.Second)
-	slightlyPast := time.Now().Add(-5 * time.Second)
-
-	for _, p := range []string{routesRb, nestedFile, subDir, routesDir} {
-		if err := os.Chtimes(p, veryPast, veryPast); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Chtimes(cacheFile, slightlyPast, slightlyPast); err != nil {
-		t.Fatal(err)
-	}
-
-	// Verify cache is valid before deletion
-	valid := routes.CacheValid(cacheFile, routesRb, routesDir)
-	if !valid {
-		t.Fatal("expected cache to be valid before deletion")
-	}
-
-	// Delete nested.rb — updates sub/ mtime but NOT config/routes/ mtime
-	if err := os.Remove(nestedFile); err != nil {
-		t.Fatal(err)
-	}
-
-	// Cache should now be invalid because sub/ mtime changed
-	valid = routes.CacheValid(cacheFile, routesRb, routesDir)
-	if valid {
-		t.Error("expected cache to be invalid after nested file deletion")
-	}
-}
-
-func TestCacheValid_SameTimestamp(t *testing.T) {
-	dir := t.TempDir()
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.MkdirAll(filepath.Dir(routesRb), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Set identical mtime on both files — cache should be considered invalid
-	// because routes.rb was modified at the same tick as the cache was written.
-	sameTime := time.Now().Add(-1 * time.Second)
-	for _, p := range []string{routesRb, cacheFile} {
-		if err := os.Chtimes(p, sameTime, sameTime); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	valid := routes.CacheValid(cacheFile, routesRb, filepath.Join(dir, "config", "routes"))
-	if valid {
-		t.Error("expected cache to be invalid when routes.rb mtime equals cache mtime")
-	}
-}
-
-func TestCacheValidAfterNonRubyFileModification(t *testing.T) {
-	dir := t.TempDir()
-
-	routesDir := filepath.Join(dir, "config", "routes")
-	if err := os.MkdirAll(routesDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	routeFile := filepath.Join(routesDir, "admin.rb")
-	if err := os.WriteFile(routeFile, []byte("# admin"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	nonRubyFile := filepath.Join(routesDir, "notes.txt")
-	if err := os.WriteFile(nonRubyFile, []byte("initial"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	veryPast := time.Now().Add(-10 * time.Second)
-	slightlyPast := time.Now().Add(-5 * time.Second)
-	for _, p := range []string{routesRb, routeFile, nonRubyFile, routesDir} {
-		if err := os.Chtimes(p, veryPast, veryPast); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Chtimes(cacheFile, slightlyPast, slightlyPast); err != nil {
-		t.Fatal(err)
-	}
-
-	valid := routes.CacheValid(cacheFile, routesRb, routesDir)
-	if !valid {
-		t.Fatal("expected cache to be valid before non-ruby modification")
-	}
-
-	if err := os.WriteFile(nonRubyFile, []byte("updated"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	valid = routes.CacheValid(cacheFile, routesRb, routesDir)
-	if !valid {
-		t.Error("expected cache to remain valid after non-ruby file modification")
-	}
-}
-
-func TestCacheValidAfterRoutesDirRemoved(t *testing.T) {
-	dir := t.TempDir()
-
-	routesDir := filepath.Join(dir, "config", "routes")
-	if err := os.MkdirAll(routesDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	routeFile := filepath.Join(routesDir, "admin.rb")
-	if err := os.WriteFile(routeFile, []byte("# admin"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	routesRb := filepath.Join(dir, "config", "routes.rb")
-	if err := os.WriteFile(routesRb, []byte("# routes"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	tmpDir := filepath.Join(dir, "tmp")
-	if err := os.MkdirAll(tmpDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	cacheFile := filepath.Join(tmpDir, "routes_cache.txt")
-	if err := os.WriteFile(cacheFile, []byte("cached output"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	// Write flag file to simulate that config/routes/ existed at cache-write time.
-	flagFile := filepath.Join(tmpDir, "routes_dir.flag")
-	if err := os.WriteFile(flagFile, []byte{}, 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Backdate source files and cache so cache appears newer.
-	veryPast := time.Now().Add(-10 * time.Second)
-	slightlyPast := time.Now().Add(-5 * time.Second)
-	for _, p := range []string{routesRb, routeFile, routesDir} {
-		if err := os.Chtimes(p, veryPast, veryPast); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, p := range []string{cacheFile, flagFile} {
-		if err := os.Chtimes(p, slightlyPast, slightlyPast); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	// Verify cache is valid before removing the directory.
-	valid := routes.CacheValid(cacheFile, routesRb, routesDir)
-	if !valid {
-		t.Fatal("expected cache to be valid before directory removal")
-	}
-
-	// Remove config/routes/ entirely.
-	if err := os.RemoveAll(routesDir); err != nil {
-		t.Fatal(err)
-	}
-
-	// Cache should be invalid because flag file says the directory existed before.
-	valid = routes.CacheValid(cacheFile, routesRb, routesDir)
-	if valid {
-		t.Error("expected cache to be invalid after config/routes/ was removed")
-	}
-}
-
 func TestRun(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "config", "routes.rb"), "# routes")
@@ -395,11 +46,7 @@ func TestRun(t *testing.T) {
 		t.Fatalf("output mismatch:\n%s", out)
 	}
 
-	// Run must not write a cache file.
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if _, err := os.Stat(cacheFile); err == nil {
-		t.Fatal("Run must not write cache file")
-	}
+	assertNoCacheWritten(t, dir)
 }
 
 func TestRefresh(t *testing.T) {
@@ -417,22 +64,7 @@ func TestRefresh(t *testing.T) {
 		t.Fatalf("output mismatch:\n%s", out)
 	}
 
-	// Refresh must write a cache file.
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	data, err := os.ReadFile(cacheFile)
-	if err != nil {
-		t.Fatalf("expected cache file to be written: %v", err)
-	}
-	if string(data) != sampleRoutes {
-		t.Fatalf("cache content mismatch:\n%s", data)
-	}
-	tempFiles, err := filepath.Glob(filepath.Join(dir, "tmp", ".routes_cache.txt.tmp-*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(tempFiles) != 0 {
-		t.Fatalf("atomic write left temporary files: %v", tempFiles)
-	}
+	assertCached(t, dir, sampleRoutes)
 }
 
 func TestCacheSkipsCacheWhenSourcesChangeDuringGeneration(t *testing.T) {
@@ -543,30 +175,24 @@ func TestCacheRegeneratesAfterSkippedCacheWrite(t *testing.T) {
 		t.Fatalf("expected regenerated output, got:\n%s", out)
 	}
 
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	data, err := os.ReadFile(cacheFile)
-	if err != nil {
-		t.Fatalf("expected cache file to be written on the unguarded run: %v", err)
-	}
-	if string(data) != sampleRoutesWithNoise {
-		t.Fatalf("cache content mismatch:\n%s", data)
-	}
+	assertCached(t, dir, sampleRoutesWithNoise)
 }
 
-// assertNoCacheWritten fails t if a routes cache (or an atomic-write leftover)
-// exists under dir/tmp.
+func assertCached(t *testing.T, dir, want string) {
+	t.Helper()
+	files, err := os.ReadDir(filepath.Join(dir, "tmp"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("expected one cache, got %v, %v", files, err)
+	}
+	defer stubBundle(t, "unexpected")()
+	checkCache(t, dir, want)
+}
+
 func assertNoCacheWritten(t *testing.T, dir string) {
 	t.Helper()
-	cacheFile := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if _, err := os.Stat(cacheFile); err == nil {
-		t.Fatal("expected no cache file to be written")
-	}
-	tempFiles, err := filepath.Glob(filepath.Join(dir, "tmp", ".routes_cache.txt.tmp-*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(tempFiles) != 0 {
-		t.Fatalf("expected no atomic-write leftovers, found: %v", tempFiles)
+	files, err := os.ReadDir(filepath.Join(dir, "tmp"))
+	if len(files) != 0 || (err != nil && !os.IsNotExist(err)) {
+		t.Fatalf("unexpected cache files: %v, %v", files, err)
 	}
 }
 
@@ -594,52 +220,29 @@ func TestCacheReturnsFreshOutputWhenTmpDirCreationFails(t *testing.T) {
 	if !strings.Contains(stderr(), "Warning: could not create routes cache directory:") {
 		t.Fatalf("expected tmp dir warning, got: %q", stderr())
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, "tmp", "routes_cache.txt")); statErr == nil || (!os.IsNotExist(statErr) && !strings.Contains(statErr.Error(), "not a directory")) {
-		t.Fatalf("expected no cache file, stat err = %v", statErr)
-	}
 }
 
-func TestCacheReturnsFreshOutputWhenCacheFileWriteFails(t *testing.T) {
-	dir := t.TempDir()
-	cacheDir := filepath.Join(dir, "tmp", "routes_cache.txt")
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+func TestRefreshReturnsFreshOutputWhenCacheFileWriteFails(t *testing.T) {
+	dir := cacheRoot(t)
+	defer stubBundle(t, sampleRoutes)()
+	checkCache(t, dir, sampleRoutes)
+	file := onlyCache(t, dir)
+	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
-	past := time.Now().Add(-2 * time.Second)
-	if err := os.Chtimes(cacheDir, past, past); err != nil {
+	if err := os.Mkdir(file, 0755); err != nil {
 		t.Fatal(err)
 	}
-
-	testutil.WriteFile(t, filepath.Join(dir, "config", "routes.rb"), "# routes")
-
-	restorePath := stubBundle(t, sampleRoutes)
-	defer restorePath()
-
-	stderr := captureStderr(t)
-
-	out, err := routes.Cache(context.Background(), dir, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	var warnings strings.Builder
+	out, err := routes.Refresh(t.Context(), dir, &warnings)
+	if err != nil || out != sampleRoutes || !strings.Contains(warnings.String(), "Warning: could not write routes cache:") {
+		t.Fatalf("output %q, err %v, stderr %s", out, err, &warnings)
 	}
-	if out != sampleRoutes {
-		t.Fatalf("output mismatch:\n%s", out)
+	if onlyCache(t, dir) != file {
+		t.Fatal("unexpected cache path")
 	}
-	if !strings.Contains(stderr(), "Warning: could not write routes cache:") {
-		t.Fatalf("expected cache write warning, got: %q", stderr())
-	}
-	info, statErr := os.Stat(cacheDir)
-	if statErr != nil {
-		t.Fatalf("stat %s: %v", cacheDir, statErr)
-	}
-	if !info.IsDir() {
-		t.Fatalf("expected %s to remain a directory", cacheDir)
-	}
-	tempFiles, err := filepath.Glob(filepath.Join(dir, "tmp", ".routes_cache.txt.tmp-*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(tempFiles) != 0 {
-		t.Fatalf("failed atomic write left temporary files: %v", tempFiles)
+	if _, err := routes.Cache(t.Context(), dir, io.Discard); err == nil || !strings.Contains(err.Error(), "reading routes cache") {
+		t.Fatalf("expected read error, got %v", err)
 	}
 }
 

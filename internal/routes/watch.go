@@ -8,75 +8,66 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
 
-// Fingerprint returns an opaque value that changes whenever the route source
-// files change: routesRb plus every .rb file (and subdirectory mtime) under
-// routesDir, mirroring the invalidation semantics of CacheValid. Stat and
-// walk errors, and a missing routesRb or routesDir, are encoded as distinct
-// records rather than skipped, so a transient failure never reads as
-// "unchanged".
+// Fingerprint tracks route files and directories for watch, including transitions into and out of error states.
 func Fingerprint(routesRb, routesDir string) string {
-	type record struct {
-		path string
-		val  string
-	}
-	var records []record
+	value, _, _ := routeFingerprint(routesRb, routesDir)
+	return value
+}
 
-	add := func(path, val string) {
-		records = append(records, record{filepath.ToSlash(path), val})
+// Cache reuse additionally requires a successful scan and a strictly newer cache timestamp.
+func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
+	h := sha256.New()
+	var latest time.Time
+	var scanErr error
+	add := func(path string, info fs.FileInfo, err error) {
+		_, _ = fmt.Fprintf(h, "%s\x00", filepath.ToSlash(path))
+		if err != nil {
+			scanErr = err
+			_, _ = fmt.Fprintf(h, "err:%v\x00", err)
+			return
+		}
+		if info.ModTime().After(latest) {
+			latest = info.ModTime()
+		}
+		if info.IsDir() {
+			_, _ = fmt.Fprintf(h, "dir:%d\x00", info.ModTime().UnixNano())
+		} else {
+			_, _ = fmt.Fprintf(h, "%d:%d\x00", info.ModTime().UnixNano(), info.Size())
+		}
 	}
-
-	if info, err := os.Stat(routesRb); err != nil {
-		add(routesRb, "err:"+err.Error())
-	} else {
-		add(routesRb, fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size()))
+	info, err := os.Stat(routesRb)
+	add(routesRb, info, err)
+	if err == nil && !info.Mode().IsRegular() {
+		scanErr = fmt.Errorf("%s is not a regular file", routesRb)
 	}
-
-	if dirInfo, err := os.Stat(routesDir); err != nil {
-		add(routesDir, "absent")
-	} else {
-		add(routesDir, fmt.Sprintf("dir:%d", dirInfo.ModTime().UnixNano()))
+	dir, err := os.Stat(routesDir)
+	switch {
+	case os.IsNotExist(err):
+		_, _ = fmt.Fprintf(h, "%s\x00absent\x00", filepath.ToSlash(routesDir))
+	case err != nil:
+		add(routesDir, nil, err)
+	default:
+		add(routesDir, dir, nil)
+		if !dir.IsDir() {
+			scanErr = fmt.Errorf("%s is not a directory", routesDir)
+		}
 		_ = filepath.WalkDir(routesDir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
-				add(path, "err:"+err.Error())
+				add(path, nil, err)
 				return nil
 			}
-			if path == routesDir {
-				return nil
-			}
-			if d.IsDir() {
+			if path != routesDir && (d.IsDir() || strings.HasSuffix(path, ".rb")) {
 				info, err := d.Info()
-				if err != nil {
-					add(path, "err:"+err.Error())
-					return nil
-				}
-				add(path, fmt.Sprintf("dir:%d", info.ModTime().UnixNano()))
-				return nil
+				add(path, info, err)
 			}
-			if !strings.HasSuffix(path, ".rb") {
-				return nil
-			}
-			info, err := d.Info()
-			if err != nil {
-				add(path, "err:"+err.Error())
-				return nil
-			}
-			add(path, fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size()))
 			return nil
 		})
 	}
-
-	sort.Slice(records, func(i, j int) bool { return records[i].path < records[j].path })
-
-	h := sha256.New()
-	for _, r := range records {
-		_, _ = fmt.Fprintf(h, "%s\x00%s\x00", r.path, r.val)
-	}
-	return hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil)), latest, scanErr
 }
 
 // Watch polls the route sources every interval and calls render whenever the
