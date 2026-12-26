@@ -21,6 +21,21 @@ CI runs the same startup budget check (`TestStartupBudget`) on every push and PR
 exceeded, and logs the median and delta-over-floor for every case either way. `mise run bench`
 locally is where you would act on a regression it flags.
 
+## Parser fuzz tests
+
+`mise run test` runs the seed cases and any saved regressions offline. For a bounded local run, pick one target per invocation. Each command skips ordinary tests and runs two fuzz workers for 30 seconds with a two-minute test timeout.
+
+```sh
+mise exec -- go test ./internal/schema -run '^$' -fuzz '^FuzzRubySchema$' -fuzztime=30s -parallel=2 -timeout=2m
+mise exec -- go test ./internal/schema -run '^$' -fuzz '^FuzzSQLSchema$' -fuzztime=30s -parallel=2 -timeout=2m
+mise exec -- go test ./internal/locales -run '^$' -fuzz '^FuzzNavigate$' -fuzztime=30s -parallel=2 -timeout=2m
+mise exec -- go test ./internal/fixtures -run '^$' -fuzz '^FuzzFixtureERB$' -fuzztime=30s -parallel=2 -timeout=2m
+mise exec -- go test ./internal/routes -run '^$' -fuzz '^FuzzParseStaticDetailed$' -fuzztime=30s -parallel=2 -timeout=2m
+mise exec -- go test ./internal/routes -run '^$' -fuzz '^FuzzParseTable$' -fuzztime=30s -parallel=2 -timeout=2m
+```
+
+Malformed input can produce a parse error. Repeated calls should agree on results, warnings and errors. If Go finds a failure, replay the minimized case with the package and case name from its output, for example `mise exec -- go test ./internal/locales -run '^FuzzNavigate$/^HASH$'` with `HASH` replaced by the saved filename. Fix the cause, replay the case and commit the minimized input under the package's `testdata/fuzz/<target>/` directory with the fix.
+
 ## Rails parser references
 
 The route and schema tests compare parser output with checked-in Rails data offline. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
