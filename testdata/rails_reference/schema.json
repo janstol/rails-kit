@@ -1,0 +1,60 @@
+{
+  "authors": {
+    "columns": {
+      "id": {
+        "type": "integer",
+        "null": false,
+        "default": null
+      },
+      "name": {
+        "type": "string",
+        "null": false,
+        "default": null
+      }
+    },
+    "indexes": {},
+    "foreign_keys": []
+  },
+  "books": {
+    "columns": {
+      "id": {
+        "type": "integer",
+        "null": false,
+        "default": null
+      },
+      "status": {
+        "type": "string",
+        "null": false,
+        "default": "draft"
+      },
+      "summary": {
+        "type": "text",
+        "null": true,
+        "default": null
+      },
+      "title": {
+        "type": "string",
+        "null": false,
+        "default": null
+      },
+      "writer_id": {
+        "type": "integer",
+        "null": false,
+        "default": null
+      }
+    },
+    "indexes": {
+      "books_by_writer_and_title": [
+        "writer_id",
+        "title"
+      ]
+    },
+    "foreign_keys": [
+      [
+        "writer_id",
+        "authors",
+        "id"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+            Prefix Verb     URI Pattern                               Controller#Action
+            health GET      /health(.:format)                         status#show
+            search GET|POST /search(.:format)                         search#index
+admin_author_books GET      /admin/authors/:author_id/books(.:format) admin/books#index
+                   POST     /admin/authors/:author_id/books(.:format) admin/books#create
+     admin_authors GET      /admin/authors(.:format)                  admin/authors#index
+      admin_author GET      /admin/authors/:id(.:format)              admin/authors#show

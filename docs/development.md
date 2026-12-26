@@ -21,6 +21,10 @@ CI runs the same startup budget check (`TestStartupBudget`) on every push and PR
 exceeded, and logs the median and delta-over-floor for every case either way. `mise run bench`
 locally is where you would act on a regression it flags.
 
+## Rails parser references
+
+The route and schema tests compare parser output with checked-in Rails data offline. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
+
 ## Golden files
 
 `cmd/golden_test.go` pins the whole stdout (and, when non-empty, stderr) of `schema`,

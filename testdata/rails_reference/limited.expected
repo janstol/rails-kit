@@ -1,0 +1,8 @@
+limited.rb:3 dynamic resources only is not modeled: resources :books, only: actions
+POST /books books#create ""
+DELETE /books/:id books#destroy ""
+GET /books/:id books#show "book"
+PATCH /books/:id books#update ""
+PUT /books/:id books#update ""
+GET /books/:id/edit books#edit "edit_book"
+GET /books/new books#new "new_book"
