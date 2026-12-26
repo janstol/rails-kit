@@ -206,3 +206,29 @@ func TestResolvePath(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadWithPaths(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".rails-kit.yml"), []byte("models_path: app/models\nviews_path: ''\ncontrollers_path: src/web\nplurals: {cow: kine}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, paths, err := config.LoadWithPaths(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := config.Load(root)
+	if err != nil || !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("Load mismatch: %v, %v", cfg, err)
+	}
+	v := reflect.ValueOf(cfg)
+	var expected []config.Path
+	for i := range v.NumField() {
+		key := v.Type().Field(i).Tag.Get("yaml")
+		if strings.HasSuffix(key, "_path") {
+			expected = append(expected, config.Path{Key: key, Value: v.Field(i).String(), Explicit: key == "models_path" || key == "controllers_path"})
+		}
+	}
+	if !reflect.DeepEqual(paths, expected) {
+		t.Fatalf("paths = %+v, want %+v", paths, expected)
+	}
+}

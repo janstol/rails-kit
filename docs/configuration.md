@@ -2,6 +2,8 @@
 
 rails-kit works with conventional Rails paths without configuration. Add an optional `.rails-kit.yml` at the Rails root for non-standard layouts.
 
+Use `rails-kit doctor` to verify these settings. A nonempty path in the file is required even if it matches the conventional default. Omit a key or set it to an empty string to keep the default optional. A usable alternate schema (`schema.rb` or `structure.sql` in the same directory) satisfies an explicit schema path when the requested file is missing.
+
 ```yaml
 schema_path: db/schema.rb
 fixtures_path: test/fixtures

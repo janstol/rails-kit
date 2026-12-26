@@ -6,6 +6,19 @@ All commands auto-detect the Rails root by walking up from the current directory
 
 Every `--json` invocation writes one envelope object — `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or an `error` object on stderr with exit code 1 on failure. `data` is always a JSON object; a command's shape depends only on its mode (list vs. detail), never on result count. If the result may be incomplete, because of a Ruby syntax error or a route or schema statement that was skipped, the envelope also has a `warnings` array with a code, message, file and line for each problem. The same warnings go to stderr as text. See [`docs/json.md`](json.md) for the full contract: per-command `data` shapes, the error-code vocabulary, and the stability policy.
 
+## `doctor`
+
+```sh
+rails-kit doctor
+rails-kit doctor --root /path/to/app --json
+```
+
+Check the Rails root, configured directories and lockfile, then inspect the selected schema and static routes, including drawn files. The command reads project files without booting Rails, running Bundler or updating the route cache. It does not scan every Ruby file or validate lockfile contents.
+
+Missing defaults are optional and grouped into one count in text. Use `--json` to see each path. A schema fallback appears beside the requested path. Recoverable parser warnings include source locations and leave the exit status at 0.
+
+A missing explicit path, wrong file type, access failure or fatal parse error makes the command exit 1. Read the report on stdout for all failed checks. An invalid root or unreadable or malformed configuration stops inspection before a report is available.
+
 ## `about`
 
 ```sh

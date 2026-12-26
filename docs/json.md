@@ -19,7 +19,7 @@ empty, and exits with status 1:
 { "schema_version": 1, "command": "model", "error": { "code": "not_found", "message": "model \"nope\" not found" } }
 ```
 
-**Exception:** when a check requested with `--check` finds problems, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
+**Exception:** when `doctor` finds blocking errors or a check requested with `--check` finds problems, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
 
 `command` is the invoked subcommand's name (e.g. `model`, `schema`, `gem` — not `rails-kit`).
 
@@ -62,7 +62,7 @@ rather than a fabricated taxonomy.
 | `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous, or a `routes` filter matched nothing; for named lookups, the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Wrong number of arguments, or conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
-| `check_failed` | A check requested with `--check` found problems; the report is on stdout |
+| `check_failed` | `doctor` or a `--check` invocation found blocking problems; the report is on stdout |
 | `internal` | Fallback for any error not covered above |
 
 ## Warnings
@@ -98,11 +98,17 @@ When rails-kit could not read part of the source, the command still succeeds wit
 
 Warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
-On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When `routes --static --check` finds differences, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
+On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When `doctor` finds blocking errors or `routes --static --check` finds differences, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
 
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 
 ## Commands and their `data` shapes
+
+### `doctor`
+
+`data` contains the absolute `root`, a boolean `ok` and an ordered `checks` array. Each check has a `key` (configuration path key or `routes`), absolute requested `path` and `status`. A schema fallback adds `selected_path`. Errors include `detail`.
+
+The statuses are `ok`, `optional` (absent default), `warning` (see envelope warnings) and `error`. Only `error` makes `ok` false and produces `check_failed`. Invalid roots and configuration failures produce only an error envelope with `not_a_rails_root` or `parse_error`.
 
 ### `about`
 

@@ -94,28 +94,53 @@ func Defaults() Config {
 // Load reads .rails-kit.yml from railsRoot and merges it over defaults.
 // If the file does not exist, defaults are returned without error.
 func Load(railsRoot string) (Config, error) {
-	cfg := Defaults()
-	path := filepath.Join(railsRoot, ".rails-kit.yml")
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return cfg, nil
+	return load(railsRoot, nil)
+}
+
+// Path records whether a nonempty value was supplied, even if it matches the default.
+type Path struct {
+	Key      string
+	Value    string
+	Explicit bool
+}
+
+// LoadWithPaths also lists path settings in Config declaration order.
+func LoadWithPaths(railsRoot string) (Config, []Path, error) {
+	var paths []Path
+	cfg, err := load(railsRoot, &paths)
+	return cfg, paths, err
+}
+
+func load(railsRoot string, paths *[]Path) (Config, error) {
+	data, err := os.ReadFile(filepath.Join(railsRoot, ".rails-kit.yml"))
+	if err != nil && !os.IsNotExist(err) {
+		return Defaults(), err
 	}
-	if err != nil {
-		return cfg, err
+	if len(data) == 0 && paths == nil {
+		return Defaults(), nil
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
-		return cfg, err
+	var cfg Config
+	if len(data) > 0 {
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		dec.KnownFields(true)
+		if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
+			return Defaults(), err
+		}
 	}
-	// Fill defaults for any field the file set to an explicit empty string.
-	// yaml.v3 leaves absent keys untouched, so this only matters for `key: ""`.
+	// Decode before applying defaults so explicitly configured conventional paths remain distinguishable.
 	defaults := reflect.ValueOf(Defaults())
 	v := reflect.ValueOf(&cfg).Elem()
 	for i := range v.NumField() {
 		f := v.Field(i)
-		if f.Kind() == reflect.String && f.String() == "" {
+		if f.Kind() != reflect.String {
+			continue
+		}
+		explicit := f.String() != ""
+		if !explicit {
 			f.SetString(defaults.Field(i).String())
+		}
+		if paths != nil {
+			*paths = append(*paths, Path{Key: v.Type().Field(i).Tag.Get("yaml"), Value: f.String(), Explicit: explicit})
 		}
 	}
 	return cfg, nil

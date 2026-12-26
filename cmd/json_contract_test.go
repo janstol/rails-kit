@@ -29,6 +29,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		flags map[string]string
 	}{
 		{name: "about", cmd: aboutCmd},
+		{name: "doctor", cmd: doctorCmd},
 		{name: "version", cmd: versionCmd},
 		{name: "schema_list", cmd: schemaCmd},
 		{name: "schema_extract", cmd: schemaCmd, args: []string{"users"}},
