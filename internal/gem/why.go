@@ -9,13 +9,21 @@ import (
 
 // Explanation says which direct dependencies bring a gem into the lockfile.
 type Explanation struct {
-	Name    string `json:"name"`
-	Version string `json:"version,omitempty"`
-	Direct  bool   `json:"direct"`
+	Name     string   `json:"name"`
+	Version  string   `json:"version,omitempty"`
+	Variants []string `json:"variants,omitempty"`
+	Direct   bool     `json:"direct"`
 	// Paths lead from a direct dependency to the gem. Each entry has the constraint set by the previous one, or by the Gemfile for the first.
 	Paths [][]Dependency `json:"paths"`
 	// OtherPaths is true when paths exist that are not in Paths.
 	OtherPaths bool `json:"other_paths"`
+}
+
+// Paths count gem names once even when variants impose different constraints. The sorted union supplies a deterministic constraint for each edge.
+func (l *Lockfile) addRequirements(g *Gem) {
+	for _, d := range g.Dependencies {
+		l.requirements[g.Name] = appendNewDependency(l.requirements[g.Name], d)
+	}
 }
 
 // Why explains why the gem with the given name is in the lockfile, or returns nil if the name is unknown. An exact match wins over one that differs in case.
@@ -29,6 +37,7 @@ func (l *Lockfile) Why(name string) *Explanation {
 	why := &Explanation{Name: target, Version: l.pluginVersions[target], Paths: [][]Dependency{}}
 	if g := l.gems[target]; g != nil {
 		why.Version = g.Version
+		why.Variants = g.VariantVersions()
 	}
 
 	requiredBy := make(map[string][]string)

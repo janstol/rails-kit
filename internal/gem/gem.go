@@ -3,10 +3,12 @@ package gem
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -28,7 +30,13 @@ type Dependency struct {
 
 // Gem holds parsed information about a single gem.
 type Gem struct {
-	Name         string       `json:"name"`
+	Name string `json:"name"`
+	Variant
+	Variants []Variant `json:"variants,omitempty"`
+}
+
+// Variant is one locked spec, including any platform suffix in Version.
+type Variant struct {
 	Version      string       `json:"version"`
 	Source       SourceType   `json:"source"`
 	SourceURL    string       `json:"source_url"`
@@ -39,6 +47,15 @@ type Gem struct {
 	Dependencies []Dependency `json:"dependencies,omitempty"`
 }
 
+// VariantVersions returns the raw versions for list and explanation output.
+func (g *Gem) VariantVersions() []string {
+	var versions []string
+	for _, v := range g.Variants {
+		versions = append(versions, v.Version)
+	}
+	return versions
+}
+
 // Lockfile holds all parsed data from a Gemfile.lock.
 type Lockfile struct {
 	gems           map[string]*Gem
@@ -46,7 +63,7 @@ type Lockfile struct {
 	bundlerVersion string
 	platforms      []string
 
-	// The fields below are read only by Why. Unlike gems, requirements merges the dependencies of all platform variants of a gem, and it includes plugins.
+	// The fields below are read only by Why. Paths use one edge per gem name and include plugins.
 	direct         []Dependency
 	requirements   map[string][]Dependency
 	pluginVersions map[string]string
@@ -161,7 +178,9 @@ func Parse(path string) (*Lockfile, error) {
 	}
 	parseMetadata(data, lf)
 	ctx := &sectionContext{}
-	var currentGem *Gem
+	specs := make(map[string][]Variant)
+	plugins := make(map[string][]Variant)
+	var currentGem *Variant
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
@@ -236,8 +255,7 @@ func Parse(path string) (*Lockfile, error) {
 		if m := reGemEntry.FindStringSubmatch(line); m != nil {
 			name := m[1]
 			version := m[2]
-			g := &Gem{
-				Name:      name,
+			g := Variant{
 				Version:   version,
 				Source:    ctx.sourceType(),
 				SourceURL: ctx.sourceURL,
@@ -246,12 +264,12 @@ func Parse(path string) (*Lockfile, error) {
 				Tag:       ctx.tag,
 				Ref:       ctx.ref,
 			}
+			group := specs
 			if ctx.kind == sectionPlugin {
-				lf.pluginVersions[name] = version
-			} else {
-				lf.gems[name] = g
+				group = plugins
 			}
-			currentGem = g
+			group[name] = append(group[name], g)
+			currentGem = &group[name][len(group[name])-1]
 			continue
 		}
 
@@ -263,7 +281,6 @@ func Parse(path string) (*Lockfile, error) {
 					dep.Constraint = m[2]
 				}
 				currentGem.Dependencies = append(currentGem.Dependencies, dep)
-				lf.requirements[currentGem.Name] = appendNewDependency(lf.requirements[currentGem.Name], dep)
 			}
 		}
 	}
@@ -272,7 +289,61 @@ func Parse(path string) (*Lockfile, error) {
 		return nil, fmt.Errorf("scanning Gemfile.lock: %w", err)
 	}
 
+	for name, variants := range specs {
+		g := summarize(name, variants, lf.platforms)
+		lf.gems[name] = g
+		lf.addRequirements(g)
+	}
+	for name, variants := range plugins {
+		g := summarize(name, variants, lf.platforms)
+		lf.pluginVersions[name] = g.Version
+		lf.addRequirements(g)
+	}
 	return lf, nil
+}
+
+func summarize(name string, variants []Variant, platforms []string) *Gem {
+	if len(variants) == 1 {
+		return &Gem{Name: name, Variant: variants[0]}
+	}
+
+	// A matching bare version can itself contain a hyphen, e.g. 2.0-rc1. Only strip a suffix listed in PLATFORMS when identifying that pair.
+	generic := make(map[string]bool)
+	for _, v := range variants {
+		base := v.Version
+		for _, platform := range platforms {
+			if prefix, ok := strings.CutSuffix(v.Version, "-"+platform); ok && len(prefix) < len(base) {
+				base = prefix
+			}
+		}
+		if base != v.Version || !strings.Contains(base, "-") {
+			generic[base] = true
+		}
+	}
+	slices.SortFunc(variants, func(a, b Variant) int {
+		if generic[a.Version] != generic[b.Version] {
+			if generic[a.Version] {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Version, b.Version), cmp.Compare(a.Source, b.Source), cmp.Compare(a.SourceURL, b.SourceURL),
+			cmp.Compare(a.Revision, b.Revision), cmp.Compare(a.Branch, b.Branch), cmp.Compare(a.Tag, b.Tag), cmp.Compare(a.Ref, b.Ref),
+			slices.CompareFunc(a.Dependencies, b.Dependencies, compareDependencies))
+	})
+
+	var deps []Dependency
+	for _, v := range variants {
+		deps = append(deps, v.Dependencies...)
+	}
+	slices.SortFunc(deps, compareDependencies)
+	g := &Gem{Name: name, Variant: variants[0], Variants: variants}
+	g.Dependencies = slices.Compact(deps)
+	return g
+}
+
+func compareDependencies(a, b Dependency) int {
+	return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Constraint, b.Constraint))
 }
 
 func parseMetadata(data []byte, lf *Lockfile) {

@@ -259,7 +259,7 @@ func TestWhyLockfileEntries(t *testing.T) {
 		wantVersion string
 		want        []string
 	}{
-		{"nokogiri", "nokogiri", "1.18.0-arm64-darwin", []string{"from_plugin -> nokogiri", "loofah -> nokogiri (>= 1.12.0)"}},
+		{"nokogiri", "nokogiri", "1.18.0", []string{"from_plugin -> nokogiri", "loofah -> nokogiri (>= 1.12.0)"}},
 		{"mini_portile2", "mini_portile2", "2.8.8", []string{"from_plugin -> nokogiri -> mini_portile2 (~> 2.8.2)", "loofah -> nokogiri (>= 1.12.0) -> mini_portile2 (~> 2.8.2)"}},
 		{"racc", "racc", "1.8.1", []string{"from_plugin -> nokogiri -> racc (~> 1.4)", "loofah -> nokogiri (>= 1.12.0) -> racc (~> 1.4)"}},
 		{"shared", "Shared", "2.1", []string{"from_git -> Shared (>= 1)", "from_path -> Shared (>= 2)"}},
@@ -318,8 +318,8 @@ func TestListAndFindIgnoreWhyData(t *testing.T) {
 		}
 	}
 	g := lf.Find("nokogiri")
-	if g.Version != "1.18.0-arm64-darwin" || !slices.Equal(g.Dependencies, []Dependency{{Name: "racc", Constraint: "~> 1.5"}}) {
-		t.Errorf("Find(nokogiri) = %+v, want the last variant only", g)
+	if g.Version != "1.18.0" || !slices.Equal(g.Dependencies, []Dependency{{"mini_portile2", "~> 2.8.2"}, {"racc", "~> 1.4"}, {"racc", "~> 1.5"}}) {
+		t.Errorf("Find(nokogiri) = %+v, want both variants’ dependencies", g)
 	}
 }
 
@@ -332,5 +332,72 @@ func TestParseFailsOnConflictMarkers(t *testing.T) {
 		if lf != nil || err == nil || err.Error() != "Custom.lock contains merge conflict markers" {
 			t.Errorf("%q: got %v, %v, want an error about conflict markers", marker, lf, err)
 		}
+	}
+}
+
+func TestVariantOrder(t *testing.T) {
+	locks := testutil.VariantLockfiles()
+	a, b := parseString(t, locks[0]), parseString(t, locks[1])
+	if !reflect.DeepEqual(a.List(), b.List()) || !reflect.DeepEqual(a.Find("nokogiri"), b.Find("nokogiri")) {
+		t.Fatalf("spec order changed gems: %+v vs %+v", a.List(), b.List())
+	}
+	for _, name := range []string{"nokogiri", "mini_portile2", "racc"} {
+		x, y := a.Why(name), b.Why(name)
+		if !reflect.DeepEqual(x, y) || len(x.Paths) != 1 || x.OtherPaths {
+			t.Errorf("Why(%s): %+v vs %+v", name, x, y)
+		}
+	}
+	g := a.Find("nokogiri")
+	want := []Dependency{{"mini_portile2", "~> 2.8.2"}, {"racc", "~> 1.4"}}
+	if !slices.Equal(g.Dependencies, want) || len(g.Variants) != 2 || !slices.Equal(g.Variants[0].Dependencies, want) || !slices.Equal(g.Variants[1].Dependencies, want[1:]) {
+		t.Errorf("wrong dependency membership: %+v", g)
+	}
+}
+
+func TestVariantSelection(t *testing.T) {
+	lf := parseString(t, `PATH
+  remote: ../local
+  specs:
+    native (2.0-rc1-x86_64-linux)
+    native (1.0-arm64-darwin)
+    mixed (1.0-x86_64-linux)
+    prerelease (2.0-rc1-x86_64-linux)
+    prerelease (1.0-unknown)
+    prerelease (2.0-rc1)
+    single (1.0)
+      z
+      a
+
+GIT
+  remote: https://example.org/repo
+  revision: abc
+  branch: main
+  specs:
+    mixed (2.0)
+      foo
+
+PLATFORMS
+  linux
+  x86_64-linux
+  arm64-darwin
+  ruby
+`)
+	for name, want := range map[string][]string{
+		"native":     {"1.0-arm64-darwin", "2.0-rc1-x86_64-linux"},
+		"mixed":      {"2.0", "1.0-x86_64-linux"},
+		"prerelease": {"2.0-rc1", "1.0-unknown", "2.0-rc1-x86_64-linux"},
+	} {
+		g := lf.Find(name)
+		if g.Version != want[0] || !slices.Equal(g.VariantVersions(), want) {
+			t.Errorf("%s: %+v, want %v", name, g, want)
+		}
+	}
+	g := lf.Find("mixed")
+	if g.Source != SourceGit || g.Revision != "abc" || g.Variants[0].Branch != "main" || g.Variants[1].Source != SourcePath || g.Variants[1].SourceURL != "../local" {
+		t.Errorf("wrong source metadata: %+v", g)
+	}
+	single := lf.Find("single")
+	if single.Variants != nil || !slices.Equal(single.Dependencies, []Dependency{{Name: "z"}, {Name: "a"}}) {
+		t.Errorf("single spec changed: %+v", single)
 	}
 }

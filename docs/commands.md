@@ -310,6 +310,8 @@ rails-kit gem nokogiri --why
 
 Parses `Gemfile.lock` without Ruby or Bundler. Detailed output includes version, source type and URL, git metadata, and dependencies.
 
+When a gem has several locked variants, the list and the `--why` heading show every version, including platform suffixes, as in `nokogiri (1.18.0, 1.18.0-x86_64-linux)`. Detail output groups source information and dependencies under each version. For example, only the Ruby variant may require `mini_portile2`.
+
 A lockfile with merge conflict markers is an error, with and without a gem name, because gems could be missing or have the version of the other branch.
 
 `--why` shows which direct dependencies bring a gem into the lockfile, and through which gems:
@@ -333,7 +335,7 @@ A gem can have hundreds of paths, so not all are listed. The list has a shortest
 What to know when reading the result:
 
 - Direct dependencies are the entries under `DEPENDENCIES` in the lockfile. If the Gemfile uses `gemspec`, the project's own gem and its development dependencies are listed there, and the lockfile doesn't say that they came from the gemspec.
-- The lockfile has no Gemfile groups, `require: false` or platform conditions, so they are not shown. Platform variants of a gem are treated as one gem with the dependencies of all of them, so a path may apply to only some platforms.
+- The lockfile has no Gemfile groups, `require: false` or platform conditions, so they are not shown. `--why` follows dependencies across all platforms. A path can combine steps from different variants and does not establish that the gem can be installed on this machine.
 - Bundler plugins and names without a locked version, such as `bundler`, can be explained too.
 - It explains what is locked, not why Bundler chose a particular version.
 

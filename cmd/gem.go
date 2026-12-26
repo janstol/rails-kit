@@ -12,8 +12,9 @@ import (
 )
 
 type gemListEntry struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
+	Name     string   `json:"name"`
+	Version  string   `json:"version"`
+	Variants []string `json:"variants,omitempty"`
 }
 
 type gemListJSON struct {
@@ -58,12 +59,12 @@ when more paths exist.`,
 			if jsonFlag {
 				entries := make([]gemListEntry, len(gems))
 				for i, g := range gems {
-					entries[i] = gemListEntry{Name: g.Name, Version: g.Version}
+					entries[i] = gemListEntry{Name: g.Name, Version: g.Version, Variants: g.VariantVersions()}
 				}
 				return printJSON(cmd, gemListJSON{Gems: entries})
 			}
 			for _, g := range gems {
-				fmt.Printf("%s (%s)\n", g.Name, g.Version)
+				fmt.Printf("%s (%s)\n", g.Name, formatGemVersions(g.Version, g.VariantVersions()))
 			}
 			return nil
 		}
@@ -83,29 +84,46 @@ when more paths exist.`,
 		if jsonFlag {
 			return printJSON(cmd, g)
 		}
-		fmt.Printf("%s (%s)\n", g.Name, g.Version)
-		fmt.Printf("  source: %s\n", g.Source)
-		fmt.Printf("  url: %s\n", g.SourceURL)
-		if g.Revision != "" {
-			fmt.Printf("  revision: %s\n", g.Revision)
-		}
-		if g.Branch != "" {
-			fmt.Printf("  branch: %s\n", g.Branch)
-		}
-		if g.Tag != "" {
-			fmt.Printf("  tag: %s\n", g.Tag)
-		}
-		if g.Ref != "" {
-			fmt.Printf("  ref: %s\n", g.Ref)
-		}
-		if len(g.Dependencies) > 0 {
-			fmt.Println("  dependencies:")
-			for _, d := range g.Dependencies {
-				fmt.Printf("    %s\n", formatGemDependency(d))
+		if len(g.Variants) == 0 {
+			printGemVariant(g.Name, g.Variant)
+		} else {
+			for _, v := range g.Variants {
+				printGemVariant(g.Name, v)
 			}
 		}
 		return nil
 	},
+}
+
+func formatGemVersions(version string, variants []string) string {
+	if len(variants) == 0 {
+		return version
+	}
+	return strings.Join(variants, ", ")
+}
+
+func printGemVariant(name string, g gem.Variant) {
+	fmt.Printf("%s (%s)\n", name, g.Version)
+	fmt.Printf("  source: %s\n", g.Source)
+	fmt.Printf("  url: %s\n", g.SourceURL)
+	if g.Revision != "" {
+		fmt.Printf("  revision: %s\n", g.Revision)
+	}
+	if g.Branch != "" {
+		fmt.Printf("  branch: %s\n", g.Branch)
+	}
+	if g.Tag != "" {
+		fmt.Printf("  tag: %s\n", g.Tag)
+	}
+	if g.Ref != "" {
+		fmt.Printf("  ref: %s\n", g.Ref)
+	}
+	if len(g.Dependencies) > 0 {
+		fmt.Println("  dependencies:")
+		for _, d := range g.Dependencies {
+			fmt.Printf("    %s\n", formatGemDependency(d))
+		}
+	}
 }
 
 func printGemWhy(cmd *cobra.Command, lockfile *gem.Lockfile, name string) error {
@@ -118,7 +136,7 @@ func printGemWhy(cmd *cobra.Command, lockfile *gem.Lockfile, name string) error 
 	}
 
 	if why.Version != "" {
-		fmt.Printf("%s (%s)\n", why.Name, why.Version)
+		fmt.Printf("%s (%s)\n", why.Name, formatGemVersions(why.Version, why.Variants))
 	} else {
 		fmt.Printf("%s (no locked version)\n", why.Name)
 	}

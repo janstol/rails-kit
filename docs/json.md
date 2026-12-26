@@ -393,6 +393,10 @@ already an object):
 - `revision`, `branch`, `tag`, `ref` (strings, omitempty) — git source metadata
 - `dependencies` (array of `{ "name", "constraint" (omitempty) }`, omitempty)
 
+When a name has multiple locked specs, the list still contains one entry per name. List entries and `--why` results add a `variants` array of raw version strings, for example `["1.18.0", "1.18.0-x86_64-linux"]`. Detail results instead include a `variants` array of objects with the version, source fields and dependencies of each spec. The top-level `dependencies` array combines distinct (name, constraint) pairs sorted by name and then constraint. Single specs omit `variants` and retain their original dependency order.
+
+The first variant supplies the scalar `version` and source fields. An identifiable generic Ruby spec comes first, followed by lexical version order with source metadata breaking ties. This display order also determines the versions shown by `about`. It does not select a platform.
+
 With `--why`, `data` explains why the gem is in the lockfile:
 
 ```json
@@ -402,6 +406,8 @@ With `--why`, `data` explains why the gem is in the lockfile:
 - `name` and `direct` (bool, whether it is a direct dependency) are always present. `version` (string, omitempty) is absent when the lockfile has no version for the name, as with `bundler`.
 - `paths` (array of arrays of `{ "name", "constraint" (omitempty) }`) lead from a direct dependency to the gem. Each `constraint` is set by the previous entry, or by the Gemfile for the first. The list has a shortest path from each direct dependency that leads to the gem and at least one path through each gem that requires it, sorted by length and then by name. It is `[]` when no direct dependency requires the gem.
 - `other_paths` (bool) says whether there are paths that are not in `paths`.
+
+Paths span all locked platforms and do not establish installability on this machine. Paths are distinct by gem name sequence. When variants specify different constraints for the same dependency, the path shows the first constraint in lexical order. See the parent gem’s detail output for all constraints.
 
 ### `concerns`
 

@@ -3,9 +3,11 @@ package cmd
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/janstol/rails-kit/internal/gem"
 	"github.com/janstol/rails-kit/internal/testutil"
 )
 
@@ -294,5 +296,79 @@ func TestGemCommandFailsOnConflictMarkers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestGemVariantOutput(t *testing.T) {
+	root := setupGemRoot(t)
+	const summary = "nokogiri (1.18.0, 1.18.0-x86_64-linux)"
+	versions := []string{"1.18.0", "1.18.0-x86_64-linux"}
+	for _, tc := range []struct {
+		mode, name string
+		why        bool
+		plain      string
+	}{
+		{"list", "", false, summary},
+		{"detail", "nokogiri", false, "mini_portile2 (~> 2.8.2)\n    racc (~> 1.4)\nnokogiri (1.18.0-x86_64-linux)"},
+		{"why", "nokogiri", true, summary},
+		{"transitive", "mini_portile2", true, "nokogiri -> mini_portile2 (~> 2.8.2)"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Cleanup(func() { gemWhy = false })
+			gemWhy = tc.why
+			var args []string
+			if tc.name != "" {
+				args = []string{tc.name}
+			}
+			output := func(asJSON bool) string {
+				t.Helper()
+				run := runCmdForTest
+				if asJSON {
+					run = runCmdForTestJSON
+				}
+				var first string
+				for i, lock := range testutil.VariantLockfiles() {
+					testutil.WriteFile(t, filepath.Join(root, "Gemfile.lock"), lock)
+					out, stderr, err := run(t, gemCmd, root, args)
+					if err != nil {
+						t.Fatalf("%v: %s", err, stderr)
+					}
+					if i == 0 {
+						first = out
+					} else if out != first {
+						t.Fatalf("output changed with spec order:\n%s\n%s", first, out)
+					}
+				}
+				return first
+			}
+			if plain := output(false); !strings.Contains(plain, tc.plain) {
+				t.Fatalf("missing %s in %s", tc.plain, plain)
+			}
+			out := output(true)
+			switch tc.mode {
+			case "list":
+				var list gemListJSON
+				unwrapJSONEnvelope(t, out, "gem", &list)
+				if len(list.Gems) != 3 || list.Gems[1].Name != "nokogiri" || !slices.Equal(list.Gems[1].Variants, versions) {
+					t.Fatal(out)
+				}
+			case "detail":
+				var g gem.Gem
+				unwrapJSONEnvelope(t, out, "gem", &g)
+				if !slices.Equal(g.VariantVersions(), versions) || len(g.Variants[0].Dependencies) != 2 || g.Variants[0].Dependencies[0].Name != "mini_portile2" || len(g.Variants[1].Dependencies) != 1 || g.Variants[1].Dependencies[0].Name != "racc" {
+					t.Fatal(out)
+				}
+			case "why", "transitive":
+				var why gem.Explanation
+				unwrapJSONEnvelope(t, out, "gem", &why)
+				if tc.mode == "why" {
+					if !why.Direct || !slices.Equal(why.Variants, versions) {
+						t.Fatal(out)
+					}
+				} else if len(why.Paths) != 1 || !slices.Equal(why.Paths[0], []gem.Dependency{{Name: "nokogiri"}, {Name: "mini_portile2", Constraint: "~> 2.8.2"}}) {
+					t.Fatal(out)
+				}
+			}
+		})
 	}
 }
