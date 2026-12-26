@@ -1,4 +1,6 @@
 cs:
+  date:
+    day_names: Sunday
   orders:
     greeting: "Dobrý den, %{username}"
     discount: "100%% z %{total}"

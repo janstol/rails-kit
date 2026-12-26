@@ -2,7 +2,8 @@ Missing in cs (2):
   orders.empty
   orders.index.title
 
-Different structure in cs (1):
+Different structure in cs (2):
+  date.day_names
   orders.status
 
 Different placeholders in cs (2):

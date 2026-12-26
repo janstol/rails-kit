@@ -103,7 +103,7 @@ func (c *Comparison) compareNode(ref, target interface{}, path string) {
 		c.compareMaps(refMap, targetMap, path+".")
 	case target == nil:
 		c.Missing = append(c.Missing, path)
-	case targetIsMap:
+	case targetIsMap || isList(ref) != isList(target):
 		c.TypeMismatches = append(c.TypeMismatches, path)
 	case !isLink(ref) && !isLink(target):
 		refNames, targetNames := placeholders(ref), placeholders(target)
@@ -190,6 +190,11 @@ func hasLeaf(m map[string]interface{}) bool {
 		}
 	}
 	return false
+}
+
+func isList(value interface{}) bool {
+	_, ok := value.([]interface{})
+	return ok
 }
 
 func isLink(value interface{}) bool {

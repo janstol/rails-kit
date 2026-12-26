@@ -165,8 +165,10 @@ A scope always starts with the locale, while keys in code are written without it
 `--missing cs --against en` checks `cs` against the reference `en` and reports three kinds of problems, sorted by key:
 
 - **Missing:** `en` has a translation and `cs` has none, or only `null`. An empty string counts as translated.
-- **Different structure:** one locale has a value where the other has nested keys.
+- **Different structure:** one locale has a value where the other has nested keys, or one has a list where the other has a scalar such as a string.
 - **Different placeholders:** the names in `%{name}` or `%<name>.2f` differ. Order, repetition and number format don't matter, and an escaped `%%{name}` is text. Translations that link to another key, such as `:other.key`, are not compared.
+
+Each list counts as one translation. The command compares placeholder names across the whole list and ignores list length and item order.
 
 Keys that exist only in `cs` are not reported. Swap the locales to find them.
 

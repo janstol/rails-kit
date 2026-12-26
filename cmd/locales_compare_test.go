@@ -40,7 +40,7 @@ func jsonErrorOf(t *testing.T, stderr string) jsonError {
 }
 
 func TestLocalesCompare(t *testing.T) {
-	const summary = "cs has 2 missing keys, 1 key with a different structure and 2 placeholder differences"
+	const summary = "cs has 2 missing keys, 2 keys with a different structure and 2 placeholder differences"
 	problems := []string{"--missing", "cs", "--against", "en"}
 	clean := []string{"--missing", "de", "--against", "en"}
 

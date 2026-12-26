@@ -372,6 +372,8 @@ Comparison mode, with `--missing cs --against en`:
 { "locale": "cs", "against": "en", "missing": ["orders.empty"], "type_mismatches": [], "placeholders": [ { "path": "orders.greeting", "missing": ["name"], "unexpected": ["username"] } ] }
 ```
 
+`type_mismatches` includes the key path when one locale has a list and the other has a scalar. When both have lists, `placeholders` compares names across each entire list, regardless of length or item order.
+
 Paths leave out the locale. All lists are sorted and are `[]` when empty. With `--check`, problems also produce a `check_failed` error on stderr.
 
 ### `gem`

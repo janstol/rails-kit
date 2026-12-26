@@ -1,4 +1,6 @@
 en:
+  date:
+    day_names: [Sunday, Monday]
   orders:
     empty: No orders
     greeting: "Hello %{name}"

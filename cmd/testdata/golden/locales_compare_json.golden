@@ -9,6 +9,7 @@
       "orders.index.title"
     ],
     "type_mismatches": [
+      "date.day_names",
       "orders.status"
     ],
     "placeholders": [
