@@ -6,7 +6,7 @@ policy that governs future changes.
 
 ## Envelope
 
-Every successful `--json` invocation writes exactly one JSON object to **stdout**:
+Each successful data command with `--json` writes one JSON object to **stdout** per render. With `routes --watch`, expect repeated objects as files change.
 
 ```json
 { "schema_version": 1, "command": "model", "data": { "class_name": "User", "...": "..." } }
@@ -105,6 +105,57 @@ On success, the same warnings are also written to stderr as text lines, `Warning
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 
 ## Commands and their `data` shapes
+
+### `capabilities`
+
+`rails-kit capabilities --json` works without a Rails project. This example shows only the first command.
+
+```json
+{
+  "schema_version": 1,
+  "command": "capabilities",
+  "data": {
+    "cli_version": "dev",
+    "commands": [
+      {
+        "path": "about",
+        "usage": "rails-kit about [flags]",
+        "aliases": [],
+        "flags": [
+          {"name": "color", "shorthand": "", "type": "string", "default": "auto", "inherited": true},
+          {"name": "json", "shorthand": "", "type": "bool", "default": "false", "inherited": true},
+          {"name": "root", "shorthand": "r", "type": "string", "default": "", "inherited": true},
+          {"name": "runtime", "shorthand": "", "type": "bool", "default": "false", "inherited": false}
+        ],
+        "output_modes": ["json", "text"],
+        "project": "required",
+        "rails_boot": {
+          "rules": [{"when": {"runtime": true}, "boot": "always"}],
+          "fallback": "never"
+        }
+      }
+    ]
+  }
+}
+```
+
+`cli_version` matches `version --json` → `data.version`. The envelope's `schema_version` identifies the JSON contract shared by all data commands.
+
+- `commands` sorts public runnable commands by full path relative to the executable, including nested paths such as `skill install`. Aliases and output modes sort alphabetically. Empty lists are `[]`.
+- `flags` sorts by long name and omits hidden flags and Cobra's generated help and version flags. Local flags take precedence over inherited flags. Defaults are the declared strings, independent of the current invocation. An empty shorthand means no short flag.
+- Use `output_modes` to decide whether to request JSON. Completion commands emit a `script` and skill commands emit `text`, even though both inherit `--json`. An optional `repeat_flag` names the boolean flag that repeats output (`watch` for routes).
+- `project` is `required`, `none` or `local_only`. Skill operations use a project only with `--local`. For local installation, an explicit `--root` may point to a non-Rails directory.
+
+For valid invocations, evaluate `rails_boot.rules` in order. Match every flag in `when` against its effective boolean value, using defaults for omitted flags. Use the first matching `boot`, or `fallback` if none match. Rules describe each render, including watch updates.
+
+| Invocation | Rails boot |
+| --- | --- |
+| `routes --static --check` | `always` |
+| Other `routes --static` | `never` |
+| `routes --refresh` or `routes --no-cache` | `always` |
+| Other `routes` | `on_cache_miss` (missing or stale cache) |
+| `about --runtime` | `always` |
+| All other commands and modes | `never` |
 
 ### `doctor`
 

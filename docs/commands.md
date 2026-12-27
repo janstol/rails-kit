@@ -1,12 +1,23 @@
 # Command Reference
 
-All commands auto-detect the Rails root by walking up from the current directory. Override it with `--root /path/to/app`. Data commands support `--json`.
+Commands that need a Rails project auto-detect the root by walking up from the current directory. Override it with `--root /path/to/app`. Data commands support `--json`.
 
 ## JSON output
 
 With `--json`, stdout carries a report with `schema_version`, `command` and `data`. The shape of `data` depends on the command and mode, regardless of result count. Fatal errors leave stdout empty and write an error object to stderr. A completed check that fails keeps the report and writes a separate `check_failed` error to stderr. See the [JSON contract](json.md) for payloads and warning codes.
 
 Use `--strict` with `model`, `context` or `routes --static` to keep partial results and exit 1 on parsing warnings. By default these warnings leave the exit status unchanged. In text mode, stderr lists the warnings followed by the reason for failure. With `--json`, a failed check lists warnings only in the stdout report.
+
+## `capabilities`
+
+```sh
+rails-kit capabilities
+rails-kit capabilities --json
+```
+
+List the installed CLI version, JSON schema version and runnable commands with their output modes. Both forms work outside a Rails project, ignore `--root`, skip configuration and never boot Rails. Neither accepts positional arguments.
+
+Use the [JSON inventory](json.md#capabilities) for usage lines, aliases, flag defaults, project requirements and Rails boot rules. For example, `routes --static` runs offline while `routes --static --check` boots Rails to compare results.
 
 ## `doctor`
 

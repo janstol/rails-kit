@@ -20,6 +20,8 @@ go install github.com/janstol/rails-kit@latest
 
 ## Quick start
 
+Run [`rails-kit capabilities --json`](docs/json.md#capabilities) anywhere to discover installed commands, flags, output modes and when Rails boots. Omit `--json` for a compact listing.
+
 Run `rails-kit` anywhere inside a Rails project. It finds the Rails root automatically; use `--root` to override it.
 
 ```sh
@@ -73,6 +75,7 @@ rails-kit --root /path/to/app schema users --json
 | `rails-kit skill install\|uninstall` | Manage the bundled Claude Code or Codex skill |
 | `rails-kit completion bash\|zsh\|fish` | Generate shell completions |
 | `rails-kit version` | Print version information |
+| `rails-kit capabilities` | List installed commands and output modes |
 
 See the [command reference](docs/commands.md) for examples, JSON shapes, requirements, and limitations.
 
