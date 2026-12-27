@@ -222,6 +222,8 @@ Concerns has one entry per included module, so `include A, B` gives two. The fra
 
 The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent, the table name and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other entries in nested classes are listed too.
 
+The text shows only some options of an association. `--json` also has [`association_details`](json.md#model) with the kind, name, lines and options of each one, including `foreign_key`, `primary_key`, `source_type`, `counter_cache`, `touch`, `autosave` and `strict_loading`, and values such as `optional: false`. Ruby is not run, so for `belongs_to :account, touch: touch_account?` it lists `touch` in `dynamic_options` instead of a value.
+
 `--locations` adds the line numbers of each entry and a Methods section:
 
 ```text

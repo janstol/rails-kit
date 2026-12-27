@@ -307,13 +307,45 @@ All lists are sorted by path and are `[]` when empty. If there are differences, 
 ### `model`
 
 ```json
-{ "class_name": "User", "parent_class": "ApplicationRecord", "rel_path": "app/models/user.rb", "table_name": "accounts", "concerns": [...], "associations": [...], "validations": [...], "scopes": [...], "callbacks": [...], "enums": [...], "delegates": [...] }
+{ "class_name": "User", "parent_class": "ApplicationRecord", "rel_path": "app/models/user.rb", "table_name": "accounts", "concerns": [...], "associations": [...], "association_details": [...], "validations": [...], "scopes": [...], "callbacks": [...], "enums": [...], "delegates": [...] }
 ```
 
 `class_name` and `rel_path` are always present; every other field is `omitempty` (absent when
 the model has none of that kind). Recoverable Ruby syntax errors are reported in the envelope's [`warnings`](#warnings) and on stderr, and the partial data keeps this shape. The same applies to the other commands that read a single Ruby file.
 
 `parent_class` is the parent as written, so it can start with `::`. `concerns` has one entry per included module, also for `include A, B`.
+
+`association_details` has one object for each entry in `associations`, in the same order, and is absent when that list is. It is there with and without `--locations`. For
+
+```ruby
+belongs_to :account, class_name: "Billing::Account", optional: false, inverse_of: nil, touch: touch_account?, **defaults
+```
+
+it is:
+
+```json
+{
+  "associations": ["belongs_to :account, class_name: Billing::Account, inverse_of: nil"],
+  "association_details": [
+    {
+      "kind": "belongs_to",
+      "name": "account",
+      "location": { "path": "app/models/order.rb", "start_line": 2, "end_line": 2 },
+      "options": { "class_name": "Billing::Account", "inverse_of": null, "optional": false },
+      "dynamic_options": ["touch"],
+      "unknown_options": true
+    }
+  ]
+}
+```
+
+- `kind`: `belongs_to`, `has_one`, `has_many` or `has_and_belongs_to_many`
+- `location`: the same as in `locations`, described below
+- `options`: the options with a literal value, `{}` if there are none. Only `autosave`, `class_name`, `counter_cache`, `dependent`, `foreign_key`, `inverse_of`, `optional`, `polymorphic`, `primary_key`, `source`, `source_type`, `strict_loading`, `through` and `touch` are reported, other options are left out. A symbol becomes a string, `nil` becomes `null`, and arrays and hashes of literals are kept, such as `["shop_id", "id"]` for a composite key. Rails defaults are not filled in and a class is not inferred from the name, so `class_name` is there only if it is declared
+- `dynamic_options` ([string], omitempty): those of the same options that are given with a value that can't be read without running Ruby, such as a method call or a constant, or that has no equivalent in JSON, such as `{ a: 1, "a" => 2 }`, sorted by name. An option in neither list is not in the declaration
+- `unknown_options` (`true` or absent): the declaration can have more options than those visible, for example from `**defaults`, `*args` or a computed key. Any option can then be set or overridden, also one in `options`
+
+Associations in nested classes are included, as in `associations`.
 
 With `--locations` there are two more fields:
 

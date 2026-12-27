@@ -303,6 +303,23 @@ func TestCollect_Table(t *testing.T) {
 			want: modelcontext.Table{Name: "top_things", Source: modelcontext.SourceParentModel},
 		},
 		{
+			name: "assigned parent with class_eval",
+			models: map[string]string{
+				"base":  "Base = Class.new(ApplicationRecord)\nBase.class_eval do\n  self.table_name = \"top_things\"\nend\n",
+				"order": "class Order < Base\nend\n",
+			},
+			input: "order", tables: []string{"top_things", "admin_things"},
+			want: modelcontext.Table{Name: "top_things", Source: modelcontext.SourceParentModel},
+		},
+		{
+			name: "assigned model with class_eval",
+			models: map[string]string{
+				"order": "Order = Class.new(ApplicationRecord)\nOrder.class_eval do\n  self.table_name = \"top_things\"\nend\n",
+			},
+			input: "order", tables: []string{"top_things", "admin_things"},
+			want: modelcontext.Table{Name: "top_things", Source: modelcontext.SourceDeclared},
+		},
+		{
 			name: "assigned parent next to other classes",
 			models: map[string]string{
 				"user":  "class User < ApplicationRecord\n  self.table_name = \"people\"\n  Base = Class.new(ApplicationRecord) do\n    self.table_name = \"user_things\"\n  end\nend\n",

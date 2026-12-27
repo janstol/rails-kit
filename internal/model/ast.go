@@ -49,9 +49,9 @@ func summarize(p *astutil.Parsed, modelPath, railsRoot, modelsPath string) *Summ
 		return s
 	}
 
-	w := modelWalker{src: p.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
+	w := newModelWalker(p.Src, s)
 	main := mainDefinitions(p.Src, p.Program, s.ClassName)
-	w.walk(p.Program, main)
+	w.walk(p.Program, s.ClassName, main, assignedClasses(p.Src, assignedConstants(p.Src, p.Program), s.ClassName))
 	s.ParentClass = parentClass(p.Src, main)
 	for _, definition := range main {
 		w.collectMethods(definition.body)
@@ -68,7 +68,7 @@ type definition struct {
 	body       parser.Node
 }
 
-// mainDefinitions returns the statements that define the class or module the file is about, in source order. There are several if it is opened more than once. It is the one called className, which comes from the path, so case is ignored to allow for acronyms such as API. If there is none, it is the one found by astutil.TopLevelClassOrModule.
+// mainDefinitions returns the statements that define the class or module the file is about, in source order. There are several if it is opened more than once. It is the one called className, which comes from the path, so case is ignored to allow for acronyms such as API. If there is none, it is the one found by astutil.TopLevelClassOrModule, unless the class is assigned as in `Order = Class.new(Base) do`. That has no statement, so the result is empty.
 func mainDefinitions(src []byte, program *parser.ProgramNode, className string) []definition {
 	all := definitions(src, program)
 	name := ""
@@ -78,7 +78,7 @@ func mainDefinitions(src []byte, program *parser.ProgramNode, className string) 
 			break
 		}
 	}
-	if name == "" {
+	if name == "" && len(assignedClasses(src, assignedConstants(src, program), className)) == 0 {
 		class, module := astutil.TopLevelClassOrModule(program)
 		for _, d := range all {
 			if class != nil && d.node == parser.Node(class) || module != nil && d.node == parser.Node(module) {
@@ -94,6 +94,36 @@ func mainDefinitions(src []byte, program *parser.ProgramNode, className string) 
 		}
 	}
 	return main
+}
+
+// assignedClasses returns the Class.new calls assigned to the constant called name. As in mainDefinitions, case is ignored.
+func assignedClasses(src []byte, assigned map[string][]parser.Node, name string) []parser.Node {
+	var classes []parser.Node
+	for constant, values := range assigned {
+		if !strings.EqualFold(constant, name) {
+			continue
+		}
+		for _, value := range values {
+			if class := newClass(src, value); class != nil {
+				classes = append(classes, class)
+			}
+		}
+	}
+	return classes
+}
+
+// newClass returns the Class.new call that node starts with, as in `Class.new(Base).tap do`, or nil.
+func newClass(src []byte, node parser.Node) parser.Node {
+	for {
+		call, ok := node.(*parser.CallNode)
+		if !ok {
+			return nil
+		}
+		if isClassNew(src, call) {
+			return call
+		}
+		node = call.Receiver
+	}
 }
 
 // definitions returns every class and module statement in the file.
@@ -159,6 +189,11 @@ type modelWalker struct {
 	path      string // path in locations
 	summary   *Summary
 	seenLines map[int]bool
+	nested    map[*parser.CallNode]bool // calls that walk found outside the main definitions
+}
+
+func newModelWalker(src []byte, s *Summary) modelWalker {
+	return modelWalker{src: src, path: s.RelPath, summary: s, seenLines: make(map[int]bool), nested: make(map[*parser.CallNode]bool)}
 }
 
 // add appends entry to list and the lines of node to locations, so that both stay in step.
@@ -199,61 +234,167 @@ func (scope tableScope) tableGetter(def *parser.DefNode) bool {
 	return def.Name == "table_name" && (scope == modelScope && self || scope == modelSingleton && def.Receiver == nil)
 }
 
-// walk adds the declarations below root to the summary, also those in nested classes. Only the table name has to come from one of the main definitions, because there is just one. Without a main definition it can come from anywhere.
-func (w *modelWalker) walk(root parser.Node, main []definition) {
+// walk adds the declarations below root to the summary, also those in nested classes. Only the table name has to come from the model itself, because there is just one. The model is what the main definitions and the assigned Class.new calls contain. Without either, it is any class that is not inside another one. The name is the expected one of the model.
+func (w *modelWalker) walk(root parser.Node, name string, main []definition, assigned []parser.Node) {
+	known := len(main)+len(assigned) > 0
 	scopeOf := func(node parser.Node) tableScope {
-		if len(main) == 0 || slices.ContainsFunc(main, func(d definition) bool { return d.node == node }) {
+		if slices.ContainsFunc(main, func(d definition) bool { return d.node == node }) || slices.Contains(assigned, node) {
 			return modelScope
 		}
 		return otherScope
 	}
+	// If no assigned constant has the name of the model, Class.new is the model itself only at the top level or directly in a plain module, as in `module Admin; Order = Class.new(Base) do`. Deeper down or in a concern it is another class.
+	concern := slices.ContainsFunc(main, func(d definition) bool { return extendsConcern(w.src, d.body) })
+	names := []string{name}
+	if len(main) > 0 {
+		names = append(names, main[0].name) // differs if no definition has the expected name
+	}
 	var nodes []parser.Node
-	var collect func(node parser.Node, inMethod, inClass bool, scope tableScope)
-	collect = func(node parser.Node, inMethod, inClass bool, scope tableScope) {
+	var collect func(node parser.Node, inMethod, inClass, inCall bool, nesting []string, base string, scope tableScope)
+	collect = func(node parser.Node, inMethod, inClass, inCall bool, nesting []string, base string, scope tableScope) {
 		if node == nil {
 			return
 		}
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			nodes = append(nodes, n)
-			inClass, scope = true, scopeOf(n)
+			if known {
+				scope = scopeOf(n)
+			} else if inClass || inMethod || inCall {
+				scope = otherScope
+			}
+			inClass = true
+			nesting = append(nesting[:len(nesting):len(nesting)], nestedName(nesting, prism.Slice(w.src, n.ConstantPath.GetLocation())))
 		case *parser.ModuleNode:
-			inClass, scope = false, scopeOf(n)
+			if known {
+				inClass, scope = false, scopeOf(n)
+			}
+			nesting = append(nesting[:len(nesting):len(nesting)], nestedName(nesting, prism.Slice(w.src, n.ConstantPath.GetLocation())))
 		case *parser.SingletonClassNode:
 			scope = scope.singleton(n)
 		case *parser.CallNode:
-			// Directly in a module it can be the model itself, as in `module Admin; Order = Class.new(Base) do`.
-			if inClass && len(main) > 0 && isClassNew(w.src, n) {
-				scope = otherScope
+			if isClassNew(w.src, n) && (len(assigned) > 0 || inClass || inMethod || inCall || concern) {
+				scope = scopeOf(n)
 			}
+			scope = evalScope(n, names, nesting, base, scope)
 			if (scope != modelScope || inMethod) && n.Name == "table_name=" {
 				break
 			}
 			// Calls without parentheses inside methods are still collected, as the old regex parser did.
 			if !inMethod || !parenthesized(n) {
 				nodes = append(nodes, n)
+				w.nested[n] = scope != modelScope
 			}
 			// Older concerns declare macros in base.class_eval inside def self.included, which is class context again.
 			if n.Name == "class_eval" {
 				inMethod = false
 			}
+			if includedBase, ok := includedBlockBase(n); ok {
+				base = includedBase
+			}
+			// `Order = Class.new(Base).tap do |klass|` passes the model to the block.
+			if n.Name == "tap" && slices.Contains(assigned, newClass(w.src, n)) {
+				base, scope = blockParameter(n), modelScope
+			}
+			inCall = true
 		case *parser.DefNode:
 			if !inMethod && scope.tableGetter(n) {
 				nodes = append(nodes, n)
 			}
 			inMethod = true
+			base = hookBase(n)
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, inMethod, inClass, scope)
+			collect(child, inMethod, inClass, inCall, nesting, base, scope)
 		}
 	}
-	collect(root, false, false, scopeOf(root))
+	scope := modelScope
+	if known {
+		scope = scopeOf(root)
+	}
+	collect(root, false, false, false, nil, "", scope)
 	w.handle(nodes)
 }
 
 // isClassNew reports whether call is Class.new, whose block is the body of another class.
 func isClassNew(src []byte, call *parser.CallNode) bool {
 	return call.Name == "new" && call.Receiver != nil && strings.TrimPrefix(prism.Slice(src, call.Receiver.GetLocation()), "::") == "Class"
+}
+
+// isEval reports whether call runs its block with its receiver as self, as class_eval does, also in the form `send(:class_eval)`.
+func isEval(call *parser.CallNode) bool {
+	name := call.Name
+	if args := prism.ArgNodes(call); len(args) > 0 && (name == "send" || name == "public_send" || name == "__send__") {
+		name, _ = prism.SymbolValue(args[0])
+	}
+	switch name {
+	case "class_eval", "class_exec", "module_eval", "module_exec", "instance_eval", "instance_exec":
+		return true
+	}
+	return false
+}
+
+// evalScope returns the scope inside the block of call, which differs from the surrounding scope if the block runs in another class, as in `Other.class_eval do`. The model has one of the names, nesting has the full names of the enclosing statements, and base is the variable that holds the model in an included hook. A receiver that can't be resolved counts as another class.
+func evalScope(call *parser.CallNode, names []string, nesting []string, base string, scope tableScope) tableScope {
+	if !isEval(call) {
+		return scope
+	}
+	switch receiver := call.Receiver.(type) {
+	case nil, *parser.SelfNode:
+		return scope
+	case *parser.LocalVariableReadNode:
+		if base != "" && receiver.Name == base {
+			return scope
+		}
+		return otherScope
+	}
+	segments, topLevel, ok := constantPath(call.Receiver)
+	if !ok {
+		return otherScope
+	}
+	written := strings.Join(segments, "::")
+	isModel := func(constant string) bool {
+		return slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(constant, name) })
+	}
+	if isModel(written) || !topLevel && slices.ContainsFunc(nesting, func(namespace string) bool { return isModel(namespace + "::" + written) }) {
+		return modelScope
+	}
+	return otherScope
+}
+
+// hookBase returns the parameter of `def self.included(base)`, which holds the model, or "" for any other method.
+func hookBase(def *parser.DefNode) string {
+	if _, onSelf := def.Receiver.(*parser.SelfNode); !onSelf || def.Name != "included" || def.Parameters == nil {
+		return ""
+	}
+	return firstParameter(def.Parameters)
+}
+
+// includedBlockBase returns the parameter of the block in `included do |base|`, which holds the model. It is not ok for any other call.
+func includedBlockBase(call *parser.CallNode) (string, bool) {
+	if _, hasBlock := call.Block.(*parser.BlockNode); call.Receiver != nil || call.Name != "included" || !hasBlock {
+		return "", false
+	}
+	return blockParameter(call), true
+}
+
+// blockParameter returns the first parameter of the block of call, or "".
+func blockParameter(call *parser.CallNode) string {
+	if block, ok := call.Block.(*parser.BlockNode); ok {
+		if parameters, ok := block.Parameters.(*parser.BlockParametersNode); ok && parameters.Parameters != nil {
+			return firstParameter(parameters.Parameters)
+		}
+	}
+	return ""
+}
+
+func firstParameter(parameters *parser.ParametersNode) string {
+	if len(parameters.Requireds) > 0 {
+		if first, ok := parameters.Requireds[0].(*parser.RequiredParameterNode); ok {
+			return first.Name
+		}
+	}
+	return ""
 }
 
 // handle adds the declarations among nodes to the summary, in source order.
@@ -409,8 +550,7 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	if !ok {
 		return false
 	}
-	assocName = legacyWord(assocName)
-	options := associationOptions(args[1:])
+	options := displayedOptions(args[1:])
 	var opts []string
 	if value := w.optionWord(options["through"]); value != "" {
 		opts = append(opts, "through: "+value)
@@ -433,16 +573,17 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	if value := w.optionWord(options["source"]); value != "" {
 		opts = append(opts, "source: "+value)
 	}
-	entry := call.Name + " :" + assocName
+	entry := call.Name + " :" + legacyWord(assocName)
 	if len(opts) > 0 {
 		entry += ", " + strings.Join(opts, ", ")
 	}
 	w.add(&w.summary.Assocs, &w.summary.Locations.Assocs, entry, call)
+	w.summary.AssocDetails = append(w.summary.AssocDetails, w.association(call, assocName, args[1:]))
 	return true
 }
 
-// associationOptions returns the options passed directly to an association, by name. Keys inside a scope lambda, a nested hash or an extension block are not options of the association.
-func associationOptions(args []parser.Node) map[string]parser.Node {
+// displayedOptions returns the options that an entry in Summary.Assocs is made from, by name. It doesn't look inside parentheses as associationOptions does, so that existing entries stay the same.
+func displayedOptions(args []parser.Node) map[string]parser.Node {
 	for i := len(args) - 1; i >= 0; i-- {
 		if assocs := prism.KeywordAssocs(args[i]); assocs != nil {
 			return astutil.AssocsBySymbolKey(assocs)

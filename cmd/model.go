@@ -17,17 +17,18 @@ var (
 )
 
 type modelJSON struct {
-	ClassName    string   `json:"class_name"`
-	ParentClass  string   `json:"parent_class,omitempty"`
-	RelPath      string   `json:"rel_path"`
-	TableName    string   `json:"table_name,omitempty"`
-	Concerns     []string `json:"concerns,omitempty"`
-	Associations []string `json:"associations,omitempty"`
-	Validations  []string `json:"validations,omitempty"`
-	Scopes       []string `json:"scopes,omitempty"`
-	Callbacks    []string `json:"callbacks,omitempty"`
-	Enums        []string `json:"enums,omitempty"`
-	Delegates    []string `json:"delegates,omitempty"`
+	ClassName          string              `json:"class_name"`
+	ParentClass        string              `json:"parent_class,omitempty"`
+	RelPath            string              `json:"rel_path"`
+	TableName          string              `json:"table_name,omitempty"`
+	Concerns           []string            `json:"concerns,omitempty"`
+	Associations       []string            `json:"associations,omitempty"`
+	AssociationDetails []model.Association `json:"association_details,omitempty"`
+	Validations        []string            `json:"validations,omitempty"`
+	Scopes             []string            `json:"scopes,omitempty"`
+	Callbacks          []string            `json:"callbacks,omitempty"`
+	Enums              []string            `json:"enums,omitempty"`
+	Delegates          []string            `json:"delegates,omitempty"`
 
 	// Only set with --locations.
 	Methods   []string         `json:"methods,omitempty"`
@@ -67,17 +68,18 @@ func trimEntries(entries []string) []string {
 
 func newModelJSON(summary *model.Summary) modelJSON {
 	return modelJSON{
-		ClassName:    summary.ClassName,
-		ParentClass:  summary.ParentClass,
-		RelPath:      summary.RelPath,
-		TableName:    summary.TableName,
-		Concerns:     trimEntries(summary.Concerns),
-		Associations: trimEntries(summary.Assocs),
-		Validations:  trimEntries(summary.Valids),
-		Scopes:       trimEntries(summary.Scopes),
-		Callbacks:    trimEntries(summary.Callbacks),
-		Enums:        trimEntries(summary.Enums),
-		Delegates:    trimEntries(summary.Delegates),
+		ClassName:          summary.ClassName,
+		ParentClass:        summary.ParentClass,
+		RelPath:            summary.RelPath,
+		TableName:          summary.TableName,
+		Concerns:           trimEntries(summary.Concerns),
+		Associations:       trimEntries(summary.Assocs),
+		AssociationDetails: summary.AssocDetails,
+		Validations:        trimEntries(summary.Valids),
+		Scopes:             trimEntries(summary.Scopes),
+		Callbacks:          trimEntries(summary.Callbacks),
+		Enums:              trimEntries(summary.Enums),
+		Delegates:          trimEntries(summary.Delegates),
 	}
 }
 

@@ -273,6 +273,16 @@ func TestParseInherited(t *testing.T) {
 			"admin.rb": "class Admin < User\nend\n", "user.rb": "class User\n  self.table_name = \"people\"\n  Row = Class.new(Base) do\n    self.table_name = \"rows\"\n    has_many :cells\n  end\n  has_many :posts\nend\n",
 		}, []string{"User (user.rb): table people; has_many :posts"}},
 
+		{"class_eval on another class in a parent", "admin.rb", map[string]string{
+			"admin.rb": "class Admin < User\nend\n", "user.rb": "class User\n  self.table_name = \"people\"\n  Row.class_eval do\n    self.table_name = \"rows\"\n    has_many :cells\n  end\n  User.class_eval do\n    has_many :posts\n  end\nend\n",
+		}, []string{"User (user.rb): table people; has_many :posts"}},
+
+		{"class_eval on another class in a concern", "order.rb", map[string]string{
+			"order.rb": "class Order\n  include A, B\nend\n",
+			"a.rb":     "module A\n  extend ActiveSupport::Concern\n  included do |base|\n    base.class_eval do\n      has_many :a\n    end\n    Other.class_eval do\n      has_many :x\n    end\n  end\nend\n",
+			"b.rb":     "module B\n  def self.included(base)\n    base.class_eval do\n      has_many :b\n      Other.class_eval do\n        has_many :x\n      end\n    end\n  end\nend\n",
+		}, []string{"A by Order (a.rb): has_many :a", "B by Order (b.rb): has_many :b"}},
+
 		{"redefined association and table name", "admin.rb", map[string]string{
 			"admin.rb": "class Admin < User\n  has_many :posts\nend\n", "user.rb": "class User\n  self.table_name = \"people\"\n  has_many :posts, dependent: :destroy\nend\n",
 		}, []string{"User (user.rb): table people; has_many :posts, dependent: destroy"}},

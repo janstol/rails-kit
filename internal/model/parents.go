@@ -84,16 +84,16 @@ func (f *follower) walkParents(visit func(Parent) bool) *Unresolved {
 	}
 }
 
-// parentSummary is summary that also reads the block of a class assigned as in `Base = Class.new(ApplicationRecord) do`. If the file has no class statement, everything in it is taken to be about that class.
+// parentSummary is summary that also reads the block of a class assigned as in `Base = Class.new(ApplicationRecord) do`. If the file has no class statement, everything in it is read, as for a model.
 func (f *follower) parentSummary(c constant) *Summary {
 	s := f.summary(c)
 	values := c.file.assigned[c.name]
 	if c.isAssigned() && !slices.ContainsFunc(c.file.definitions, isClass) {
 		values = []parser.Node{c.file.parsed.Program}
 	}
-	w := modelWalker{src: c.file.parsed.Src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
+	w := newModelWalker(c.file.parsed.Src, s)
 	for _, value := range values {
-		w.walk(value, nil)
+		w.walk(value, c.name, nil, assignedClasses(c.file.parsed.Src, c.file.assigned, c.name))
 	}
 	return s
 }

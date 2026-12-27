@@ -11,6 +11,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/model"
 	"github.com/janstol/rails-kit/internal/pluralize"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 	"github.com/janstol/rails-kit/internal/testutil"
 )
@@ -480,6 +481,10 @@ func TestParse_ParenthesizedMacrosMatchBareForm(t *testing.T) {
 				if want := []string{fmt.Sprintf("2-%d", 2+strings.Count(declaration, "\n"))}; !reflect.DeepEqual(lines, want) {
 					t.Errorf("%s:\nlocations = %v, want %v", declaration, lines, want)
 				}
+				checkAssociationDetails(t, s)
+				for i := range s.AssocDetails {
+					s.AssocDetails[i].Location = source.Location{}
+				}
 				s.Locations = model.Locations{}
 				return s
 			}
@@ -913,6 +918,8 @@ func TestParse_AssociationOptionsComeFromDirectArguments(t *testing.T) {
 		{"shorthand value", `has_many :a, through:, class_name: "B"`, "has_many :a, class_name: B"},
 		{"unsupported value types", "belongs_to :a, class_name: B.name, dependent: handler, polymorphic: false, optional: flag", "belongs_to :a"},
 		{"top-level class name", `has_many :a, class_name: "::B"`, "has_many :a, class_name: ::B"},
+		{"options in parentheses", `belongs_to :a, ({ optional: true, class_name: "B" })`, "belongs_to :a"},
+		{"key in parentheses", "has_many :a, (:dependent) => :destroy", "has_many :a"},
 		{"multi-line scope", "has_many :a, -> {\n    where(source: :web)\n  }, dependent: :destroy", "has_many :a, dependent: destroy"},
 	}
 	for _, tt := range tests {

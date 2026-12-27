@@ -26,6 +26,10 @@ type Summary struct {
 	Delegates   []string
 	Methods     []string // public instance methods and all class methods, as signatures
 	Locations   Locations
+
+	// AssocDetails has one entry for each one in Assocs, in the same order.
+	AssocDetails []Association
+
 	ParseErrors []ParseDiagnostic
 
 	// TableNameDynamic is set when the model sets its table name to something other than a plain string, so TableName is empty.

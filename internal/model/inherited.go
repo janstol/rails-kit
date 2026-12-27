@@ -212,7 +212,7 @@ func includes(c constant) []reference {
 func (f *follower) summary(c constant) *Summary {
 	src := c.file.parsed.Src
 	s := &Summary{ClassName: c.name, ParentClass: parentClass(src, c.definitions), RelPath: source.RelPath(f.railsRoot, c.file.path)}
-	w := modelWalker{src: src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
+	w := newModelWalker(src, s)
 	var nodes []parser.Node
 	for _, d := range c.definitions {
 		nodes = append(nodes, declarationNodes(c, d)...)
@@ -228,7 +228,7 @@ func (f *follower) summary(c constant) *Summary {
 func declarationNodes(c constant, d definition) []parser.Node {
 	src := c.file.parsed.Src
 	if isClass(d) {
-		return classBodyNodes(src, d.body)
+		return classBodyNodes(src, d.name, slices.Concat(d.nesting, []string{d.name}), "", d.body)
 	}
 	concern := slices.ContainsFunc(c.definitions, func(d definition) bool { return extendsConcern(src, d.body) })
 	var nodes []parser.Node
@@ -237,7 +237,7 @@ func declarationNodes(c constant, d definition) []parser.Node {
 		case *parser.DefNode:
 			if _, onSelf := n.Receiver.(*parser.SelfNode); onSelf && n.Name == "included" {
 				for _, block := range classEvalBlocks(n.Body) {
-					nodes = append(nodes, classBodyNodes(src, block)...)
+					nodes = append(nodes, classBodyNodes(src, "", nil, hookBase(n), block)...)
 				}
 			}
 		case *parser.CallNode:
@@ -246,7 +246,8 @@ func declarationNodes(c constant, d definition) []parser.Node {
 			}
 			block, hasBlock := n.Block.(*parser.BlockNode)
 			if n.Name == "included" && hasBlock {
-				nodes = append(nodes, classBodyNodes(src, block.Body)...)
+				base, _ := includedBlockBase(n)
+				nodes = append(nodes, classBodyNodes(src, "", nil, base, block.Body)...)
 			} else if n.Name == "include" && concern {
 				nodes = append(nodes, n)
 			}
@@ -299,8 +300,8 @@ func classEvalBlocks(node parser.Node) []parser.Node {
 	return blocks
 }
 
-// classBodyNodes returns the calls and table_name getters in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. An include in `class << self` is left out, because it doesn't add the module to the class itself.
-func classBodyNodes(src []byte, body parser.Node) []parser.Node {
+// classBodyNodes returns the calls and table_name getters in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. The same goes for blocks run in another class, see evalScope for name, nesting and base. An include in `class << self` is left out, because it doesn't add the module to the class itself.
+func classBodyNodes(src []byte, name string, nesting []string, base string, body parser.Node) []parser.Node {
 	var nodes []parser.Node
 	var collect func(node parser.Node, scope tableScope)
 	collect = func(node parser.Node, scope tableScope) {
@@ -316,6 +317,9 @@ func classBodyNodes(src []byte, body parser.Node) []parser.Node {
 			scope = scope.singleton(n)
 		case *parser.CallNode:
 			if isClassNew(src, n) {
+				return
+			}
+			if scope = evalScope(n, []string{name}, nesting, base, scope); scope == otherScope && n.Receiver != nil && isEval(n) {
 				return
 			}
 			if scope == modelScope || (n.Name != "include" && n.Name != "table_name=") {

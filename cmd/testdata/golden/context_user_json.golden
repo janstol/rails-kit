@@ -16,6 +16,45 @@
         "has_many :comments, dependent: destroy",
         "has_many :published_posts, through: posts, class_name: Post"
       ],
+      "association_details": [
+        {
+          "kind": "has_many",
+          "name": "posts",
+          "location": {
+            "path": "app/models/user.rb",
+            "start_line": 5,
+            "end_line": 5
+          },
+          "options": {
+            "dependent": "destroy"
+          }
+        },
+        {
+          "kind": "has_many",
+          "name": "comments",
+          "location": {
+            "path": "app/models/user.rb",
+            "start_line": 6,
+            "end_line": 6
+          },
+          "options": {
+            "dependent": "destroy"
+          }
+        },
+        {
+          "kind": "has_many",
+          "name": "published_posts",
+          "location": {
+            "path": "app/models/user.rb",
+            "start_line": 7,
+            "end_line": 8
+          },
+          "options": {
+            "class_name": "Post",
+            "through": "posts"
+          }
+        }
+      ],
       "validations": [
         "validates :email, presence, uniqueness, format",
         "validates :name, presence, length",
