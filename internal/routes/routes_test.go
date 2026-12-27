@@ -50,8 +50,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestRefresh(t *testing.T) {
-	dir := t.TempDir()
-	testutil.WriteFile(t, filepath.Join(dir, "config", "routes.rb"), "# routes")
+	dir := cacheRoot(t)
 
 	restorePath := stubBundle(t, sampleRoutes)
 	defer restorePath()
@@ -160,6 +159,9 @@ func TestCacheRegeneratesAfterSkippedCacheWrite(t *testing.T) {
 	}
 	assertNoCacheWritten(t, dir)
 	restoreEditing()
+
+	// The edit and the next cache write can share a filesystem timestamp. Cache reuse requires a strictly newer cache.
+	backdate(t, routesRb)
 
 	// A second call, against a stub that no longer edits routesRb and prints
 	// different output, must re-run Bundler (nothing was cached) and return
