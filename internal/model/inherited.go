@@ -215,12 +215,7 @@ func (f *follower) summary(c constant) *Summary {
 	w := modelWalker{src: src, path: s.RelPath, summary: s, seenLines: make(map[int]bool)}
 	var nodes []parser.Node
 	for _, d := range c.definitions {
-		for _, node := range declarationNodes(c, d) {
-			if def, ok := node.(*parser.DefNode); ok {
-				w.checkTableNameMethod(def)
-			}
-			nodes = append(nodes, node)
-		}
+		nodes = append(nodes, declarationNodes(c, d)...)
 	}
 	w.handle(nodes)
 	for _, d := range c.definitions {
@@ -304,32 +299,34 @@ func classEvalBlocks(node parser.Node) []parser.Node {
 	return blocks
 }
 
-// classBodyNodes returns the calls and methods in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. An include in `class << self` is left out, because it doesn't add the module to the class itself.
+// classBodyNodes returns the calls and table_name getters in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. An include in `class << self` is left out, because it doesn't add the module to the class itself.
 func classBodyNodes(src []byte, body parser.Node) []parser.Node {
 	var nodes []parser.Node
-	var collect func(node parser.Node, singleton bool)
-	collect = func(node parser.Node, singleton bool) {
+	var collect func(node parser.Node, scope tableScope)
+	collect = func(node parser.Node, scope tableScope) {
 		switch n := node.(type) {
 		case nil, *parser.ClassNode, *parser.ModuleNode:
 			return
 		case *parser.DefNode:
-			nodes = append(nodes, n)
+			if scope.tableGetter(n) {
+				nodes = append(nodes, n)
+			}
 			return
 		case *parser.SingletonClassNode:
-			singleton = true
+			scope = scope.singleton(n)
 		case *parser.CallNode:
 			if isClassNew(src, n) {
 				return
 			}
-			if !singleton || n.Name != "include" {
+			if scope == modelScope || (n.Name != "include" && n.Name != "table_name=") {
 				nodes = append(nodes, n)
 			}
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, singleton)
+			collect(child, scope)
 		}
 	}
-	collect(body, false)
+	collect(body, modelScope)
 	slices.SortStableFunc(nodes, func(a, b parser.Node) int { return a.GetLocation().StartOffset - b.GetLocation().StartOffset })
 	return nodes
 }

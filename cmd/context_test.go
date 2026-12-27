@@ -349,3 +349,38 @@ end
 		}
 	}
 }
+
+func TestContextStrictTableNameOverrides(t *testing.T) {
+	const reason = "app/models/user.rb sets table_name to something other than a plain string"
+	for _, tt := range []struct {
+		name, declaration, want string
+		dynamic                 bool
+	}{
+		{"singleton getter", `class << self; def table_name; "people"; end; end`, "Schema: not available: " + reason, true},
+		{"inline assignment", `self.table_name = "people"`, "Schema: people (set in the model)", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := writeContextRoot(t, map[string]string{
+				"app/models/user.rb": "class User < ApplicationRecord; " + tt.declaration + "; end",
+				"db/schema.rb":       "  create_table \"users\" do |t|\n    t.string \"login\"\n  end\n  create_table \"people\" do |t|\n    t.string \"full_name\"\n  end\n",
+			})
+			args := []string{"user", "--only", "schema", "--strict"}
+			stdout, stderr, exit := runContext(t, root, args...)
+			if exit != 0 || stderr != "" || !strings.Contains(stdout, tt.want) || strings.Contains(stdout, "login") {
+				t.Fatalf("text: exit = %d, stderr = %q, stdout = %q", exit, stderr, stdout)
+			}
+			stdout, stderr, exit = runContext(t, root, append(args, "--json")...)
+			if exit != 0 || stderr != "" || strings.Contains(stdout, `"warnings"`) {
+				t.Fatalf("JSON: exit = %d, stderr = %q, stdout = %q", exit, stderr, stdout)
+			}
+			data := contextData(t, stdout)
+			if tt.dynamic {
+				if data.Schema != nil || len(data.Unavailable) != 1 || data.Unavailable[0].Section != "schema" || data.Unavailable[0].Reason != reason {
+					t.Fatal(stdout)
+				}
+			} else if data.Schema == nil || data.Schema.Table != "people" || data.Schema.Source != "declared" || data.Schema.Inferred || !strings.Contains(data.Schema.Definition, "full_name") {
+				t.Fatal(stdout)
+			}
+		})
+	}
+}

@@ -178,29 +178,55 @@ func (w *modelWalker) collectMethods(body parser.Node) {
 	})
 }
 
+// tableScope tracks what self refers to for table declarations, independently of macro collection.
+type tableScope int
+
+const (
+	modelScope tableScope = iota
+	modelSingleton
+	otherScope
+)
+
+func (scope tableScope) singleton(n *parser.SingletonClassNode) tableScope {
+	if _, self := n.Expression.(*parser.SelfNode); self && scope == modelScope {
+		return modelSingleton
+	}
+	return otherScope
+}
+
+func (scope tableScope) tableGetter(def *parser.DefNode) bool {
+	_, self := def.Receiver.(*parser.SelfNode)
+	return def.Name == "table_name" && (scope == modelScope && self || scope == modelSingleton && def.Receiver == nil)
+}
+
 // walk adds the declarations below root to the summary, also those in nested classes. Only the table name has to come from one of the main definitions, because there is just one. Without a main definition it can come from anywhere.
 func (w *modelWalker) walk(root parser.Node, main []definition) {
-	isNested := func(node parser.Node) bool {
-		return len(main) > 0 && !slices.ContainsFunc(main, func(d definition) bool { return d.node == node })
+	scopeOf := func(node parser.Node) tableScope {
+		if len(main) == 0 || slices.ContainsFunc(main, func(d definition) bool { return d.node == node }) {
+			return modelScope
+		}
+		return otherScope
 	}
 	var nodes []parser.Node
-	var collect func(node parser.Node, inMethod, inClass, nested bool)
-	collect = func(node parser.Node, inMethod, inClass, nested bool) {
+	var collect func(node parser.Node, inMethod, inClass bool, scope tableScope)
+	collect = func(node parser.Node, inMethod, inClass bool, scope tableScope) {
 		if node == nil {
 			return
 		}
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			nodes = append(nodes, n)
-			inClass, nested = true, isNested(n)
+			inClass, scope = true, scopeOf(n)
 		case *parser.ModuleNode:
-			inClass, nested = false, isNested(n)
+			inClass, scope = false, scopeOf(n)
+		case *parser.SingletonClassNode:
+			scope = scope.singleton(n)
 		case *parser.CallNode:
 			// Directly in a module it can be the model itself, as in `module Admin; Order = Class.new(Base) do`.
 			if inClass && len(main) > 0 && isClassNew(w.src, n) {
-				nested = true
+				scope = otherScope
 			}
-			if nested && n.Name == "table_name=" {
+			if (scope != modelScope || inMethod) && n.Name == "table_name=" {
 				break
 			}
 			// Calls without parentheses inside methods are still collected, as the old regex parser did.
@@ -212,16 +238,16 @@ func (w *modelWalker) walk(root parser.Node, main []definition) {
 				inMethod = false
 			}
 		case *parser.DefNode:
-			inMethod = true
-			if !nested {
-				w.checkTableNameMethod(n)
+			if !inMethod && scope.tableGetter(n) {
+				nodes = append(nodes, n)
 			}
+			inMethod = true
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, inMethod, inClass, nested)
+			collect(child, inMethod, inClass, scope)
 		}
 	}
-	collect(root, false, false, false)
+	collect(root, false, false, scopeOf(root))
 	w.handle(nodes)
 }
 
@@ -230,39 +256,40 @@ func isClassNew(src []byte, call *parser.CallNode) bool {
 	return call.Name == "new" && call.Receiver != nil && strings.TrimPrefix(prism.Slice(src, call.Receiver.GetLocation()), "::") == "Class"
 }
 
-func (w *modelWalker) checkTableNameMethod(def *parser.DefNode) {
-	if _, onSelf := def.Receiver.(*parser.SelfNode); onSelf && def.Name == "table_name" {
-		w.summary.TableNameDynamic = true
-	}
-}
-
 // handle adds the declarations among nodes to the summary, in source order.
 func (w *modelWalker) handle(nodes []parser.Node) {
 	sort.SliceStable(nodes, func(i, j int) bool {
 		return nodes[i].GetLocation().StartOffset < nodes[j].GetLocation().StartOffset
 	})
+	hasGetter := false
 	for _, node := range nodes {
 		line := prism.LineAt(w.src, node.GetLocation().StartOffset)
-		if w.seenLines[line] {
-			continue
-		}
 		handled := false
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			handled = true // a declaration on the same line is not listed
+		case *parser.DefNode:
+			// Only table_name getters are collected for this pass.
+			hasGetter = true
 		case *parser.CallNode:
-			handled = w.handleCall(n)
+			if n.Name == "table_name=" {
+				handled = w.handleTableName(n)
+			} else if !w.seenLines[line] {
+				handled = w.handleCall(n)
+			}
 		}
 		if handled {
 			w.seenLines[line] = true
 		}
 	}
+	// A custom getter can ignore any assigned value, regardless of declaration order.
+	if hasGetter {
+		w.summary.TableName = ""
+		w.summary.TableNameDynamic = true
+	}
 }
 
 func (w *modelWalker) handleCall(call *parser.CallNode) bool {
-	if call.Name == "table_name=" {
-		return w.handleTableName(call)
-	}
 	if call.Receiver != nil {
 		return false
 	}
@@ -342,9 +369,10 @@ func (w *modelWalker) handleTableName(call *parser.CallNode) bool {
 	if _, ok := call.Receiver.(*parser.SelfNode); !ok {
 		return false
 	}
+	w.summary.TableName = ""
 	w.summary.TableNameDynamic = true // until it turns out to be a plain string
-	declaration, end := legacyDeclaration(w.src, call.Location.StartOffset)
-	if !strings.HasPrefix(strings.TrimLeft(declaration, " \t"), "self.table_name") {
+	declaration, end := declarationLine(w.src, call.Location.StartOffset)
+	if !strings.HasPrefix(declaration, "self.table_name") {
 		return false
 	}
 	args := prism.ArgNodes(call)

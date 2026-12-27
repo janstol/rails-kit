@@ -386,6 +386,15 @@ func TestCollect_Table(t *testing.T) {
 			reason: "app/models/base.rb sets table_name to something other than a plain string",
 		},
 		{
+			name: "parent with a singleton table_name getter",
+			models: map[string]string{
+				"base":  `class Base < ApplicationRecord; class << self; def table_name = "people"; end; end`,
+				"order": "class Order < Base\nend\n",
+			},
+			input: "order", tables: []string{"bases", "people"},
+			reason: "app/models/base.rb sets table_name to something other than a plain string",
+		},
+		{
 			name: "parent from a gem",
 			models: map[string]string{
 				"base":  "class Base < Spree::Order\nend\n",
@@ -689,5 +698,42 @@ func TestAmbiguousContext(t *testing.T) {
 	}
 	if _, err := modelcontext.Collect(root, config.Defaults(), "user", only("routes")); !errors.Is(err, modelcontext.ErrModelNotFound) {
 		t.Fatalf("direct ambiguity: %v", err)
+	}
+}
+
+func TestCollect_TableNameOverrides(t *testing.T) {
+	const schema = `  create_table "users" do |t|
+    t.string "login"
+  end
+  create_table "people" do |t|
+    t.string "full_name"
+  end
+`
+	for _, tt := range []struct {
+		name, declaration string
+		dynamic           bool
+	}{
+		{"singleton getter", `class << self; def table_name; "people"; end; end`, true},
+		{"inline assignment", `self.table_name = "people"`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := writeRoot(t, map[string]string{
+				"db/schema.rb":       schema,
+				"app/models/user.rb": "class User < ApplicationRecord; " + tt.declaration + "; end",
+			})
+			c, err := modelcontext.Collect(root, config.Defaults(), "user", only(modelcontext.SectionSchema))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.dynamic {
+				if c.Schema != nil || len(c.Unavailable) != 1 || c.Unavailable[0].Reason != "app/models/user.rb sets table_name to something other than a plain string" {
+					t.Fatalf("schema = %+v, unavailable = %+v", c.Schema, c.Unavailable)
+				}
+				return
+			}
+			if c.Schema == nil || c.Schema.Name != "people" || c.Schema.Source != modelcontext.SourceDeclared || !strings.Contains(c.Schema.Definition, "full_name") || strings.Contains(c.Schema.Definition, "login") {
+				t.Fatalf("schema = %+v, unavailable = %+v", c.Schema, c.Unavailable)
+			}
+		})
 	}
 }
