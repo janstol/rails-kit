@@ -338,3 +338,35 @@ func TestResolve_NotFoundHintIgnoresSuffix(t *testing.T) {
 		}
 	}
 }
+
+func TestParse_NamedVisibility(t *testing.T) {
+	s := parseTempController(t, "users_controller.rb", `class UsersController
+  def secret; end
+  private :secret
+  private
+  def index; end
+  public :index
+end
+`)
+	if want := []string{"  index"}; !reflect.DeepEqual(s.Actions, want) {
+		t.Errorf("Actions = %v, want %v", s.Actions, want)
+	}
+}
+
+func TestParse_RedefinedActions(t *testing.T) {
+	s := parseTempController(t, "users_controller.rb", `class UsersController
+  def index; end
+  def secret; end
+  def show; end
+  private def secret; params.require(:user).permit(:name); end
+  def index; end
+  def self.show; end
+end
+`)
+	if want := []string{"  show", "  index"}; !reflect.DeepEqual(s.Actions, want) {
+		t.Errorf("Actions = %v, want %v", s.Actions, want)
+	}
+	if !testutil.ContainsSubstr(s.StrongParams, "name") {
+		t.Errorf("missing private method parameters in %v", s.StrongParams)
+	}
+}

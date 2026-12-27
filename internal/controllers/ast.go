@@ -43,26 +43,33 @@ func Parse(controllerPath, railsRoot, controllersPath string) (*Summary, error) 
 		s.ParentClass = prism.Slice(p.Src, class.Superclass.GetLocation())
 	}
 
-	w := controllerWalker{src: p.Src, summary: s}
+	w := controllerWalker{src: p.Src, summary: s, latest: make(map[string]*parser.DefNode)}
 	astutil.WalkClassBody(prism.BlockStatements(class.Body), astutil.ClassBody{
 		Def:  w.handleDef,
 		Call: w.handleCall,
 	})
+	// Only the last definition of each action survives, in the order those definitions appear.
+	for _, def := range w.publicDefs {
+		if w.latest[def.Name] == def {
+			s.Actions = append(s.Actions, "  "+def.Name)
+		}
+	}
 	return s, nil
 }
 
 type controllerWalker struct {
-	src     []byte
-	summary *Summary
+	src        []byte
+	summary    *Summary
+	latest     map[string]*parser.DefNode
+	publicDefs []*parser.DefNode
 }
 
-// handleDef collects an instance method (`def foo`, Receiver nil) as an
-// action when it is public. A class method -- `def self.foo`, or a def
-// inside a `class << self` block -- is excluded here just as `def self.foo`
-// always was: controllers have no notion of a class-level action.
 func (w *controllerWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
-	if !singleton && def.Receiver == nil && visibility == "public" {
-		w.summary.Actions = append(w.summary.Actions, "  "+def.Name)
+	if !singleton && def.Receiver == nil {
+		w.latest[def.Name] = def
+		if visibility == "public" {
+			w.publicDefs = append(w.publicDefs, def)
+		}
 	}
 	w.collectStrongParams(def)
 }

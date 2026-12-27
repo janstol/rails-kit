@@ -318,3 +318,34 @@ func TestContextRouteOnlyEvidence(t *testing.T) {
 		t.Fatalf("%d %s %s", exit, stdout, stderr)
 	}
 }
+
+func TestContextNamedVisibility(t *testing.T) {
+	root := writeContextRoot(t, map[string]string{
+		"config/routes.rb": "",
+		"app/controllers/users_controller.rb": `class UsersController
+  def secret; end
+  private :secret
+  private
+  def index; end
+  public :index
+end
+`,
+	})
+	if _, stderr, exit := runContext(t, root, "users#index", "--json"); exit != 0 || stderr != "" {
+		t.Errorf("public index: exit = %d, stderr = %q", exit, stderr)
+	}
+	if _, stderr, exit := runContext(t, root, "users#secret", "--json"); exit != 1 || jsonErrorOf(t, stderr).Code != codeNotFound {
+		t.Errorf("private secret: exit = %d, stderr = %q", exit, stderr)
+	}
+
+	testutil.WriteFile(t, filepath.Join(root, "config/routes.rb"), "Rails.application.routes.draw do\n  get '/secret', to: 'users#secret'\nend\n")
+	for _, only := range []string{"routes", "model"} {
+		stdout, stderr, exit := runContext(t, root, "users#secret", "--json", "--only="+only)
+		if exit != 0 || stderr != "" {
+			t.Fatalf("routed secret (--only=%s): exit = %d, stderr = %q", only, exit, stderr)
+		}
+		if (contextData(t, stdout).Routes != nil) != (only == "routes") {
+			t.Errorf("unexpected routes section for --only=%s: %s", only, stdout)
+		}
+	}
+}

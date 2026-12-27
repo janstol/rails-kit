@@ -774,3 +774,61 @@ end
 		t.Errorf("defs = %#v, want nil", defs)
 	}
 }
+
+func TestWalkClassBody_NamedVisibility(t *testing.T) {
+	_, nodes := classBody(t, `class Foo
+  def a; end
+  private def b; end
+  def c; end
+  protected :a, :b, "c"
+  public :b
+  private :unknown
+  def unknown; end
+  def a; end
+  private a
+  other.private :a
+  def after; end
+end
+`)
+	var events []string
+	astutil.WalkClassBody(nodes, astutil.ClassBody{
+		Def: func(def *parser.DefNode, visibility string, _ bool) {
+			events = append(events, def.Name+":"+visibility)
+		},
+		Call: func(call *parser.CallNode) {
+			events = append(events, call.Name)
+		},
+	})
+	want := []string{"a:protected", "b:public", "c:protected", "protected", "public", "private", "unknown:public", "a:public", "private", "after:public"}
+	if !reflect.DeepEqual(events, want) {
+		t.Errorf("events = %v, want %v", events, want)
+	}
+}
+
+func TestWalkClassBody_NamedVisibilityScopes(t *testing.T) {
+	_, nodes := classBody(t, `class Foo
+  def show; end
+  def show; end
+  def self.show; end
+  class << self
+    def show; end
+    protected :show
+  end
+  private :show
+end
+`)
+	var defs []string
+	astutil.WalkClassBody(nodes, astutil.ClassBody{
+		Def: func(def *parser.DefNode, visibility string, singleton bool) {
+			if singleton {
+				visibility = "singleton:" + visibility
+			}
+			defs = append(defs, visibility)
+		},
+		SkipVisibilityCalls: true,
+	})
+	want := []string{"public", "private", "singleton:public", "singleton:protected"}
+	if !reflect.DeepEqual(defs, want) {
+		t.Errorf("defs = %v, want %v", defs, want)
+	}
+}

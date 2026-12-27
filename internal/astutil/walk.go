@@ -11,7 +11,7 @@ import (
 // ClassBody holds the per-reader callbacks WalkClassBody dispatches to. A nil
 // callback means that node kind is ignored.
 type ClassBody struct {
-	// Def receives every def in the body along with the visibility in effect
+	// Def receives every def in the body along with its final visibility
 	// ("public"/"private"/"protected") and whether it declares a class
 	// method -- `def self.foo`, or a def inside a `class << self` block.
 	// Readers decide for themselves whether to filter on either.
@@ -27,8 +27,7 @@ type ClassBody struct {
 }
 
 // WalkClassBody scans a class's or module's top-level statements, tracking
-// `private`/`protected`/`public` visibility switches (both the bare-call form
-// and the `private def foo; end` single-method form) and dispatching each
+// `private`/`protected`/`public` visibility switches (bare, inline and named forms) and dispatching each
 // def, receiverless call, and constant assignment to body's callbacks. A
 // `class << self` block is descended into, its defs forwarded with
 // singleton=true and its calls/consts forwarded as class-level declarations;
@@ -41,6 +40,17 @@ type ClassBody struct {
 // Whether a conditionally defined method belongs in a summary is a modeling
 // question, not a walk-order bug.
 func WalkClassBody(nodes []parser.Node, body ClassBody) {
+	overrides := namedVisibility(nodes)
+	dispatchDef := func(def *parser.DefNode, visibility string) {
+		if body.Def == nil {
+			return
+		}
+		if override, ok := overrides[def]; ok {
+			visibility = override
+		}
+		body.Def(def, visibility, isSelfReceiver(def.Receiver))
+	}
+
 	visibility := "public"
 	for _, node := range nodes {
 		switch n := node.(type) {
@@ -49,42 +59,78 @@ func WalkClassBody(nodes []parser.Node, body ClassBody) {
 				body.Const(n)
 			}
 		case *parser.CallNode:
-			if n.Receiver == nil {
-				switch n.Name {
-				case "private", "protected", "public":
-					args := prism.ArgNodes(n)
-					if len(args) == 0 && n.Block == nil {
-						visibility = n.Name
-						continue
-					}
-					if len(args) == 1 {
-						if def, ok := args[0].(*parser.DefNode); ok {
-							if body.Def != nil {
-								body.Def(def, n.Name, isSelfReceiver(def.Receiver))
-							}
-							continue
-						}
-					}
-					if body.SkipVisibilityCalls {
-						// `private :foo, :bar` (symbol-list form) only
-						// toggles visibility of named methods; it is not a
-						// class-level declaration, so drop it rather than
-						// forwarding it to Call.
-						continue
-					}
+			if n.Receiver != nil {
+				continue
+			}
+			if isVisibilityCall(n) {
+				if len(prism.ArgNodes(n)) == 0 && n.Block == nil {
+					visibility = n.Name
+					continue
+				}
+				if def := inlineDef(n); def != nil {
+					dispatchDef(def, n.Name)
+					continue
+				}
+				if body.SkipVisibilityCalls {
+					continue
 				}
 			}
-			if n.Receiver == nil && body.Call != nil {
+			if body.Call != nil {
 				body.Call(n)
 			}
 		case *parser.DefNode:
-			if body.Def != nil {
-				body.Def(n, visibility, isSelfReceiver(n.Receiver))
-			}
+			dispatchDef(n, visibility)
 		case *parser.SingletonClassNode:
 			walkSingletonBody(n, body)
 		}
 	}
+}
+
+func isVisibilityCall(call *parser.CallNode) bool {
+	return call.Receiver == nil && (call.Name == "private" || call.Name == "protected" || call.Name == "public")
+}
+
+func inlineDef(call *parser.CallNode) *parser.DefNode {
+	if args := prism.ArgNodes(call); len(args) == 1 {
+		def, _ := args[0].(*parser.DefNode)
+		return def
+	}
+	return nil
+}
+
+// namedVisibility binds each literal name to the definition in effect at the call site. Keying overrides by node keeps later redefinitions independent.
+func namedVisibility(nodes []parser.Node) map[*parser.DefNode]string {
+	latest := make(map[string]*parser.DefNode)
+	overrides := make(map[*parser.DefNode]string)
+	record := func(def *parser.DefNode) {
+		if def.Receiver == nil {
+			latest[def.Name] = def
+		}
+	}
+	for _, node := range nodes {
+		switch n := node.(type) {
+		case *parser.DefNode:
+			record(n)
+		case *parser.CallNode:
+			if !isVisibilityCall(n) {
+				continue
+			}
+			if def := inlineDef(n); def != nil {
+				record(def)
+				continue
+			}
+			for _, arg := range prism.ArgNodes(n) {
+				name, ok := prism.SymbolValue(arg)
+				if !ok {
+					name, ok = prism.StringValue(arg)
+				}
+				if target := latest[name]; ok && target != nil {
+					overrides[target] = n.Name
+				}
+			}
+		}
+	}
+	return overrides
 }
 
 // isSelfReceiver reports whether receiver is the bare `self` of a `def
