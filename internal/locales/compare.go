@@ -146,7 +146,7 @@ func (c *Comparison) comparePlurals(ref, target map[string]interface{}, path str
 			continue
 		}
 		formPath := path + "." + form
-		if _, isMap := value.(map[string]interface{}); isMap {
+		if _, isMap := value.(map[string]interface{}); isMap || isList(value) {
 			c.TypeMismatches = append(c.TypeMismatches, formPath)
 			continue
 		}

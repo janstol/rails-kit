@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/spf13/pflag"
+
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 // runLocales runs `locales` against the comparison fixture through the top-level entry point. Flags keep their value and Changed state between runs, so both are reset.
@@ -17,6 +19,11 @@ func runLocales(t *testing.T, args ...string) (stdout, stderr string, exitCode i
 	if err != nil {
 		t.Fatal(err)
 	}
+	return runLocalesAt(t, root, args...)
+}
+
+func runLocalesAt(t *testing.T, root string, args ...string) (stdout, stderr string, exitCode int) {
+	t.Helper()
 	reset := func() {
 		localesCmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
 			if f.Name == "missing" || f.Name == "against" || f.Name == "check" {
@@ -84,6 +91,45 @@ func TestLocalesCompare(t *testing.T) {
 				t.Errorf("json: error = %+v", got)
 			}
 		})
+	}
+}
+
+func TestLocalesComparePluralList(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(root, "config/application.rb"), "")
+	file := filepath.Join(root, "config/locales/apples.yml")
+	const translations = "en:\n  apples: {one: apple, other: apples}\ncs:\n  apples: {other: [jablka]}\n"
+	testutil.WriteFile(t, file, translations)
+
+	const summary = "cs has 1 key with a different structure"
+	args := []string{"--missing", "cs", "--against", "en"}
+	stdout, stderr, exit := runLocalesAt(t, root, args...)
+	if exit != 0 || stderr != "" || stdout != "Different structure in cs (1):\n  apples.other\n" {
+		t.Errorf("text: exit = %d, stderr = %q, stdout = %q", exit, stderr, stdout)
+	}
+	checked, stderr, exit := runLocalesAt(t, root, append(args, "--check")...)
+	if exit != 1 || stderr != "Error: "+summary+"\n" || checked != stdout {
+		t.Errorf("text check: exit = %d, stderr = %q, stdout = %q", exit, stderr, checked)
+	}
+
+	stdout, stderr, exit = runLocalesAt(t, root, append(args, "--json")...)
+	if exit != 0 || stderr != "" {
+		t.Fatalf("JSON: exit = %d, stderr = %q", exit, stderr)
+	}
+	var data localesCompareJSON
+	unwrapJSONEnvelope(t, stdout, "locales", &data)
+	if !reflect.DeepEqual(data.TypeMismatches, []string{"apples.other"}) || len(data.Missing) != 0 || len(data.Placeholders) != 0 {
+		t.Errorf("unexpected comparison: %+v", data)
+	}
+	checked, stderr, exit = runLocalesAt(t, root, append(args, "--json", "--check")...)
+	if exit != 1 || checked != stdout || jsonErrorOf(t, stderr).Code != codeCheckFailed {
+		t.Errorf("JSON check: exit = %d, stderr = %q, stdout = %q", exit, stderr, checked)
+	}
+
+	testutil.WriteFile(t, file, strings.Replace(translations, "[jablka]", "jablka", 1))
+	stdout, stderr, exit = runLocalesAt(t, root, append(args, "--check")...)
+	if exit != 0 || stderr != "" || stdout != "cs has all keys from en.\n" {
+		t.Errorf("corrected: exit = %d, stderr = %q, stdout = %q", exit, stderr, stdout)
 	}
 }
 

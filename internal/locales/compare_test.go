@@ -76,6 +76,10 @@ func TestCompare(t *testing.T) {
 		{name: "other is missing", en: "a: {one: x, other: x}", cs: "a: {one: X, few: X}", missing: []string{"a.other"}},
 		{name: "plural is missing", en: "a: {one: x, other: x}", cs: "", missing: []string{"a.other"}},
 		{name: "plural against value", en: "a: {one: x, other: x}", cs: "a: X", mismatches: []string{"a"}},
+		{name: "list in required plural form", en: "apples: {one: apple, other: apples}", cs: "apples: {other: [jablka]}", mismatches: []string{"apples.other"}},
+		{name: "plural lists take precedence over placeholders", en: "apples: {other: '%{name} apples'}", cs: "apples: {other: [], few: ['%{unexpected}'], one: null, extra: []}", mismatches: []string{"apples.few", "apples.other"}},
+		{name: "plural list with linked reference", en: "apples: {other: ':fruit'}", cs: "apples: {other: []}", mismatches: []string{"apples.other"}},
+		{name: "one may omit count", en: "apples: {one: '%{count} apple', other: '%{count} apples'}", cs: "apples: {one: jablko, other: '%{count} jablek'}"},
 		{name: "nested keys in a plural form", en: "a: {other: x}", cs: "a: {other: {b: X}}", mismatches: []string{"a.other"}},
 		{
 			name:         "name differs in one form",
