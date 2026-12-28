@@ -144,7 +144,7 @@ func formatWarnings(warnings []jsonWarning) string {
 func hasPartialResult(warnings []jsonWarning) bool {
 	for _, w := range warnings {
 		switch w.Code {
-		case warningSyntaxError, warningUnsupportedRoute, warningUnreadableOutput:
+		case warningSyntaxError, warningUnsupportedRoute, warningUnsupportedSchema, warningUnreadableOutput:
 			return true
 		}
 	}

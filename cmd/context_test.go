@@ -17,6 +17,13 @@ import (
 func runContext(t *testing.T, root string, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 	reset := func() {
+		for _, name := range []string{"diff", "staged", "strict"} {
+			f := contextCmd.Flags().Lookup(name)
+			if err := f.Value.Set(f.DefValue); err != nil {
+				t.Fatal(err)
+			}
+			f.Changed = false
+		}
 		f := contextCmd.Flags().Lookup("only")
 		if err := f.Value.(pflag.SliceValue).Replace(nil); err != nil {
 			t.Fatal(err)

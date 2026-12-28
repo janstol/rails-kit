@@ -98,6 +98,11 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 		return resolveFixtureModel(root, cfg.ModelsPath, cleanedSlash, p), nil
 	}
 
+	return resolveExistingCandidate(root, cfg.ModelsPath, input, PathCandidates(cfg, cleanedSlash, p))
+}
+
+// PathCandidates returns all possible model names before lookup for a root-relative related path.
+func PathCandidates(cfg config.Config, cleanedSlash string, p *pluralize.Pluralizer) []string {
 	type pathRule struct {
 		prefix  string
 		resolve func(rel string) []string
@@ -188,12 +193,12 @@ func resolvePathModelName(root string, cfg config.Config, input string, p *plura
 	}
 
 	for _, rule := range rules {
-		if rel, ok := trimStaticPrefix(cleanedSlash, rule.prefix); ok {
-			return resolveExistingCandidate(root, cfg.ModelsPath, input, rule.resolve(rel))
+		if rel, ok := trimStaticPrefix(cleanedSlash, filepath.Clean(rule.prefix)); ok {
+			return rule.resolve(rel)
 		}
 	}
 
-	return "", fmt.Errorf("unsupported related path: %s", input)
+	return nil
 }
 
 func trimInputPrefix(root, input, configuredPath string) (string, bool) {

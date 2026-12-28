@@ -501,6 +501,23 @@ For controller paths, actions and service paths, the response also includes inpu
 
 The envelope's [`warnings`](#warnings) list problems in the model first, then in the files read to find the table of a parent model, then in the routes files.
 
+#### Git context
+
+`context --diff <revision>` and `context --staged` return a batch in `data`. For example, an empty staged report on an unborn branch looks like this.
+
+```json
+{ "mode": "staged", "base": "", "changes": [], "models": [], "routes": [], "unavailable": [] }
+```
+
+- `mode` is `diff` or `staged`. The `base` is the full commit ID or an empty string for an unborn branch. The `before` side refers to this base. The `after` side refers to tracked working files for `diff` and stage-zero index entries for `staged`.
+- Each item in `changes` has a Git status letter and Rails-root-relative paths. Additions omit `old_path`, deletions omit `new_path` and renames include both.
+- Each item in `models` groups a model `path` and sorted `evidence`. Evidence gives the `side`, `path`, optional `line`, `reason` and a `match` of `exact`, `inferred` or `ambiguous`. Tied candidates each retain the evidence. When available, `definitions` lists the side, class and line, and `related` lists file evidence with naming rules.
+- `schema` gives the `before` and `after` dump paths and the same `added`, `dropped` and `changed` arrays as `schema --diff`. Identical dump bytes or unavailable comparisons omit this field.
+- `routes` contains static route entries with locations, a `side` and a `status` of `added`, `removed` or `controller`. The last indicates an unchanged route for a changed controller.
+- `unavailable` lists section and reason pairs, including unresolved lookups. The envelope carries parsing warnings. In Git context `unsupported_schema` also triggers `--strict`.
+
+`--only` can omit `definitions`, `related`, `schema` and `routes`. The change list and model paths with their lookup evidence remain available.
+
 ### `fixtures`
 
 List mode:

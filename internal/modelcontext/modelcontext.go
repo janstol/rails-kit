@@ -61,8 +61,8 @@ type Routes struct {
 
 // Unavailable names a selected section that could not be filled.
 type Unavailable struct {
-	Section string
-	Reason  string
+	Section string `json:"section"`
+	Reason  string `json:"reason"`
 }
 
 // ErrModelNotFound wraps errors about a model name that does not resolve to a file.

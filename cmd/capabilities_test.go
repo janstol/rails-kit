@@ -311,6 +311,7 @@ func TestCapabilitiesValidation(t *testing.T) {
 		"locales --check", "locales --missing=cs --against=en --check", "locales --missing=cs --against=en --check=false",
 		"schema --references", "schema --references orders", "schema --references --diff=HEAD orders", "schema --diff=",
 		"gem --why", "doctor --models=false Order", "doctor --models Order", "doctor --models Order Order",
+		"context --diff=", "context --staged Order", "context --diff=HEAD Order", "context --diff=HEAD --staged",
 		"context", "context Order Order", "context Order --only=model,schema", "context Order --only=model,bad", "context Order --only=",
 		"model", "model Order", "model Broken --strict", "context Broken --strict", "skeleton", "skeleton Order", "version extra", "version --color=bad",
 	} {

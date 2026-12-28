@@ -350,6 +350,26 @@ For model lookups, the following rules apply.
 
 An unknown model is an error. Missing optional sections such as an unavailable schema, inferred matches and omitted sections alone leave the exit status at 0. With `--strict`, syntax errors in the model, its parents or route files and unsupported routes cause exit 1. For a model lookup, `--only schema` skips routes and still reads the model. For an action lookup, the command may read routes to validate the target even when the routes section is omitted. Warnings from that validation stay out of the report and do not trigger `--strict`.
 
+### Git changes
+
+```bash
+rails-kit context --diff main
+rails-kit context --staged --only schema,routes --json
+```
+
+Choose one Git mode and omit the positional target. Both modes use tracked files under the Rails root and read each side's own `.rails-kit.yml`. An empty set of relevant changes succeeds.
+
+- `--diff <revision>` compares the commit directly with tracked working files, including staged and unstaged edits. It does not compute a merge base.
+- `--staged` compares HEAD with the index. On a branch without a commit the base is empty. Later working edits to staged files, configuration, supporting models or drawn routes stay out of this report.
+
+The report keeps old paths for deletions and both paths for renames Git detects. It groups evidence by model path and shows all equally ranked candidates. Related services, views and tests come from file names and directory conventions. These matches say nothing about which Ruby methods call one another.
+
+The schema section compares tracked dumps of the same format, including tables without matching models. Missing dumps and format switches appear under unavailable sections. Migrations supply file evidence only. Static route changes compare verb, URI, target and helper, counting duplicate declarations and ignoring line movement. Unchanged routes for a changed controller also appear, even if no model matches.
+
+`--only` keeps the change list and basic model lookup evidence. It limits class details, schema comparison, route parsing and related files to the requested sections. With `--strict`, parsing warnings in selected sections keep the report and cause exit 1.
+
+Git context uses private temporary directories for tracked parser inputs and removes them on exit. It leaves the checkout and index untouched. Use root-relative configuration paths. Links and submodules are skipped. Resolve unmerged entries first and retry if the index changes during collection.
+
 ## `skeleton`
 
 ```sh

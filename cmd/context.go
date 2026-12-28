@@ -59,22 +59,43 @@ type contextUnavailableJSON struct {
 }
 
 var contextCmd = &cobra.Command{
-	Use:   "context <target>",
-	Short: "Show model, schema, routes and related files for a model, controller, action or service",
+	Use:   "context <target> | --diff <revision> | --staged",
+	Short: "Show model, schema, routes and related files for a target or Git changes",
 	Long: `Read project files offline. Accepts model names, constants, plurals and paths, controller and service files, or an exact controller#action.
 
 Controller paths select all their static routes. An action selects every matching verb and path. Service files suggest a model by name or enclosing resource. Ambiguous model matches leave dependent sections unavailable.
+
+With no target, use --diff to compare a commit with tracked working files (including staged edits), or --staged to compare HEAD with the index. Both read each side independently.
 
 Use --only to select model, schema, routes or related. Unavailable sections alone leave the exit status at 0.`,
 	Example: `  rails-kit context Admin::Order
   rails-kit context app/controllers/admin/users_controller.rb
   rails-kit context 'users#update' --only routes
-  rails-kit context app/services/users/create.rb`,
-	ValidArgsFunction: completeModelNames,
+  rails-kit context app/services/users/create.rb
+  rails-kit context --diff main
+  rails-kit context --staged --only routes`,
+	Args: countArgs(func(cmd *cobra.Command, args []string) error {
+		if gitContext(cmd) {
+			if len(args) != 0 {
+				return errors.New("--diff and --staged take no positional target")
+			}
+			return nil
+		}
+		return cobra.ExactArgs(1)(cmd, args)
+	}),
+	ValidArgsFunction: func(cmd *cobra.Command, args []string, prefix string) ([]string, cobra.ShellCompDirective) {
+		if gitContext(cmd) {
+			return cobra.NoFileCompletions(cmd, args, prefix)
+		}
+		return completeModelNames(cmd, args, prefix)
+	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		selected, err := contextSections(cmd)
 		if err != nil {
 			return coded(codeInvalidArgument, err)
+		}
+		if gitContext(cmd) {
+			return runGitContext(cmd, selected)
 		}
 		root, cfg, err := loadConfig()
 		if err != nil {
@@ -256,11 +277,23 @@ func completeContextSections(_ *cobra.Command, _ []string, toComplete string) ([
 
 func init() {
 	registerCommand(rootCmd, contextCmd, oneArg, commandSpec{
-		flags:    map[string]flagRules{"only": {AcceptedValues: modelcontext.Sections, PerItem: true, NonEmpty: true}},
+		flags: map[string]flagRules{
+			"diff":   {NonEmpty: true, Format: "git_commit", Conflicts: []string{"staged"}, Args: &noArgs},
+			"staged": {Conflicts: []string{"diff"}, Args: &noArgs},
+			"only":   {AcceptedValues: modelcontext.Sections, PerItem: true, NonEmpty: true},
+		},
 		failures: []reportFailure{{Flag: "strict", Reason: "parsing_warning", Code: codeCheckFailed}},
-		effects:  prismEffects(nil),
+		effects: append(prismEffects(nil),
+			fileEffect{Operation: "write", Destination: "<temp>/rails-kit-context-*", Condition: "git_context"},
+			fileEffect{Operation: "remove_tree", Destination: "<temp>/rails-kit-context-*", Condition: "git_context"},
+		),
 	})
-	contextCmd.Flags().Bool("strict", false, "Exit 1 on model or route parsing warnings. Unavailable sections alone are allowed")
+	contextCmd.Flags().String("diff", "", "Compare tracked working files with a Git commit")
+	contextCmd.Flags().Bool("staged", false, "Compare staged files with HEAD")
+	if err := contextCmd.RegisterFlagCompletionFunc("diff", cobra.NoFileCompletions); err != nil {
+		panic(err)
+	}
+	contextCmd.Flags().Bool("strict", false, "Exit 1 on model, schema or route parsing warnings. Unavailable sections alone are allowed")
 	contextCmd.Flags().StringSliceVar(&contextOnly, "only", nil, "Sections to show, separated by commas: model, schema, routes, related (default all)")
 	if err := contextCmd.RegisterFlagCompletionFunc("only", completeContextSections); err != nil {
 		panic(err)

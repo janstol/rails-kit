@@ -1,4 +1,4 @@
-// Package gitfile reads files as they were at a Git revision. It only reads the object database, so the checkout and the index stay as they are.
+// Package gitfile reads files as they were at a Git revision. It disables optional writes so the checkout and the index stay as they are.
 package gitfile
 
 import (
@@ -52,12 +52,17 @@ func Read(dir, commit, name string) ([]byte, error) {
 }
 
 func run(dir string, args ...string) ([]byte, error) {
+	return runInput(dir, "", args...)
+}
+
+func runInput(dir, input string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
