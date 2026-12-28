@@ -207,7 +207,7 @@ func TestDoctorModelsArguments(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(root, "db/schema.rb"), "create_table \"orders\" do |t|\n  t.string \"name\"\nend\n")
 	out, stderr, code := runTopLevelForTest(t, []string{"doctor", "--root", root, "--json", "--models", "B::Order"})
 	warnings := decodeWarnings(t, out).Warnings
-	if code != 0 || !strings.Contains(stderr, "app/models/b/order.rb") || len(warnings) == 0 || warnings[0]["code"] != warningSyntaxError {
+	if code != 0 || !strings.Contains(stderr, filepath.FromSlash("app/models/b/order.rb")) || len(warnings) == 0 || warnings[0]["code"] != warningSyntaxError {
 		t.Errorf("%d %s %s", code, out, stderr)
 	}
 }
