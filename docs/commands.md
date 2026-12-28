@@ -24,6 +24,8 @@ Use the [JSON inventory](json.md#capabilities) for usage lines, aliases, flag de
 ```sh
 rails-kit doctor
 rails-kit doctor --root /path/to/app --json
+rails-kit doctor --models
+rails-kit doctor --models Order Admin::User
 ```
 
 Check the Rails root, configured directories and lockfile, then inspect the selected schema and static routes, including drawn files. The command reads project files without booting Rails, running Bundler or updating the route cache. It does not scan every Ruby file or validate lockfile contents.
@@ -31,6 +33,34 @@ Check the Rails root, configured directories and lockfile, then inspect the sele
 Missing defaults are optional and grouped into one count in text. Use `--json` to see each path. A schema fallback appears beside the requested path. Recoverable parser warnings include source locations and leave the exit status at 0.
 
 A missing explicit path, wrong file type, access failure or fatal parse error makes the command exit 1. Read the report on stdout for all failed checks. An invalid root or unreadable or malformed configuration stops inspection before a report is available.
+
+### Models and the schema
+
+`--models` also compares model declarations with the columns in `schema.rb` or `structure.sql`. Without names it looks at every file in the models directory. Names work as for [`model`](#model), and an unknown or ambiguous one is an error. Names without `--models` are rejected.
+
+```
+Models: 41 checked, 12 skipped, 1 unresolved, 58 declarations compared with the schema
+[error] missing_foreign_key  app/models/card.rb:27  Card belongs_to :owner
+  cards has no column owner_id (db/schema.rb)
+[warning] optional_not_null  app/models/ticket.rb:6  Ticket belongs_to :priority
+  the association is optional, but tickets.priority_id is NOT NULL (db/schema.rb)
+[unresolved] unresolved_table  app/models/visit.rb:1  Visit
+  2 declaration(s) not checked: no matching table in the schema (tried visits)
+```
+
+It checks that:
+
+- the key of each `belongs_to` exists, from `foreign_key` (also a list) or the name plus `_id`, and for a polymorphic one also the type column. A missing foreign key constraint is not a problem
+- the column of each `enum` exists
+- the key of a `belongs_to` with `optional: true` can be null
+
+| Severity | Meaning | Exit status |
+| --- | --- | --- |
+| `error` | A key or type column is missing, and nothing in the project files suggests another table or attribute | 1 |
+| `warning` | Likely but not certain: a missing `enum` column, an optional association with a `NOT NULL` key, or a missing column where the table could be another one. That is the case for namespaced classes, single-table inheritance, a table prefix, a table outside the `public` schema, and models that include a module from a gem. The message gives the reason | 0 |
+| `unresolved` | Not checked, for example because of a computed option or name, a declaration in a condition or in `with_options`, a table that is not in the schema, another database, a parent class from a gem, a syntax error or a missing schema. It says nothing about whether the declaration is right | 0 |
+
+Concerns, abstract classes and classes that are not Active Record models are skipped. Declarations in concerns, abstract classes and nested classes are not checked. Those of a parent model are checked only with the parent itself. Declarations added by gems, such as `acts_as_tenant`, are not recognized. If the table is not found because of an irregular plural, add it to [`plurals`](configuration.md).
 
 ## `about`
 

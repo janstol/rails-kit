@@ -61,7 +61,7 @@ func resolveInput(root string, cfg config.Config, raw string, p *pluralize.Plura
 			return in, fmt.Errorf("%w: %w", ErrModelNotFound, err)
 		}
 		in.modelPath = file
-		in.name, err = modelName(config.ResolvePath(root, cfg.ModelsPath), file)
+		in.name, err = ModelName(config.ResolvePath(root, cfg.ModelsPath), file)
 		if err != nil {
 			return in, err
 		}

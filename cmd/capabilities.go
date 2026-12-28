@@ -23,6 +23,7 @@ type commandCapability struct {
 	Flags       []flagCapability `json:"flags"`
 	OutputModes []string         `json:"output_modes"`
 	RepeatFlag  string           `json:"repeat_flag,omitempty"`
+	ArgsFlag    string           `json:"args_flag,omitempty"` // positional arguments are accepted only with this flag
 	Project     string           `json:"project"`
 	RailsBoot   bootPolicy       `json:"rails_boot"`
 }
@@ -131,6 +132,8 @@ func (c *commandCapability) setBehavior() error {
 	case "skill install", "skill uninstall":
 		c.Project = "local_only"
 		c.OutputModes = []string{"text"}
+	case "doctor":
+		c.ArgsFlag = "models"
 	case "about":
 		c.RailsBoot.Rules = []bootRule{{When: map[string]bool{"runtime": true}, Boot: "always"}}
 	case "routes":
@@ -144,7 +147,7 @@ func (c *commandCapability) setBehavior() error {
 			},
 			Fallback: "on_cache_miss",
 		}
-	case "concerns", "context", "controllers", "datagrids", "decorators", "doctor", "fixtures", "formers", "gem", "helpers", "jobs", "locales", "mailers", "model", "presenters", "related", "schema", "services", "skeleton", "validators":
+	case "concerns", "context", "controllers", "datagrids", "decorators", "fixtures", "formers", "gem", "helpers", "jobs", "locales", "mailers", "model", "presenters", "related", "schema", "services", "skeleton", "validators":
 		// Project readers use the defaults.
 	default:
 		return fmt.Errorf("missing capability metadata for %q", c.Path)

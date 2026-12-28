@@ -189,7 +189,7 @@ type modelWalker struct {
 	path      string // path in locations
 	summary   *Summary
 	seenLines map[int]bool
-	nested    map[*parser.CallNode]bool // calls that walk found outside the main definitions
+	nested    map[*parser.CallNode]bool // calls that gather found outside the main definitions
 }
 
 func newModelWalker(src []byte, s *Summary) modelWalker {
@@ -234,8 +234,13 @@ func (scope tableScope) tableGetter(def *parser.DefNode) bool {
 	return def.Name == "table_name" && (scope == modelScope && self || scope == modelSingleton && def.Receiver == nil)
 }
 
-// walk adds the declarations below root to the summary, also those in nested classes. Only the table name has to come from the model itself, because there is just one. The model is what the main definitions and the assigned Class.new calls contain. Without either, it is any class that is not inside another one. The name is the expected one of the model.
+// walk adds the declarations below root to the summary, see gather.
 func (w *modelWalker) walk(root parser.Node, name string, main []definition, assigned []parser.Node) {
+	w.handle(w.gather(root, name, main, assigned))
+}
+
+// gather returns the nodes below root that can be declarations, also those in nested classes. Only the table name has to come from the model itself, because there is just one. The model is what the main definitions and the assigned Class.new calls contain. Without either, it is any class that is not inside another one. The name is the expected one of the model.
+func (w *modelWalker) gather(root parser.Node, name string, main []definition, assigned []parser.Node) []parser.Node {
 	known := len(main)+len(assigned) > 0
 	scopeOf := func(node parser.Node) tableScope {
 		if slices.ContainsFunc(main, func(d definition) bool { return d.node == node }) || slices.Contains(assigned, node) {
@@ -313,7 +318,7 @@ func (w *modelWalker) walk(root parser.Node, name string, main []definition, ass
 		scope = scopeOf(root)
 	}
 	collect(root, false, false, false, nil, "", scope)
-	w.handle(nodes)
+	return nodes
 }
 
 // isClassNew reports whether call is Class.new, whose block is the body of another class.

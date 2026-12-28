@@ -24,14 +24,18 @@ func WalkParents(modelPath, railsRoot string, cfg config.Config, visit func(Pare
 		return nil, nil, err
 	}
 	defer c.close()
+	return c.walkParents(modelPath, railsRoot, cfg.ModelsPath, visit)
+}
 
+func (c *constants) walkParents(modelPath, railsRoot, modelsPath string, visit func(Parent) bool) ([]File, *Unresolved, error) {
+	c.read = nil
 	file := c.load(modelPath)
 	if file.err != nil {
 		return nil, nil, file.err
 	}
 	var unresolved *Unresolved
 	if file.parsed.Program != nil {
-		_, className := astutil.SummaryPath(modelPath, railsRoot, cfg.ModelsPath)
+		_, className := astutil.SummaryPath(modelPath, railsRoot, modelsPath)
 		if main := mainDefinitions(file.parsed.Src, file.parsed.Program, className); len(main) > 0 {
 			f := follower{constants: c, railsRoot: railsRoot, result: &Inherited{Model: &Summary{ClassName: className}}, model: constant{name: main[0].name, file: file, definitions: main}}
 			unresolved = f.walkParents(visit)

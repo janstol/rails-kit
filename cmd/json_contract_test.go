@@ -210,6 +210,9 @@ func runTopLevelForTest(t *testing.T, args []string) (stdout, stderr string, exi
 		t.Cleanup(reset)
 	}
 
+	doctorModels = false
+	t.Cleanup(func() { doctorModels = false })
+
 	prevRootFlag, prevJSONFlag, prevColorFlag := rootFlag, jsonFlag, colorFlag
 	rootFlag, jsonFlag, colorFlag = "", false, "auto"
 	t.Cleanup(func() {

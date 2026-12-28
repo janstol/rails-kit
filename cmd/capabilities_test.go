@@ -126,7 +126,7 @@ func checkRegisteredCapabilities(t *testing.T, commands map[string]commandCapabi
 
 func checkCapabilityBehavior(t *testing.T, c commandCapability) {
 	t.Helper()
-	modes, project, repeat := "json,text", "required", ""
+	modes, project, repeat, argsFlag := "json,text", "required", "", ""
 	switch {
 	case strings.HasPrefix(c.Path, "completion "):
 		modes, project = "script", "none"
@@ -136,9 +136,11 @@ func checkCapabilityBehavior(t *testing.T, c commandCapability) {
 		project = "none"
 	case c.Path == "routes":
 		repeat = "watch"
+	case c.Path == "doctor":
+		argsFlag = "models"
 	}
-	if strings.Join(c.OutputModes, ",") != modes || c.Project != project || c.RepeatFlag != repeat {
-		t.Errorf("%s unexpected modes %v, project %q or repeat flag %q", c.Path, c.OutputModes, c.Project, c.RepeatFlag)
+	if strings.Join(c.OutputModes, ",") != modes || c.Project != project || c.RepeatFlag != repeat || c.ArgsFlag != argsFlag {
+		t.Errorf("%s unexpected modes %v, project %q, repeat flag %q or args flag %q", c.Path, c.OutputModes, c.Project, c.RepeatFlag, c.ArgsFlag)
 	}
 	check := func(want string, enabled ...string) {
 		t.Helper()

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `doctor --models` compares `belongs_to` and `enum` declarations with the schema and shows the file and line of missing key columns, missing enum columns and optional associations whose key is `NOT NULL`. `doctor --models Order` checks one model. Only definite contradictions fail the command. Likely problems are warnings, and what could not be checked is listed as unresolved.
 - `context` accepts controller files, actions such as `users#update` and service files. It shows matching routes offline and lists possible models when several fit the same name.
 - `schema users --references` lists the foreign keys from and to a table, with the columns on both sides. Columns such as `user_id` without a declared constraint are matched by name and marked as inferred. It works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `schema --diff main` shows which tables, columns, indexes, keys and constraints changed since a Git revision, including changed defaults and nullability. `schema users --diff HEAD~5` looks at one table only. It reads the old version from Git without touching the checkout, and works with `schema.rb` and with `structure.sql` from PostgreSQL.

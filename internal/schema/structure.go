@@ -77,6 +77,69 @@ func newNameIndex() *Schema {
 	}
 }
 
+// HasTable reports whether name is a table, as Schema.HasTable does.
+func (s *Structure) HasTable(name string) bool { return s.names.HasTable(name) }
+
+// TableColumns is a read-only view of the columns of one table.
+type TableColumns struct {
+	Name string // as listed by Schema.ListTables
+
+	// Complete is false if the table can have columns that were not read, such as inherited ones or those with a computed name.
+	Complete bool
+	// OtherSchema is set if the table was requested without its PostgreSQL schema and is not in public. Whether Rails finds it depends on the search path.
+	OtherSchema bool
+
+	table *Table
+}
+
+// Columns looks up one table. An unknown or ambiguous name is returned as a *LookupError.
+func (s *Structure) Columns(name string) (TableColumns, error) {
+	keys, err := s.names.resolve([]string{name})
+	if err != nil {
+		return TableColumns{}, err
+	}
+	key := keys[0]
+	return TableColumns{
+		Name:        s.names.displayName(key),
+		Complete:    s.tables[key].complete(),
+		OtherSchema: key != name && key != "public."+name,
+		table:       s.tables[key],
+	}, nil
+}
+
+// Column reports whether the table has the column and whether it is NOT NULL.
+func (c TableColumns) Column(name string) (notNull, found bool) {
+	if column := c.table.column(name); column != nil {
+		return column.NotNull, true
+	}
+	return false, false
+}
+
+// complete reports whether Columns has every column of the table. The other statements in a table are kept as definitions, so one of an unknown kind can add columns, such as t.timestamps.
+func (t *Table) complete() bool {
+	if len(t.Columns) == 0 || t.join != nil {
+		return false
+	}
+	for _, option := range []string{"inherits", "of"} {
+		if _, ok := t.Options[option]; ok {
+			return false
+		}
+	}
+	for _, c := range t.Columns {
+		if c.Type.Source == "references" || c.Type.Source == "belongs_to" { // adds a column with another name
+			return false
+		}
+	}
+	for _, d := range t.Definitions {
+		switch d.Kind {
+		case "index", "primary_key", "foreign_key", "check_constraint", "unique_constraint", "exclusion_constraint", "not_null_constraint", "partition":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func (t *Table) column(name string) *Column {
 	for _, c := range t.Columns {
 		if c.Name == name {

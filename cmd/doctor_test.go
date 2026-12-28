@@ -138,3 +138,76 @@ func TestDoctorReadOnly(t *testing.T) {
 		t.Error("doctor changed the project tree")
 	}
 }
+
+func TestDoctorModels(t *testing.T) {
+	const schema = "create_table \"orders\" do |t|\n  t.bigint \"account_id\"\n  t.bigint \"shop_id\", null: false\nend\n"
+	tests := []struct {
+		name, body, severity, text string
+		code                       int
+	}{
+		{"clean", "belongs_to :account", "", "Models: 1 checked, 1 skipped, 0 unresolved, 1 declarations compared", 0},
+		{"advisory", "belongs_to :shop, optional: true", "warning", "[warning] optional_not_null  app/models/order.rb:2  Order belongs_to :shop", 0},
+		{"unresolved", "belongs_to :user, foreign_key: KEY", "unresolved", "[unresolved] unresolved_declaration  app/models/order.rb:2", 0},
+		{"failing", "belongs_to :user,\n    inverse_of: :orders", "error", "[error] missing_foreign_key  app/models/order.rb:2-3  Order belongs_to :user\n  orders has no column user_id (db/schema.rb)", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := doctorRoot(t)
+			testutil.WriteFile(t, filepath.Join(root, "db/schema.rb"), schema)
+			testutil.WriteFile(t, filepath.Join(root, "app/models/order.rb"), "class Order < ApplicationRecord\n  "+tt.body+"\nend\n")
+			testutil.WriteFile(t, filepath.Join(root, "app/models/concerns/thing.rb"), "module Thing\nend\n")
+
+			out, stderr, code := runTopLevelForTest(t, []string{"doctor", "--root", root, "--color", "never"})
+			if code != 0 || strings.Contains(out, "Models:") {
+				t.Errorf("the default checks changed: %d %s %s", code, out, stderr)
+			}
+			out, stderr, code = runTopLevelForTest(t, []string{"doctor", "--root", root, "--color", "never", "--models"})
+			if code != tt.code || !strings.Contains(out, tt.text) || strings.HasSuffix(out, "No blocking errors.\n") != (code == 0) || (stderr == "") != (code == 0) {
+				t.Errorf("%d %s %s", code, out, stderr)
+			}
+			out, stderr, code = runTopLevelForTest(t, []string{"doctor", "--root", root, "--json", "--models", "orders", "Order"})
+			if code != tt.code {
+				t.Errorf("exit %d: %s", code, stderr)
+			}
+			if code != 0 {
+				assertJSONErrorEnvelope(t, "", stderr, code, "doctor", codeCheckFailed)
+			}
+			r := doctorReport(t, out)
+			if r.Models == nil || r.OK != (tt.code == 0) || r.Models.Selected != 1 || (len(r.Models.Findings) == 0) != (tt.severity == "") {
+				t.Fatal(out)
+			}
+			if tt.severity == "" {
+				if !strings.Contains(out, `"findings": []`) {
+					t.Error("findings is not an empty list")
+				}
+			} else if f := r.Models.Findings[0]; f.Severity != tt.severity || f.Location.Path != "app/models/order.rb" || f.Location.StartLine != 2 || f.SchemaPath != "db/schema.rb" {
+				t.Errorf("finding = %+v", f)
+			}
+		})
+	}
+}
+
+func TestDoctorModelsArguments(t *testing.T) {
+	root := doctorRoot(t)
+	testutil.WriteFile(t, filepath.Join(root, "app/models/a/order.rb"), "class A::Order < ApplicationRecord\nend\n")
+	testutil.WriteFile(t, filepath.Join(root, "app/models/b/order.rb"), "class B::Order < ApplicationRecord\n  belongs_to :\nend\n")
+	for _, tt := range []struct {
+		args []string
+		code string
+	}{
+		{[]string{"order"}, codeInvalidArgument},
+		{[]string{"--models=false", "order"}, codeInvalidArgument},
+		{[]string{"--models", "missing"}, codeNotFound},
+		{[]string{"--models", "order"}, codeNotFound}, // ambiguous
+	} {
+		out, stderr, code := runTopLevelForTest(t, append([]string{"doctor", "--root", root, "--json"}, tt.args...))
+		assertJSONErrorEnvelope(t, out, stderr, code, "doctor", tt.code)
+	}
+
+	testutil.WriteFile(t, filepath.Join(root, "db/schema.rb"), "create_table \"orders\" do |t|\n  t.string \"name\"\nend\n")
+	out, stderr, code := runTopLevelForTest(t, []string{"doctor", "--root", root, "--json", "--models", "B::Order"})
+	warnings := decodeWarnings(t, out).Warnings
+	if code != 0 || !strings.Contains(stderr, "app/models/b/order.rb") || len(warnings) == 0 || warnings[0]["code"] != warningSyntaxError {
+		t.Errorf("%d %s %s", code, out, stderr)
+	}
+}
