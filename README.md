@@ -50,7 +50,7 @@ rails-kit --root /path/to/app schema users --json
 
 | Command | Description |
 |---------|-------------|
-| `rails-kit doctor` | Check paths, schema fallback and static parser warnings without booting Rails |
+| `rails-kit doctor` | Check paths, schema fallback and static parser warnings without booting Rails, and compare `belongs_to` and `enum` declarations with the schema using `--models` |
 | `rails-kit about` | Summarize application, dependency, runtime, and database metadata |
 | `rails-kit schema [table...]` | Inspect `db/schema.rb` or `db/structure.sql`, list foreign keys from and to a table with `--references`, or compare it with a Git revision with `--diff main` |
 | `rails-kit routes [pattern...]` | Cached Rails routes, offline `--static` parsing (with source lines using `--locations`, or compared with Rails using `--check`, which boots Rails), or `--watch` re-render |

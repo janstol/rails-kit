@@ -10,7 +10,7 @@ model: haiku
 **Not-found errors:** a lookup by name that matches nothing ends with `did you mean 'x'?` when close names exist (a typo, the name in another namespace, or a locale scope without its `en.` prefix). Rerun with the suggested name; the hint means the exact name didn't match, not that the thing is missing from the project.
 
 **`--json` flag:** All data commands (`doctor`, `about`, `schema`, `routes`, `related`, `model`, `context`, `skeleton`, `fixtures`, `locales`, `gem`, `concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters`, `validators`) accept `--json` for machine-readable output, useful for piping or structured processing. Every invocation wraps its payload in an envelope: `{ "schema_version": 1, "command": "...", "data": {...} }` on success, or `{ "schema_version": 1, "command": "...", "error": { "code": "...", "message": "..." } }` on stderr with exit code 1 on failure. `data` is always a JSON object — arrays live under a named key — and its shape depends only on list-vs-detail mode, never on result count. When the result may be incomplete, the envelope also has `warnings: [{ code, message, location?: { path, start_line } }]` with the code `syntax_error`, `unsupported_route`, `unsupported_schema` or `unreadable_output` (skipped lines from `rails routes`, without a location); read those places in the source file before relying on something being absent. `data` shapes by command:
-- `doctor` → `{ root, ok, checks: [{ key, status, path, selected_path?, detail? }] }`
+- `doctor` → `{ root, ok, checks: [{ key, status, path, selected_path?, detail? }], models? }` — `models` only with `--models`: `{ selected, checked, skipped, unresolved, declarations, findings: [{ severity, code, model?, location?, declaration?, table?, column?, schema_path?, message }] }`
 - `about` → `{ application?, root, environment, source, versions, database, warnings? }`
 - `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments. With `--references`: `{ tables: [{ name, references: [{ direction, from_table, from_columns, to_table, to_columns, inferred, name?, on_delete? }] }] }`. With `--diff`: `{ base: { revision, commit }, added: [{ name, columns }], dropped: [{ name, columns }], changed: [{ name, added_columns, dropped_columns, changed_columns: [{ name, changes: [{ attribute, from, to }] }], changed_options, added_definitions: [{ kind, definition }], dropped_definitions }] }`
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`; with `--static --check` → `{ matching, only_in_rails: [route], only_in_static: [route], target_differences: [{ verb, uri_pattern, static, rails }], helper_differences: [{ uri_pattern, static: [], rails: [] }], framework_routes: [route] }`
@@ -40,6 +40,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Need | Tool |
 |------|------|
 | Diagnose project paths and parser warnings offline | `rails-kit doctor` |
+| Find `belongs_to` keys and `enum` columns that the schema doesn't have | `rails-kit doctor --models [model...]` |
 | Summarize Rails, Ruby, dependency, environment, and database metadata | `rails-kit about` |
 | Check what tables exist or inspect a table's columns | `rails-kit schema` |
 | Find which tables reference a table, and which it references | `rails-kit schema users --references` |
@@ -72,6 +73,8 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 ## rails-kit doctor
 
 Run `rails-kit doctor` to diagnose configured paths, schema fallback and static route or schema warnings without booting Rails. Missing defaults and recoverable warnings are nonblocking. Use `rails-kit doctor --json` to see each check. On `check_failed` the report stays on stdout and the command exits 1. Invalid roots or configuration prevent a report.
+
+Run `rails-kit doctor --models` after changing associations, enums or migrations, or `rails-kit doctor --models Order` for one model. It compares `belongs_to` keys and `enum` columns with the schema. Only `error` findings fail the command. A `warning` needs a look at the model, and `unresolved` means that nothing was checked, not that the declaration is right.
 
 ## rails-kit about
 

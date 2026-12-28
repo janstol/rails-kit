@@ -25,10 +25,13 @@ type Report struct {
 	Root   string  `json:"root"`
 	OK     bool    `json:"ok"`
 	Checks []Check `json:"checks"`
+
+	Models *ModelReport `json:"models,omitempty"` // set by InspectModels
 }
 
 type Diagnostics struct {
 	SchemaPath   string
+	Structure    *schema.Structure // nil if there is no readable schema
 	Schema       []prism.Diagnostic
 	SyntaxErrors []routes.StaticWarning
 	Routes       []routes.StaticWarning
@@ -92,6 +95,7 @@ func (d *Diagnostics) inspect(check *Check, cfg config.Config, root string) erro
 			return err
 		}
 		d.SchemaPath = path
+		d.Structure = structure
 		d.Schema = structure.Warnings
 		if len(d.Schema) > 0 {
 			check.Status = "warning"

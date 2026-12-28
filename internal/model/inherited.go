@@ -63,21 +63,36 @@ func ParseInherited(modelPath, railsRoot string, cfg config.Config) (*Inherited,
 	}
 	defer c.close()
 
+	f, err := c.inherited(modelPath, railsRoot, cfg.ModelsPath)
+	if err != nil {
+		return nil, err
+	}
+	return f.result, nil
+}
+
+// inherited returns a follower with the result of ParseInherited. Its model has no definitions if the file has no class or module statement for it.
+func (c *constants) inherited(modelPath, railsRoot, modelsPath string) (*follower, error) {
+	c.read = nil
 	file := c.load(modelPath)
 	if file.err != nil {
 		return nil, file.err
 	}
-	result := &Inherited{Model: summarize(file.parsed, modelPath, railsRoot, cfg.ModelsPath)}
+	f := &follower{
+		constants: c,
+		railsRoot: railsRoot,
+		result:    &Inherited{Model: summarize(file.parsed, modelPath, railsRoot, modelsPath)},
+		model:     constant{file: file},
+		concerns:  map[string]*Source{},
+	}
 	if file.parsed.Program != nil {
-		if main := mainDefinitions(file.parsed.Src, file.parsed.Program, result.Model.ClassName); len(main) > 0 {
-			f := follower{constants: c, railsRoot: railsRoot, result: result, concerns: map[string]*Source{}}
+		if main := mainDefinitions(file.parsed.Src, file.parsed.Program, f.result.Model.ClassName); len(main) > 0 {
 			f.follow(constant{name: main[0].name, file: file, definitions: main})
 		}
 	}
 	for _, file := range c.read {
-		result.Files = append(result.Files, File{Path: file.path, ParseErrors: file.parsed.Diagnostics})
+		f.result.Files = append(f.result.Files, File{Path: file.path, ParseErrors: file.parsed.Diagnostics})
 	}
-	return result, nil
+	return f, nil
 }
 
 type follower struct {

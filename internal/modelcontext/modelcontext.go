@@ -135,8 +135,8 @@ func (c *Context) unavailable(section string, err error) {
 	c.Unavailable = append(c.Unavailable, Unavailable{Section: section, Reason: err.Error()})
 }
 
-// modelName returns the model's path below the models directory without the extension. Both paths are made absolute first, since either can be relative to the working directory.
-func modelName(modelsDir, modelPath string) (string, error) {
+// ModelName returns the model's path below the models directory without the extension. Both paths are made absolute first, since either can be relative to the working directory.
+func ModelName(modelsDir, modelPath string) (string, error) {
 	absDir, err := filepath.Abs(modelsDir)
 	if err != nil {
 		return "", err
@@ -162,8 +162,7 @@ func (c *Context) collectSchema(root string, cfg config.Config, p *pluralize.Plu
 		return err
 	}
 
-	r := tableResolver{schema: s, pluralizer: p}
-	table, err := r.resolve(c.Name, c.Model, func(visit func(model.Parent) bool) (*model.Unresolved, error) {
+	table, err := ResolveTable(c.Name, c.Model, s.HasTable, p, func(visit func(model.Parent) bool) (*model.Unresolved, error) {
 		files, unresolved, err := model.WalkParents(c.ModelPath, root, cfg, visit)
 		c.Parents = files
 		return unresolved, err

@@ -31,7 +31,7 @@ type constants struct {
 	parser *prism.Parser
 	dirs   []string // autoload directories in search order
 	files  map[string]*sourceFile
-	read   []*sourceFile // the files in the order they were read
+	read   []*sourceFile // the files used for the current model in the order they were first needed
 }
 
 // sourceFile is a parsed file and the constants it defines.
@@ -97,6 +97,9 @@ func (c *constants) load(path string) *sourceFile {
 		key = abs
 	}
 	if file := c.files[key]; file != nil {
+		if !slices.Contains(c.read, file) { // read for an earlier model
+			c.read = append(c.read, file)
+		}
 		return file
 	}
 	file := &sourceFile{path: path, parsed: &astutil.Parsed{}}

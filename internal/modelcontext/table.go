@@ -8,7 +8,6 @@ import (
 
 	"github.com/janstol/rails-kit/internal/model"
 	"github.com/janstol/rails-kit/internal/pluralize"
-	"github.com/janstol/rails-kit/internal/schema"
 )
 
 // TableSource says how a table name was found.
@@ -31,15 +30,20 @@ type Table struct {
 func (t Table) Inferred() bool { return t.Source != SourceDeclared }
 
 type tableResolver struct {
-	schema     *schema.Schema
+	hasTable   func(string) bool
 	pluralizer *pluralize.Pluralizer
 }
 
-// walkParents calls visit for the parent classes of the model, like model.WalkParents.
-type walkParents func(visit func(model.Parent) bool) (*model.Unresolved, error)
+// WalkParents calls visit for the parent classes of the model, like model.WalkParents.
+type WalkParents func(visit func(model.Parent) bool) (*model.Unresolved, error)
+
+// ResolveTable finds the table of a model. The name is the one returned by ModelName, and hasTable reports whether the schema has a table. The error says why there is no table.
+func ResolveTable(name string, summary *model.Summary, hasTable func(string) bool, p *pluralize.Pluralizer, walk WalkParents) (Table, error) {
+	return tableResolver{hasTable: hasTable, pluralizer: p}.resolve(name, summary, walk)
+}
 
 // resolve finds the table of a model. A declared name is returned even if the schema doesn't have it, so that it is never replaced by a guess. Otherwise the naming convention is tried against the schema, first for the model and then for its parent models.
-func (r tableResolver) resolve(name string, summary *model.Summary, walk walkParents) (Table, error) {
+func (r tableResolver) resolve(name string, summary *model.Summary, walk WalkParents) (Table, error) {
 	var tried []string
 	table, err := r.find(name, summary, &tried)
 	if err != nil {
@@ -82,7 +86,7 @@ func (r tableResolver) find(name string, summary *model.Summary, tried *[]string
 	}
 	matches := []string{}
 	for _, candidate := range r.candidates(name) {
-		if r.schema.HasTable(candidate) {
+		if r.hasTable(candidate) {
 			matches = append(matches, candidate)
 		}
 		*tried = append(*tried, candidate)

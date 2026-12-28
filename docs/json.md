@@ -144,6 +144,7 @@ These problems are not in `warnings`: missing metadata in `about` (see its `data
 - `commands` sorts public runnable commands by full path relative to the executable, including nested paths such as `skill install`. Aliases and output modes sort alphabetically. Empty lists are `[]`.
 - `flags` sorts by long name and omits hidden flags and Cobra's generated help and version flags. Local flags take precedence over inherited flags. Defaults are the declared strings, independent of the current invocation. An empty shorthand means no short flag.
 - Use `output_modes` to decide whether to request JSON. Completion commands emit a `script` and skill commands emit `text`, even though both inherit `--json`. An optional `repeat_flag` names the boolean flag that repeats output (`watch` for routes).
+- An optional `args_flag` names the boolean flag without which positional arguments are rejected (`models` for doctor).
 - `project` is `required`, `none` or `local_only`. Skill operations use a project only with `--local`. For local installation, an explicit `--root` may point to a non-Rails directory.
 
 For valid invocations, evaluate `rails_boot.rules` in order. Match every flag in `when` against its effective boolean value, using defaults for omitted flags. Use the first matching `boot`, or `fallback` if none match. Rules describe each render, including watch updates.
@@ -162,6 +163,51 @@ For valid invocations, evaluate `rails_boot.rules` in order. Match every flag in
 `data` contains the absolute `root`, a boolean `ok` and an ordered `checks` array. Each check has a `key` (configuration path key or `routes`), absolute requested `path` and `status`. A schema fallback adds `selected_path`. Errors include `detail`.
 
 The statuses are `ok`, `optional` (absent default), `warning` (see envelope warnings) and `error`. Only `error` makes `ok` false and produces `check_failed`. Invalid roots and configuration failures produce only an error envelope with `not_a_rails_root` or `parse_error`.
+
+With `--models` there is also a `models` object:
+
+```json
+{
+  "selected": 3,
+  "checked": 2,
+  "skipped": 1,
+  "unresolved": 0,
+  "declarations": 4,
+  "findings": [
+    {
+      "severity": "error",
+      "code": "missing_foreign_key",
+      "model": "Card",
+      "location": { "path": "app/models/card.rb", "start_line": 27, "end_line": 27 },
+      "declaration": "belongs_to :owner",
+      "table": "cards",
+      "column": "owner_id",
+      "schema_path": "db/schema.rb",
+      "message": "cards has no column owner_id"
+    }
+  ]
+}
+```
+
+- `selected` is the number of model files, and the sum of `checked`, `skipped` (concerns, abstract classes and classes that are not Active Record models) and `unresolved` (nothing in the file could be checked). A checked model can still have single declarations that are unresolved
+- `declarations` counts those that were compared with the columns of a table, whether or not there was a problem
+- `findings` is sorted by model, path, line and code, and is `[]` if there are none. `severity`, `code` and `message` are always present, the other fields when they are known. `column` lists the columns of a composite key separated by commas. `path` and `schema_path` are relative to the Rails root. A `location` can lack `end_line`
+- `severity` is `error`, `warning` or `unresolved`, see [`doctor`](commands.md#models-and-the-schema). Only `error` makes `ok` false
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `missing_foreign_key` | `error`, `warning` | The table has no key column for a `belongs_to` |
+| `missing_foreign_type` | `error`, `warning` | The table has no type column for a polymorphic `belongs_to` |
+| `missing_enum_column` | `warning` | The table has no column for an `enum` |
+| `optional_not_null` | `warning` | A `belongs_to` has `optional: true`, but its key is `NOT NULL` |
+| `virtual_attribute` | `unresolved` | There is no such column, but the model, a parent or a concern defines an attribute or a method with the name |
+| `unresolved_declaration` | `unresolved` | The name, the options or the place of the declaration can't be evaluated without running Ruby |
+| `incomplete_table` | `unresolved` | A column was not found, but the table can have columns that could not be read |
+| `unresolved_table` | `unresolved` | The table of the model is unknown, ambiguous or not in the schema |
+| `unclassified_model` | `unresolved` | It is not clear whether the class is an Active Record model |
+| `not_a_model` | `unresolved` | A file that was named is a module, an abstract class or another class |
+| `syntax_error`, `unreadable_file` | `unresolved` | The model file could not be read. Syntax errors are also in the envelope's [`warnings`](#warnings) |
+| `schema_unavailable`, `models_unavailable` | `unresolved` | No model was checked because there is no readable schema or models directory. There is one such finding, without a model |
 
 ### `about`
 
