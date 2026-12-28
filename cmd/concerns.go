@@ -25,7 +25,6 @@ With a concern name, shows parsed details: module name, methods, included block,
 Concern names can be qualified to disambiguate:
   rails-kit concerns model/searchable
   rails-kit concerns controller/authenticatable`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeConcernNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -111,5 +110,5 @@ func runConcernsDetail(cmd *cobra.Command, modelDir, ctrlDir, root, name string)
 }
 
 func init() {
-	rootCmd.AddCommand(concernsCmd)
+	registerCommand(rootCmd, concernsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

@@ -70,7 +70,6 @@ Use --only to select model, schema, routes or related. Unavailable sections alon
   rails-kit context app/controllers/admin/users_controller.rb
   rails-kit context 'users#update' --only routes
   rails-kit context app/services/users/create.rb`,
-	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		selected, err := contextSections(cmd)
@@ -256,7 +255,11 @@ func completeContextSections(_ *cobra.Command, _ []string, toComplete string) ([
 }
 
 func init() {
-	rootCmd.AddCommand(contextCmd)
+	registerCommand(rootCmd, contextCmd, oneArg, commandSpec{
+		flags:    map[string]flagRules{"only": {AcceptedValues: modelcontext.Sections, PerItem: true, NonEmpty: true}},
+		failures: []reportFailure{{Flag: "strict", Reason: "parsing_warning", Code: codeCheckFailed}},
+		effects:  prismEffects(nil),
+	})
 	contextCmd.Flags().Bool("strict", false, "Exit 1 on model or route parsing warnings. Unavailable sections alone are allowed")
 	contextCmd.Flags().StringSliceVar(&contextOnly, "only", nil, "Sections to show, separated by commas: model, schema, routes, related (default all)")
 	if err := contextCmd.RegisterFlagCompletionFunc("only", completeContextSections); err != nil {

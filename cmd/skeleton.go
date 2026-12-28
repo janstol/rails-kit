@@ -45,7 +45,6 @@ fall back to the singular model. Directories are searched recursively. Quote
 globs to have rails-kit expand them from the Rails root. Use repeatable
 --exclude patterns to prune directory discovery; at most 500 unique files may
 be inspected at once.`,
-	Args:              countArgs(cobra.MinimumNArgs(1)),
 	ValidArgsFunction: completeSkeletonArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -90,7 +89,10 @@ be inspected at once.`,
 }
 
 func init() {
-	rootCmd.AddCommand(skeletonCmd)
+	registerCommand(rootCmd, skeletonCmd, someArgs, commandSpec{
+		flags:   map[string]flagRules{"exclude": {PerItem: true, NonEmpty: true, Format: "rails_root_relative_glob"}},
+		effects: prismEffects(nil),
+	})
 	skeletonCmd.Flags().StringArrayVar(&skeletonExcludes, "exclude", nil, "Exclude a Rails-root-relative glob from directory discovery (repeatable)")
 }
 

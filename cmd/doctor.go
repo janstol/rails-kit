@@ -49,7 +49,12 @@ is likely but not certain. Unresolved means that the check was not possible.`,
 }
 
 func init() {
-	rootCmd.AddCommand(doctorCmd)
+	registerCommand(rootCmd, doctorCmd, noArgs, commandSpec{
+		argsFlag: "models",
+		flags:    map[string]flagRules{"models": {Args: &anyArgs}},
+		failures: []reportFailure{{Reason: "error_finding", Code: codeCheckFailed}},
+		effects:  prismEffects(nil),
+	})
 	doctorCmd.Flags().BoolVar(&doctorModels, "models", false, "Also compare model declarations with the schema, for the named models or all")
 }
 

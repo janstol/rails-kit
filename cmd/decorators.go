@@ -44,7 +44,6 @@ just without the Draper-specific accent.
 The name can be a resource name (users, admin/reports), the full file
 basename (users_decorator), a CamelCase class name (UserDecorator,
 Admin::ReportDecorator), or a file path ending in .rb.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeDecoratorNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -114,5 +113,5 @@ func runDecoratorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 }
 
 func init() {
-	rootCmd.AddCommand(decoratorsCmd)
+	registerCommand(rootCmd, decoratorsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

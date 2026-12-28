@@ -11,7 +11,6 @@ import (
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version information",
-	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		v, commit, buildDate := version.Info()
 		if jsonFlag {
@@ -27,5 +26,5 @@ var versionCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.AddCommand(versionCmd)
+	registerCommand(rootCmd, versionCmd, noArgs, commandSpec{project: "none"})
 }

@@ -133,7 +133,13 @@ func schemaExtractError(err error) error {
 }
 
 func init() {
-	rootCmd.AddCommand(schemaCmd)
+	registerCommand(rootCmd, schemaCmd, anyArgs, commandSpec{
+		flags: map[string]flagRules{
+			"diff":       {NonEmpty: true, Format: "git_commit"},
+			"references": {Args: &someArgs, Conflicts: []string{"diff"}},
+		},
+		effects: prismEffects(nil),
+	})
 	schemaCmd.Flags().StringVar(&schemaDiff, "diff", "", "Show what changed since this Git revision, for example main or HEAD~5")
 	schemaCmd.Flags().BoolVar(&schemaReferences, "references", false, "Show foreign keys from and to the named tables, with columns")
 	if err := schemaCmd.RegisterFlagCompletionFunc("diff", cobra.NoFileCompletions); err != nil {

@@ -24,7 +24,6 @@ Rails root, or the directory supplied with --root. The default target is
 Claude Code; use --target codex or --target all for Codex support.
 
 When --root is set, install writes to that directory even if it is not a Rails app.`,
-	Args: countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := validateSkillScope(skillInstallLocal, skillInstallGlobal); err != nil {
 			return err
@@ -88,5 +87,5 @@ func init() {
 	skillInstallCmd.Flags().BoolVar(&skillInstallGlobal, "global", false, "Install into the user skill directory (default)")
 	skillInstallCmd.Flags().StringVar(&skillInstallTarget, "target", skillTargetClaude, "Skill target: claude, codex, or all")
 	_ = skillInstallCmd.Flags().MarkDeprecated("global", "global installation is now the default")
-	skillCmd.AddCommand(skillInstallCmd)
+	registerCommand(skillCmd, skillInstallCmd, noArgs, skillSpec(true))
 }

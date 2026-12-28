@@ -38,7 +38,6 @@ parameters are the useful part.
 The name can be a resource name (users, admin/reports), the full file
 basename (users_helper), a CamelCase module name (UsersHelper,
 Admin::ReportsHelper), or a file path ending in .rb.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeHelperNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -107,5 +106,5 @@ func runHelpersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 }
 
 func init() {
-	rootCmd.AddCommand(helpersCmd)
+	registerCommand(rootCmd, helpersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

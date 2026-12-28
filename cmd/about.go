@@ -14,7 +14,6 @@ var aboutRunner = about.Runner{}
 var aboutCmd = &cobra.Command{
 	Use:   "about",
 	Short: "Summarize the Rails project environment",
-	Args:  countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
 		if err != nil {
@@ -38,6 +37,6 @@ var aboutCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.AddCommand(aboutCmd)
+	registerCommand(rootCmd, aboutCmd, noArgs, commandSpec{boot: bootPolicy{Rules: []bootRule{{When: map[string]bool{"runtime": true}, Boot: "always"}}}})
 	aboutCmd.Flags().BoolVar(&aboutRuntime, "runtime", false, "Boot Rails to report active runtime values")
 }

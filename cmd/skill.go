@@ -63,12 +63,41 @@ func skillDir(target string, local, validateLocal bool) (string, error) {
 		}
 	}
 
-	switch target {
-	case skillTargetClaude:
-		return filepath.Join(root, ".claude", "skills", "rails-kit"), nil
-	case skillTargetCodex:
-		return filepath.Join(root, ".agents", "skills", "rails-kit"), nil
-	default:
+	dir, ok := skillDirectories[target]
+	if !ok {
 		return "", fmt.Errorf("invalid skill target %q", target)
 	}
+	return filepath.Join(root, dir), nil
+}
+
+var skillDirectories = map[string]string{
+	skillTargetClaude: ".claude/skills/rails-kit",
+	skillTargetCodex:  ".agents/skills/rails-kit",
+}
+
+func skillSpec(install bool) commandSpec {
+	spec := commandSpec{
+		project: "local_only", modes: []string{"text"},
+		flags: map[string]flagRules{"target": {AcceptedValues: []string{skillTargetClaude, skillTargetCodex, skillTargetAll}}},
+	}
+	for _, local := range []bool{false, true} {
+		base := "<home>"
+		if local {
+			base = "<root>"
+		}
+		for _, target := range []string{skillTargetClaude, skillTargetCodex} {
+			dir := base + "/" + skillDirectories[target]
+			effect := fileEffect{Operation: "remove_tree", Destination: dir, When: map[string]bool{"local": local}, Target: target}
+			if install {
+				effect.Operation = "write"
+				effect.Destination += "/SKILL.md"
+			}
+			spec.effects = append(spec.effects, effect)
+			if install && target == skillTargetCodex {
+				effect.Destination = dir + "/agents/openai.yaml"
+				spec.effects = append(spec.effects, effect)
+			}
+		}
+	}
+	return spec
 }

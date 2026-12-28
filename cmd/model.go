@@ -141,7 +141,6 @@ callback targets, use "rails-kit skeleton".
 --inherited also shows what the model gets from its parent classes and
 included concerns, one block per class or module, and lists those that are not
 in the project, such as a parent from a gem.`,
-	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -175,7 +174,10 @@ in the project, such as a parent from a gem.`,
 }
 
 func init() {
-	rootCmd.AddCommand(modelCmd)
+	registerCommand(rootCmd, modelCmd, oneArg, commandSpec{
+		failures: []reportFailure{{Flag: "strict", Reason: "syntax_error", Code: codeCheckFailed}},
+		effects:  prismEffects(nil),
+	})
 	modelCmd.Flags().Bool("strict", false, "Exit 1 after reporting syntax warnings, including those from --inherited")
 	modelCmd.Flags().BoolVar(&modelLocations, "locations", false, "Show line numbers and list methods")
 	modelCmd.Flags().BoolVar(&modelInherited, "inherited", false, "Include declarations from parent classes and concerns")

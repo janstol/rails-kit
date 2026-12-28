@@ -40,7 +40,6 @@ Admin::NotificationMailer), or a file path ending in .rb.
 Only the mailer's own file is parsed -- defaults and other declarations
 inherited from a superclass (ApplicationMailer, etc.) are not resolved.
 See parent_class for where to look next.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeMailerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -110,5 +109,5 @@ func runMailersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 }
 
 func init() {
-	rootCmd.AddCommand(mailersCmd)
+	registerCommand(rootCmd, mailersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

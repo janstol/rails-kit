@@ -30,7 +30,6 @@ The name can be a model name (user, order_item; a plural like users falls back
 to the singular model) or a related file path
 (model, controller, view, decorator, job, mailer, former, service, datagrid, test/spec, fixture).
 Matches stay within the exact namespace of the requested model.`,
-	Args:              countArgs(cobra.ExactArgs(1)),
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -77,5 +76,5 @@ Matches stay within the exact namespace of the requested model.`,
 }
 
 func init() {
-	rootCmd.AddCommand(relatedCmd)
+	registerCommand(rootCmd, relatedCmd, oneArg, commandSpec{})
 }

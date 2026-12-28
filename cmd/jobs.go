@@ -40,7 +40,6 @@ Admin::ExportJob), or a file path ending in .rb.
 Only the job's own file is parsed -- queue, retry, and discard declarations
 inherited from a superclass (ApplicationJob, etc.) are not resolved.
 See parent_class for where to look next.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeJobNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -110,5 +109,5 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 }
 
 func init() {
-	rootCmd.AddCommand(jobsCmd)
+	registerCommand(rootCmd, jobsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

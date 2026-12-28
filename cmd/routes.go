@@ -115,7 +115,7 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 				return coded(codeInvalidArgument, fmt.Errorf("--check cannot be combined with --locations"))
 			}
 		}
-		if routesWatchInterval < 100*time.Millisecond {
+		if routesWatchInterval < minWatchInterval {
 			return coded(codeInvalidArgument, fmt.Errorf("--watch-interval must be at least 100ms"))
 		}
 
@@ -292,8 +292,40 @@ func runRoutesWatch(ctx context.Context, cmd *cobra.Command, root string, args [
 	return routes.Watch(ctx, routesRb, routesDir, baseline, routesWatchInterval, render, onErr)
 }
 
+const minWatchInterval = 100 * time.Millisecond
+
 func init() {
-	rootCmd.AddCommand(routesCmd)
+	const routeCache = "<root>/tmp/routes_cache_v1_<digest>.json"
+	cached := map[string]bool{"static": false, "refresh": false, "no-cache": false}
+	registerCommand(rootCmd, routesCmd, anyArgs, commandSpec{
+		repeatFlag: "watch",
+		flags: map[string]flagRules{
+			"check":          {Requires: []string{"static"}, Conflicts: []string{"watch", "locations"}},
+			"locations":      {Requires: []string{"static"}},
+			"strict":         {Requires: []string{"static"}, Conflicts: []string{"watch"}},
+			"static":         {Conflicts: []string{"refresh", "no-cache"}},
+			"refresh":        {Conflicts: []string{"no-cache"}},
+			"watch-interval": {Minimum: minWatchInterval.String()},
+		},
+		failures: []reportFailure{
+			{Flag: "check", Reason: "route_difference", Code: codeCheckFailed},
+			{Flag: "strict", Reason: "parsing_warning", Code: codeCheckFailed},
+		},
+		effects: append(prismEffects(map[string]bool{"static": true}),
+			fileEffect{Operation: "read", Destination: routeCache, When: cached},
+			fileEffect{Operation: "write", Destination: routeCache, When: cached, Condition: "cache_miss"},
+			fileEffect{Operation: "write", Destination: routeCache, When: map[string]bool{"refresh": true}},
+		),
+		boot: bootPolicy{
+			Rules: []bootRule{
+				{When: map[string]bool{"static": true, "check": true}, Boot: "always"},
+				{When: map[string]bool{"static": true}, Boot: "never"},
+				{When: map[string]bool{"refresh": true}, Boot: "always"},
+				{When: map[string]bool{"no-cache": true}, Boot: "always"},
+			},
+			Fallback: "on_cache_miss",
+		},
+	})
 	routesCmd.Flags().Bool("strict", false, "Exit 1 after reporting parsing warnings (requires --static, incompatible with --watch)")
 	routesCmd.Flags().BoolVar(&routesRefresh, "refresh", false, "Force cache regeneration")
 	routesCmd.Flags().BoolVar(&routesNoCache, "no-cache", false, "Skip cache entirely (don't read or write)")

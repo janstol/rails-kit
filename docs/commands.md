@@ -17,7 +17,13 @@ rails-kit capabilities --json
 
 List the installed CLI version, JSON schema version and runnable commands with their output modes. Both forms work outside a Rails project, ignore `--root`, skip configuration and never boot Rails. Neither accepts positional arguments.
 
-Use the [JSON inventory](json.md#capabilities) for usage lines, aliases, flag defaults, project requirements and Rails boot rules. For example, `routes --static` runs offline while `routes --static --check` boots Rails to compare results.
+Use the [JSON inventory](json.md#capabilities) for usage lines, aliases, flag descriptions, defaults, accepted values, positional counts, flag constraints, project requirements, Rails boot rules, exit behavior and file effects. For example, `routes --static` runs offline while `routes --static --check` boots Rails to compare results. The check requires `--static` and conflicts with both `--watch` and `--locations`. A difference leaves the report on stdout and exits 1. Both static modes bypass the route cache and may populate the shared Prism cache.
+
+To inspect the installed rules for a particular flag without running the command, use `jq`.
+
+```sh
+rails-kit capabilities --json | jq '.data.commands[] | select(.path == "routes") | .flags[] | select(.name == "check")'
+```
 
 ## `doctor`
 

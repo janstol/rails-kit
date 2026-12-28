@@ -49,7 +49,6 @@ structure.
 
 Only the datagrid's own file is parsed -- declarations inherited from a
 superclass are not resolved. See parent_class for where to look next.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeDatagridNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -121,5 +120,5 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 }
 
 func init() {
-	rootCmd.AddCommand(datagridsCmd)
+	registerCommand(rootCmd, datagridsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

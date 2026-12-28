@@ -108,7 +108,7 @@ These problems are not in `warnings`: missing metadata in `about` (see its `data
 
 ### `capabilities`
 
-`rails-kit capabilities --json` works without a Rails project. This example shows only the first command.
+`rails-kit capabilities --json` works without a Rails project. This abbreviated example shows selected fields of the first command.
 
 ```json
 {
@@ -129,6 +129,10 @@ These problems are not in `warnings`: missing metadata in `about` (see its `data
         ],
         "output_modes": ["json", "text"],
         "project": "required",
+        "args": {"min": 0, "max": 0},
+        "exit": {"success": 0, "error": 1, "retained_reports": []},
+        "file_effects": [],
+        "booted_app_effects": "unknown",
         "rails_boot": {
           "rules": [{"when": {"runtime": true}, "boot": "always"}],
           "fallback": "never"
@@ -157,6 +161,33 @@ For valid invocations, evaluate `rails_boot.rules` in order. Match every flag in
 | Other `routes` | `on_cache_miss` (missing or stale cache) |
 | `about --runtime` | `always` |
 | All other commands and modes | `never` |
+
+#### Validating an invocation
+
+Use the long names without leading dashes in all rules. Each flag's `description` is its help text. A boolean is active when its effective value is true. Other flags are active when explicitly supplied, even with an empty value. For example, `--check=false` imposes no requirements, while `--diff=` fails validation.
+
+1. Check the flag type. An array in `accepted_values` lists the allowed choices. A `null` value means there is no additional enumeration. With `per_item: true`, apply the restrictions to each item. For `context --only`, split the comma-separated list and trim whitespace. For `skeleton --exclude`, each occurrence supplies one glob. `non_empty` rejects empty values or lists. An inclusive `minimum` uses the flag's type, so compare durations numerically. The 100ms minimum applies even without `--watch`.
+2. For each active flag, check that every flag in `requires` is active and every flag in `conflicts` is inactive. A conflict excludes the pair whichever flag lists it. `distinct_from` requires different values. For example, `locales --missing cs --against en` needs both names and rejects a positional scope.
+3. Count positional arguments using the command's inclusive `args.min` and `args.max` (`null` means unbounded). An active flag's `args` replaces these bounds. Apply all active overrides together. For example, `doctor` takes zero names by default and zero or more with `--models`. Both `schema --references` and `gem --why` require a name, but only the former accepts several.
+4. Check any `format` restrictions. A `git_commit` must resolve to a commit in the project repository. A `rails_root_relative_glob` must be a valid relative glob without a `..` path segment. Project-dependent checks such as finding a table still happen at execution time.
+
+For example, the following fields describe the constraints on the routes flag `--check`.
+
+```json
+{"name": "check", "requires": ["static"], "conflicts": ["watch", "locations"]}
+```
+
+#### Exits and file effects
+
+`exit.success` is 0 and `exit.error` is 1. Each entry in `exit.retained_reports` gives a `reason`, an optional enabling `flag` and an error `code`. When the condition occurs, keep the completed report on stdout even though the command exits 1 with `check_failed` on stderr in JSON mode. This covers doctor error findings, route or translation differences with `--check`, and incomplete parsing with `--strict`. The latter includes skipped Rails output lines during a route check. Ordinary failures can occur before any report. The optional `exit.continue_on_render_error` names the flag that keeps the command running after a render fails. With `routes --watch`, setup errors still exit and an interrupt stops the loop.
+
+`file_effects` lists possible operations on tool-managed caches and skills. It excludes ordinary project inputs. Evaluate **every** matching entry per render. Match all effective booleans in `when`, if present. An optional `target` matches the effective skill target or `all`. A `condition` further limits the operation. `destination` uses symbolic paths so discovery never needs to inspect a project, home or cache directory.
+
+- The route cache under `<root>/tmp` uses an environment-specific `<digest>`. Normal renders may read it and write on `cache_miss` (including stale data). Refresh writes without reading. Static mode, including checks, and `--no-cache` bypass this cache. Writes can be skipped if sources change or caching fails.
+- Prism may read the shared compiled parser under `<user_cache>` during `prism_parse`, write on `prism_cache_miss` or remove the cache tree on `cached_parser_init_failed`. This applies only when the invocation actually parses Ruby.
+- Skills use `<home>` by default and `<root>` with `--local`. Install can create directories and write or overwrite the listed files. Uninstall uses `remove_tree` to remove the entire selected skill directory recursively.
+
+When Rails boots, `booted_app_effects: "unknown"` means the application's own side effects are outside this inventory.
 
 ### `doctor`
 

@@ -44,7 +44,6 @@ says what it wraps, which is the thing you actually want when you open one.
 The name can be a resource name (users, admin/reports), the full file
 basename (users_presenter), a CamelCase class name (UserPresenter,
 Admin::ReportPresenter), or a file path ending in .rb.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completePresenterNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -115,5 +114,5 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 }
 
 func init() {
-	rootCmd.AddCommand(presentersCmd)
+	registerCommand(rootCmd, presentersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

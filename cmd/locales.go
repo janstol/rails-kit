@@ -52,7 +52,6 @@ translations whose placeholders differ, such as %{name}. Languages use different
 plural forms, so only the form "other" is required. Add --check to exit with
 status 1 when something is found, for example in CI. Only YAML files in the
 project are compared, not translations that come from gems.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeLocalesScope,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		compare, err := localesCompareMode(cmd, args)
@@ -210,7 +209,14 @@ func summarizeLocalesComparison(result locales.Comparison) string {
 }
 
 func init() {
-	rootCmd.AddCommand(localesCmd)
+	registerCommand(rootCmd, localesCmd, optionalArg, commandSpec{
+		flags: map[string]flagRules{
+			"missing": {NonEmpty: true, Requires: []string{"against"}, DistinctFrom: "against", Args: &noArgs},
+			"against": {NonEmpty: true, Requires: []string{"missing"}, Args: &noArgs},
+			"check":   {Requires: []string{"missing", "against"}},
+		},
+		failures: []reportFailure{{Flag: "check", Reason: "translation_difference", Code: codeCheckFailed}},
+	})
 	localesCmd.Flags().StringVar(&localesMissing, "missing", "", "Locale to check for missing translations (requires --against)")
 	localesCmd.Flags().StringVar(&localesAgainst, "against", "", "Reference locale for --missing")
 	localesCmd.Flags().BoolVar(&localesCheck, "check", false, "Exit with status 1 if --missing finds a problem")

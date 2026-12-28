@@ -18,7 +18,6 @@ var skillUninstallCmd = &cobra.Command{
 
 Uninstallation is global by default. Use --local to remove the skill from the
 detected Rails root. Local uninstall validates that --root is a Rails app.`,
-	Args: countArgs(cobra.NoArgs),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := validateSkillScope(skillUninstallLocal, skillUninstallGlobal); err != nil {
 			return err
@@ -60,5 +59,5 @@ func init() {
 	skillUninstallCmd.Flags().BoolVar(&skillUninstallGlobal, "global", false, "Uninstall from the user skill directory (default)")
 	skillUninstallCmd.Flags().StringVar(&skillUninstallTarget, "target", skillTargetClaude, "Skill target: claude, codex, or all")
 	_ = skillUninstallCmd.Flags().MarkDeprecated("global", "global uninstallation is now the default")
-	skillCmd.AddCommand(skillUninstallCmd)
+	registerCommand(skillCmd, skillUninstallCmd, noArgs, skillSpec(false))
 }

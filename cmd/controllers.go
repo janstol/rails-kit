@@ -43,7 +43,6 @@ Admin::ReportsController), or a file path ending in .rb.
 Only the controller's own file is parsed -- filters and other declarations
 inherited from a superclass (ApplicationController, etc.) are not resolved.
 See parent_class for where to look next.`,
-	Args:              countArgs(cobra.MaximumNArgs(1)),
 	ValidArgsFunction: completeControllerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, cfg, err := loadConfig()
@@ -116,5 +115,5 @@ func runControllersDetail(cmd *cobra.Command, root string, cfg config.Config, in
 }
 
 func init() {
-	rootCmd.AddCommand(controllersCmd)
+	registerCommand(rootCmd, controllersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
 }

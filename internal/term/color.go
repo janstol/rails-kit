@@ -3,6 +3,7 @@ package term
 import (
 	"fmt"
 	"os"
+	"slices"
 )
 
 // Mode selects when a Styler emits ANSI escapes.
@@ -17,18 +18,17 @@ const (
 	ModeNever
 )
 
-// ParseMode parses a --color flag value ("auto", "always", "never").
+// ModeNames lists the accepted --color values in Mode order.
+func ModeNames() []string {
+	return []string{"auto", "always", "never"}
+}
+
+// ParseMode parses a --color flag value.
 func ParseMode(s string) (Mode, error) {
-	switch s {
-	case "auto":
-		return ModeAuto, nil
-	case "always":
-		return ModeAlways, nil
-	case "never":
-		return ModeNever, nil
-	default:
-		return ModeAuto, fmt.Errorf("invalid --color value %q: must be one of auto, always, never", s)
+	if i := slices.Index(ModeNames(), s); i >= 0 {
+		return Mode(i), nil
 	}
+	return ModeAuto, fmt.Errorf("invalid --color value %q: must be one of auto, always, never", s)
 }
 
 // Styler renders styled text for terminal output. The zero value is
