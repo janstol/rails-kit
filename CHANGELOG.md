@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+This release helps with reviewing changes and checking a project without booting Rails: `context --diff` and `context --staged` show what a change affects, `schema --diff` compares the schema with a Git revision, and `doctor` finds problems in the configuration and in model declarations. It also fixes many cases where `routes --static`, `model` and `context` left something out or showed it wrong.
+
 ### Added
 
 - `doctor` checks the project setup without booting Rails: the configured directories, `Gemfile.lock`, the schema file and the static routes. It shows which schema file is used when the configured one is missing. It exits with status 1 if a path set in `.rails-kit.yml` is missing or a file cannot be read, while parser warnings leave the status at 0.
@@ -372,7 +376,8 @@ A small release: rails-kit now suggests the name you probably meant when a looku
 - GitHub release packaging for macOS and Linux on `amd64` and `arm64`.
 - Completion subcommands for `bash`, `zsh`, and `fish`.
 
-[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/janstol/rails-kit/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/janstol/rails-kit/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/janstol/rails-kit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/janstol/rails-kit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/janstol/rails-kit/compare/v0.6.0...v0.7.0
