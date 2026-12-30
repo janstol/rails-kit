@@ -162,6 +162,16 @@ func ParseTable(output string) ([]RouteEntry, error) {
 	return entries, nil
 }
 
+// hasRouteRows reports whether ParseTable would find a route in output. It stops at the first one.
+func hasRouteRows(output string) bool {
+	lines := strings.Split(output, "\n")
+	headerIdx := slices.IndexFunc(lines, isTableHeader)
+	return headerIdx >= 0 && slices.ContainsFunc(lines[headerIdx+1:], func(line string) bool {
+		_, ok := parseLine(line)
+		return ok
+	})
+}
+
 // ParseAppTable is ParseTable without the routes of mounted engines, which Rails prints in sections of their own.
 // It also returns the lines that are not routes. The rest of a multi-line constraint is an ordinary example.
 func ParseAppTable(output string) (entries []RouteEntry, skipped []string, err error) {

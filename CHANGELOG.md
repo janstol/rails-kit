@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `routes` no longer caches output that is not a routes table. If Rails printed something else once and still exited with status 0, `routes --json` and filters kept failing until the cache was refreshed. An existing good cache is now kept.
 - `routes --static` and `context` read `namespace "api"` with a string name and the `path:`, `as:`, `module:` and `controller:` options of `namespace`. The name or the options used to be ignored without a warning, so paths, helpers and controllers were wrong. A `namespace` with a dynamic name or dynamic options is now skipped with a warning, and `defaults: { ... }` no longer breaks the routes after it.
 - `routes --static` and `context` show the name from `as:` on `root`, such as `home_root`. Roots with a redirect, with `controller:` and `action:`, or with only an action in a `controller` block are no longer missing, and `via:` is used.
 - `routes --static` and `context` name resources like Rails. `resources :news` gives `news_index` and `news` instead of `news` and `new`, and words such as `courses`, `houses` and `movies` have the right singular. Parameters of nested routes follow `as:`, `resources "posts"` with a string name is read, and options set to `nil` count as not given.

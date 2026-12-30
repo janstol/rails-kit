@@ -166,7 +166,7 @@ rails-kit routes --static --watch
 rails-kit routes --watch --watch-interval 2s
 ```
 
-The default command runs `bundle exec rails routes` and caches output separately for each Rails environment in `tmp/routes_cache_v1_<digest>.json`. The first nonempty value of `RAILS_ENV` or `RACK_ENV` selects the environment, defaulting to `development`. Changes to `config/routes.rb`, Ruby files under `config/routes/`, or `Gemfile.lock` invalidate cached routes. Use `--refresh` to regenerate the current environment after changing other app-specific settings. Use `--no-cache` to skip both reads and writes. If inputs change during generation, the command prints the result without updating the cache. Legacy `tmp/routes_cache.txt` and `tmp/routes_dir.flag` files are ignored.
+The default command runs `bundle exec rails routes` and caches output separately for each Rails environment in `tmp/routes_cache_v1_<digest>.json`. The first nonempty value of `RAILS_ENV` or `RACK_ENV` selects the environment, defaulting to `development`. Changes to `config/routes.rb`, Ruby files under `config/routes/`, or `Gemfile.lock` invalidate cached routes. Use `--refresh` to regenerate the current environment after changing other app-specific settings. Use `--no-cache` to skip both reads and writes. If inputs change during generation, the command prints the result without updating the cache. The same applies if Rails prints no routes table. Legacy `tmp/routes_cache.txt` and `tmp/routes_dir.flag` files are ignored.
 
 `--static` reads route files without Ruby, Bundler, or a Rails boot (except with `--check`). It is fast but approximate and cannot be combined with `--refresh` or `--no-cache`. See [Static Routes](static-routes.md) for supported DSL forms and limitations.
 

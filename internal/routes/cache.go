@@ -69,7 +69,7 @@ func readCache(path, env string, sources cacheSources, latest time.Time) ([]byte
 		return nil, err
 	}
 	var record cacheRecord
-	if json.Unmarshal(data, &record) != nil || record.Version != cacheVersion || record.Environment != env || record.Sources != sources {
+	if json.Unmarshal(data, &record) != nil || record.Version != cacheVersion || record.Environment != env || record.Sources != sources || !hasRouteRows(string(record.Output)) {
 		return nil, nil
 	}
 	return record.Output, nil
@@ -115,6 +115,10 @@ func cachedRoutes(ctx context.Context, root string, stderr io.Writer, refresh bo
 	}
 	if sourceErr != nil {
 		_, _ = fmt.Fprintf(stderr, "Warning: could not check route sources: %v; not caching this result\n", sourceErr)
+		return out, nil
+	}
+	if !hasRouteRows(out) {
+		_, _ = fmt.Fprintln(stderr, "Warning: rails routes printed no routes table; not caching this result")
 		return out, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {

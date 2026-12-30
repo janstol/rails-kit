@@ -32,6 +32,11 @@ func backdate(t *testing.T, path string) {
 	}
 }
 
+// routesTable is minimal rails routes output that differs by name. Other output is not cached.
+func routesTable(name string) string {
+	return "Prefix Verb URI Pattern Controller#Action\n" + name + " GET /" + name + " " + name + "#index\n"
+}
+
 func onlyCache(t *testing.T, root string) string {
 	t.Helper()
 	files, err := os.ReadDir(filepath.Join(root, "tmp"))
@@ -59,26 +64,26 @@ func TestCacheEnvironment(t *testing.T) {
 	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	testutil.WriteFakeBundle(t, bin, "dev")
-	checkCache(t, root, "dev")
-	testutil.WriteFakeBundle(t, bin, "test")
+	testutil.WriteFakeBundle(t, bin, routesTable("dev"))
+	checkCache(t, root, routesTable("dev"))
+	testutil.WriteFakeBundle(t, bin, routesTable("test"))
 	t.Setenv("RAILS_ENV", "test")
-	checkCache(t, root, "test")
-	testutil.WriteFakeBundle(t, bin, "fresh")
+	checkCache(t, root, routesTable("test"))
+	testutil.WriteFakeBundle(t, bin, routesTable("fresh"))
 	t.Setenv("RAILS_ENV", "")
 	t.Setenv("RACK_ENV", "")
-	checkCache(t, root, "dev")
+	checkCache(t, root, routesTable("dev"))
 	t.Setenv("RACK_ENV", "test")
-	checkCache(t, root, "test")
+	checkCache(t, root, routesTable("test"))
 	t.Setenv("RAILS_ENV", "development")
-	checkCache(t, root, "dev")
-	if got, err := routes.Refresh(t.Context(), root, io.Discard); err != nil || got != "fresh" {
+	checkCache(t, root, routesTable("dev"))
+	if got, err := routes.Refresh(t.Context(), root, io.Discard); err != nil || got != routesTable("fresh") {
 		t.Fatalf("refresh = %q, %v", got, err)
 	}
-	testutil.WriteFakeBundle(t, bin, "unexpected")
-	checkCache(t, root, "fresh")
+	testutil.WriteFakeBundle(t, bin, routesTable("unexpected"))
+	checkCache(t, root, routesTable("fresh"))
 	t.Setenv("RAILS_ENV", "test")
-	checkCache(t, root, "test")
+	checkCache(t, root, routesTable("test"))
 }
 
 func TestCacheIgnoresLegacyFiles(t *testing.T) {
@@ -87,8 +92,8 @@ func TestCacheIgnoresLegacyFiles(t *testing.T) {
 	for _, name := range []string{"routes_cache.txt", "routes_dir.flag"} {
 		testutil.WriteFile(t, filepath.Join(root, "tmp", name), "legacy")
 	}
-	defer stubBundle(t, "current")()
-	checkCache(t, root, "current")
+	defer stubBundle(t, routesTable("current"))()
+	checkCache(t, root, routesTable("current"))
 	files, err := os.ReadDir(filepath.Join(root, "tmp"))
 	if err != nil || len(files) != 3 {
 		t.Fatalf("cache files = %v, %v", files, err)
@@ -124,12 +129,12 @@ func TestCacheInvalidation(t *testing.T) {
 				testutil.WriteFile(t, lock, "one")
 				backdate(t, lock)
 			}
-			defer stubBundle(t, "old")()
-			checkCache(t, root, "old")
+			defer stubBundle(t, routesTable("old"))()
+			checkCache(t, root, routesTable("old"))
 			file := onlyCache(t, root)
-			defer stubBundle(t, "new")()
-			checkCache(t, root, "old")
-			want := "new"
+			defer stubBundle(t, routesTable("new"))()
+			checkCache(t, root, routesTable("old"))
+			want := routesTable("new")
 			var err error
 			switch change {
 			case "routes.rb":
@@ -151,7 +156,7 @@ func TestCacheInvalidation(t *testing.T) {
 				err = os.Chtimes(file, info.ModTime(), info.ModTime())
 			case "non-Ruby edit":
 				testutil.WriteFile(t, other, "changed")
-				want = "old"
+				want = routesTable("old")
 			case "lock creation":
 				testutil.WriteFile(t, lock, "")
 			case "lock removal":
@@ -173,8 +178,8 @@ func TestCacheInvalidation(t *testing.T) {
 			}
 			checkCache(t, root, want)
 			if change == "unreadable lock" || change == "missing routes" {
-				defer stubBundle(t, "again")()
-				checkCache(t, root, "again")
+				defer stubBundle(t, routesTable("again"))()
+				checkCache(t, root, routesTable("again"))
 			}
 		})
 	}
@@ -182,14 +187,14 @@ func TestCacheInvalidation(t *testing.T) {
 
 func TestCacheCorruption(t *testing.T) {
 	root := cacheRoot(t)
-	defer stubBundle(t, "old")()
-	checkCache(t, root, "old")
+	defer stubBundle(t, routesTable("old"))()
+	checkCache(t, root, routesTable("old"))
 	file := onlyCache(t, root)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stubBundle(t, "new")()
+	defer stubBundle(t, routesTable("new"))()
 	for key, value := range map[string]any{"Version": 99, "Environment": "wrong", "Sources": nil, "Output": nil} {
 		var record map[string]any
 		if err := json.Unmarshal(data, &record); err != nil {
@@ -201,10 +206,10 @@ func TestCacheCorruption(t *testing.T) {
 			t.Fatal(err)
 		}
 		testutil.WriteFile(t, file, string(corrupt))
-		checkCache(t, root, "new")
+		checkCache(t, root, routesTable("new"))
 	}
 	testutil.WriteFile(t, file, "{")
-	checkCache(t, root, "new")
+	checkCache(t, root, routesTable("new"))
 }
 
 func TestLockChangesDuringBoot(t *testing.T) {
@@ -221,13 +226,13 @@ func TestLockChangesDuringBoot(t *testing.T) {
 				}
 				bin := t.TempDir()
 				t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-				if err := os.WriteFile(filepath.Join(bin, "bundle"), []byte("#!/bin/sh\nrm Gemfile.lock && printf result\n"), 0755); err != nil {
+				if err := os.WriteFile(filepath.Join(bin, "bundle"), []byte("#!/bin/sh\nrm Gemfile.lock && printf '%s' '"+routesTable("result")+"'\n"), 0755); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				defer stubBundleEditing(t, lock, "changed", "result")()
+				defer stubBundleEditing(t, lock, "changed", routesTable("result"))()
 			}
-			checkCache(t, root, "result")
+			checkCache(t, root, routesTable("result"))
 			assertNoCacheWritten(t, root)
 		})
 	}
@@ -235,7 +240,7 @@ func TestLockChangesDuringBoot(t *testing.T) {
 
 func TestConcurrentRefresh(t *testing.T) {
 	root := cacheRoot(t)
-	output := strings.Repeat("routes", 10000)
+	output := routesTable("users") + strings.Repeat(" users GET /users users#index\n", 2000)
 	defer stubBundle(t, output)()
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -251,7 +256,7 @@ func TestConcurrentRefresh(t *testing.T) {
 	}
 	wg.Wait()
 	onlyCache(t, root)
-	defer stubBundle(t, "unexpected")()
+	defer stubBundle(t, routesTable("unexpected"))()
 	checkCache(t, root, output)
 }
 
@@ -259,11 +264,73 @@ func TestFailedRefreshPreservesCache(t *testing.T) {
 	root := cacheRoot(t)
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	testutil.WriteFakeBundle(t, bin, "working")
-	checkCache(t, root, "working")
+	testutil.WriteFakeBundle(t, bin, routesTable("working"))
+	checkCache(t, root, routesTable("working"))
 	testutil.WriteFakeBundleFailing(t, bin, "boot failed", 1)
 	if _, err := routes.Refresh(t.Context(), root, io.Discard); err == nil {
 		t.Fatal("expected boot failure")
 	}
-	checkCache(t, root, "working")
+	checkCache(t, root, routesTable("working"))
+}
+
+func TestUnusableOutputIsNotCached(t *testing.T) {
+	const header = "Prefix Verb URI Pattern Controller#Action\n"
+	for name, output := range map[string]string{
+		"no table":    "bad output\n",
+		"empty":       "",
+		"no routes":   "You don't have any routes defined!\n",
+		"header only": header,
+		"broken rows": header + "bad output\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := cacheRoot(t)
+			bin := t.TempDir()
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			testutil.WriteFakeBundle(t, bin, output)
+			var stderr strings.Builder
+			got, err := routes.Refresh(t.Context(), root, &stderr)
+			if err != nil || got != output {
+				t.Fatalf("Refresh = %q, %v, want the raw output", got, err)
+			}
+			if !strings.Contains(stderr.String(), "not caching this result") {
+				t.Errorf("stderr = %q, want a warning", stderr.String())
+			}
+			assertNoCacheWritten(t, root)
+
+			testutil.WriteFakeBundle(t, bin, routesTable("good"))
+			checkCache(t, root, routesTable("good"))
+
+			testutil.WriteFakeBundle(t, bin, output)
+			if got, err := routes.Refresh(t.Context(), root, io.Discard); err != nil || got != output {
+				t.Fatalf("second Refresh = %q, %v, want the raw output", got, err)
+			}
+			checkCache(t, root, routesTable("good"))
+		})
+	}
+}
+
+func TestUnusableCacheEntryIsAMiss(t *testing.T) {
+	root := cacheRoot(t)
+	defer stubBundle(t, routesTable("old"))()
+	checkCache(t, root, routesTable("old"))
+	file := onlyCache(t, root)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	record["Output"] = []byte("bad output\n")
+	bad, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, file, string(bad))
+	defer stubBundle(t, routesTable("new"))()
+	checkCache(t, root, routesTable("new"))
+	defer stubBundle(t, routesTable("unexpected"))()
+	checkCache(t, root, routesTable("new"))
 }
