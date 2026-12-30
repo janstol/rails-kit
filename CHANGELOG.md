@@ -8,8 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `doctor` checks the project setup without booting Rails: the configured directories, `Gemfile.lock`, the schema file and the static routes. It shows which schema file is used when the configured one is missing. It exits with status 1 if a path set in `.rails-kit.yml` is missing or a file cannot be read, while parser warnings leave the status at 0.
 - `doctor --models` compares `belongs_to` and `enum` declarations with the schema and shows the file and line of missing key columns, missing enum columns and optional associations whose key is `NOT NULL`. `doctor --models Order` checks one model. Only definite contradictions fail the command. Likely problems are warnings, and what could not be checked is listed as unresolved.
 - `context` accepts controller files, actions such as `users#update` and service files. It shows matching routes offline and lists possible models when several fit the same name.
+- `context --diff main` and `context --staged` collect the context of changed files: the affected models, their related files, schema changes and changed static routes. `--diff` compares a Git revision with the working files, and `--staged` compares `HEAD` with the index. When several models fit a file, all of them are listed. The checkout and the index are not touched.
+- `--strict` for `model`, `context` and `routes --static` exits with status 1 when part of the source could not be read, for example because of a Ruby syntax error. The result is still printed. The `--json` error code is `check_failed`.
+- `capabilities` lists the installed commands, and works outside a Rails project. With `--json` it also describes the arguments, the flags and which of them can be combined, when Rails is booted, the exit behavior, and the cache and skill files a command can write.
 - `schema users --references` lists the foreign keys from and to a table, with the columns on both sides. Columns such as `user_id` without a declared constraint are matched by name and marked as inferred. It works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `schema --diff main` shows which tables, columns, indexes, keys and constraints changed since a Git revision, including changed defaults and nullability. `schema users --diff HEAD~5` looks at one table only. It reads the old version from Git without touching the checkout, and works with `schema.rb` and with `structure.sql` from PostgreSQL.
 - `gem NAME --why` shows which direct dependencies bring a gem into the lockfile and through which gems, for example `rails-kit gem nokogiri --why`. It reads only `Gemfile.lock` and also explains names without a locked version, such as `bundler`.
@@ -23,10 +27,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `routes --static` and `context` report each warning once. A warning from a route concern used to be repeated for every use of the concern.
+- `routes` keeps a separate cache for each Rails environment, so switching `RAILS_ENV` or `RACK_ENV` no longer shows the routes of the other one. A changed `Gemfile.lock` makes the cache stale too. The cache is now in `tmp/routes_cache_v1_*.json`. The old `tmp/routes_cache.txt` and `tmp/routes_dir.flag` are no longer used and can be deleted.
+- `gem` shows all locked platform variants of a gem, such as `nokogiri (1.18.0, 1.18.0-x86_64-linux)`, and `gem NAME` lists the dependencies of each. Only the last variant used to be shown, so dependencies of the others could be missing. With `--json`, such gems have a `variants` list, and `version` is the generic Ruby variant if there is one.
 
 ### Fixed
 
 - `routes` no longer caches output that is not a routes table. If Rails printed something else once and still exited with status 0, `routes --json` and filters kept failing until the cache was refreshed. An existing good cache is now kept.
+- `routes --json` writes only the JSON error object to stderr when it fails. The progress message and cache warnings used to be printed before it, so the output could not be parsed.
+- `schema` and `context` find tables in `schema.rb` written as `create_table 'users'` or `create_table :users`, with parentheses or over several lines. They used to be missing from the list and reported as not found.
+- `model` and `context` read a `self.table_name = "..."` that is on the same line as the class or another declaration. If a model defines its own `table_name` method in `class << self`, `context` says that the table is unknown instead of guessing it from the class name.
+- `model` and `context` show options on the following lines in files with Windows line endings (CRLF). `presence: true` or `to: :account` used to be left out.
+- `controllers` lists the right actions after `private :secret` or `public :index`. Methods made private by name used to be listed, and those made public again were missing.
+- `locales --missing` reports keys that are a list in one locale and a single text in the other, also inside plural forms. They used to pass, with `--check` too.
 - `routes --static` and `context` read `namespace "api"` with a string name and the `path:`, `as:`, `module:` and `controller:` options of `namespace`. The name or the options used to be ignored without a warning, so paths, helpers and controllers were wrong. A `namespace` with a dynamic name or dynamic options is now skipped with a warning, and `defaults: { ... }` no longer breaks the routes after it.
 - `routes --static` and `context` show the name from `as:` on `root`, such as `home_root`. Roots with a redirect, with `controller:` and `action:`, or with only an action in a `controller` block are no longer missing, and `via:` is used.
 - `routes --static` and `context` name resources like Rails. `resources :news` gives `news_index` and `news` instead of `news` and `new`, and words such as `courses`, `houses` and `movies` have the right singular. Parameters of nested routes follow `as:`, `resources "posts"` with a string name is read, and options set to `nil` count as not given.
