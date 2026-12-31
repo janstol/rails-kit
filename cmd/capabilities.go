@@ -116,8 +116,11 @@ func capabilityFlags(cmd *cobra.Command) []flagCapability {
 			return
 		}
 		var rules flagRules
-		if f == cmd.Root().PersistentFlags().Lookup("color") {
+		switch f {
+		case cmd.Root().PersistentFlags().Lookup("color"):
 			rules.AcceptedValues = term.ModeNames()
+		case cmd.Root().PersistentFlags().Lookup("compact"):
+			rules.Requires = []string{"json"}
 		}
 		flags = append(flags, flagCapability{
 			flagRules:   rules,

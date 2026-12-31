@@ -25,9 +25,22 @@ empty, and exits with status 1:
 
 A result that may be incomplete also has [`warnings`](#warnings), next to `data` or `error`.
 
-**Known limitation:** if cobra's own flag parsing fails before `--json` can be read (e.g. an
-unknown flag), the error is plain text on stderr regardless of intent, because `--json` was
-never parsed from the arguments.
+**Known limitations:** some errors are plain text despite `--json`.
+
+- If a flag cannot be parsed, for example an unknown one, only the flags before it take effect. `rails-kit --json model user --bogus` writes the error as JSON with the code `internal`, but `rails-kit model user --bogus --json` writes plain text. For a recognized command, put `--json` (and `--compact`) first to get flag errors as JSON.
+- An unknown command, such as `rails-kit --json modle user`, is always reported as plain text, because commands are resolved before flags are parsed.
+
+## Compact output
+
+JSON is indented by default. Add `--compact` to print each object on one line, ending with a newline:
+
+```bash
+rails-kit context user --json --compact
+```
+
+Only the whitespace differs. Fields, their order, escaping, warnings and `schema_version` stay the same, and errors on stderr are compact too. Without `--json`, `--compact` fails with `--compact requires --json` in plain text. Completion and skill commands ignore the two flags when given together.
+
+With `routes --watch --json --compact`, stdout has one JSON object per line when it is not a terminal. Notices and failed renders are written to stderr as text.
 
 ## Invariants
 
@@ -195,6 +208,7 @@ Names can also come from a single literal array (`private %i[foo bar]`, `protect
         "aliases": [],
         "flags": [
           {"name": "color", "shorthand": "", "type": "string", "default": "auto", "inherited": true},
+          {"name": "compact", "shorthand": "", "type": "bool", "default": "false", "inherited": true, "requires": ["json"]},
           {"name": "json", "shorthand": "", "type": "bool", "default": "false", "inherited": true},
           {"name": "root", "shorthand": "r", "type": "string", "default": "", "inherited": true},
           {"name": "runtime", "shorthand": "", "type": "bool", "default": "false", "inherited": false}

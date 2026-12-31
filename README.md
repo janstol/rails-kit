@@ -44,6 +44,8 @@ rails-kit model user --json
 rails-kit --root /path/to/app schema users --json
 ```
 
+The JSON is indented. Add `--compact` to print it on one line.
+
 `schema`, `model` and `context` accept `--color=auto|always|never` (default `auto`) for terminal accents. `auto` disables color when stdout isn't a terminal; `NO_COLOR` (any non-empty value) disables color even under `--color=always`; `--json` output is never colored.
 
 ## Commands

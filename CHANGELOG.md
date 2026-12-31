@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `--compact` prints `--json` output and errors on one line. In our sample reports that is about 39% fewer bytes. With `routes --watch` it gives one JSON object per line. Indented output stays the default.
 - `model --referenced-by` lists the associations in the project that point to a model, with their file and line. It follows `class_name`, namespaces, concerns, `through` and `as:`, marks inferred and ambiguous results, and lists associations whose target the source does not tell separately.
 - `routes --static --shadowed` lists routes that Rails never reaches because an earlier route matches the same requests, such as `/users/new` after `/users/:id`, with the file and line of both. It follows the order in which Rails registers routes, also across drawn files and concerns, and exits with status 1 if a route is certainly hidden. Cases that depend on conditions, constraints or mounted apps are listed separately with the reason.
 - `context --json` lists the possible models in `candidates` of an `unavailable` entry when several fit the target. They used to be only in the text of `reason`.

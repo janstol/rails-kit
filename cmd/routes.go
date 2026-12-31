@@ -90,9 +90,10 @@ can match either route.
 
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
 .rb file under config/routes/ changes, checking contents at --watch-interval
-(default 1s). It composes with --static, patterns, and --json. On a TTY the
-screen clears before each reprint; otherwise output is appended with a
-timestamped header. A render error (e.g. a syntax error while editing) is
+(default 1s). It composes with --static, patterns, and --json. With --json
+--compact and piped output, each render is one line. On a TTY the screen
+clears before each reprint; otherwise output is appended with a timestamped
+header. A render error (e.g. a syntax error while editing) is
 reported but does not stop watching. Exit with Ctrl-C.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if routesRefresh && routesNoCache {

@@ -17,6 +17,7 @@ import (
 
 var rootFlag string
 var jsonFlag bool
+var compactFlag bool
 var colorFlag string
 
 var rootCmd = &cobra.Command{
@@ -32,11 +33,15 @@ var rootCmd = &cobra.Command{
 func init() {
 	rootCmd.PersistentFlags().StringVarP(&rootFlag, "root", "r", "", "Rails root directory (default: auto-detect from CWD)")
 	rootCmd.PersistentFlags().BoolVar(&jsonFlag, "json", false, "Output as JSON")
+	rootCmd.PersistentFlags().BoolVar(&compactFlag, "compact", false, "Print JSON on one line (requires --json)")
 	rootCmd.PersistentFlags().StringVar(&colorFlag, "color", "auto",
 		"Color output: auto|always|never. Disabled when NO_COLOR is set, even with always.")
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		if _, err := term.ParseMode(colorFlag); err != nil {
 			return coded(codeInvalidArgument, err)
+		}
+		if compactFlag && !jsonFlag {
+			return coded(codeInvalidArgument, errors.New("--compact requires --json"))
 		}
 		return nil
 	}
@@ -58,14 +63,32 @@ func stdoutStyler() term.Styler {
 
 // printJSON writes the success envelope to stdout. Pass warnings about an incomplete result; they are left out of the envelope when there are none.
 func printJSON(cmd *cobra.Command, v any, warnings ...jsonWarning) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(jsonEnvelope{
+	b, err := encodeJSON(jsonEnvelope{
 		SchemaVersion: jsonSchemaVersion,
 		Command:       cmd.Name(),
 		Data:          v,
 		Warnings:      uniqueWarnings(warnings),
 	})
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(b)
+	return err
+}
+
+// encodeJSON renders an envelope with a trailing newline, indented unless --compact is set.
+func encodeJSON(v any) ([]byte, error) {
+	var b []byte
+	var err error
+	if compactFlag {
+		b, err = json.Marshal(v)
+	} else {
+		b, err = json.MarshalIndent(v, "", "  ")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
 }
 
 func Execute() {
@@ -76,9 +99,7 @@ func Execute() {
 // the testable core of Execute(): unlike Execute, it never calls os.Exit, so
 // tests can invoke it directly and inspect the redirected stdout/stderr.
 //
-// Known limitation: if cobra's own flag parsing fails (e.g. an unknown flag),
-// jsonFlag was never set from args, so the error prints as plain text even
-// under an intended --json invocation.
+// Known limitation: if cobra's own flag parsing fails (e.g. an unknown flag), only the flags before the bad one are set. A --json after it has no effect, so the error prints as plain text. An unknown command always does, because cobra resolves commands before it parses flags.
 func run(args []string) int {
 	rootCmd.SetArgs(args)
 	cmd, err := rootCmd.ExecuteC()
@@ -112,11 +133,11 @@ func formatExecuteError(cmdName string, jsonMode bool, err error) string {
 		Error:         jsonError{Code: code, Message: err.Error()},
 		Warnings:      uniqueWarnings(warnings),
 	}
-	b, marshalErr := json.MarshalIndent(envelope, "", "  ")
+	b, marshalErr := encodeJSON(envelope)
 	if marshalErr != nil {
 		return fmt.Sprintf("Error: %v\n", err)
 	}
-	return string(b) + "\n"
+	return string(b)
 }
 
 // resolveRailsRoot returns the Rails root either from --root flag or auto-detection.

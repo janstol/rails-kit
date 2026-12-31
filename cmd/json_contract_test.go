@@ -15,6 +15,52 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// jsonContractCases covers list and detail modes of every JSON-emitting command against the fixture Rails root.
+var jsonContractCases = []struct {
+	name  string
+	cmd   *cobra.Command
+	args  []string
+	flags map[string]string
+}{
+	{name: "about", cmd: aboutCmd},
+	{name: "doctor", cmd: doctorCmd},
+	{name: "version", cmd: versionCmd},
+	{name: "schema_list", cmd: schemaCmd},
+	{name: "schema_extract", cmd: schemaCmd, args: []string{"users"}},
+	{name: "schema_references", cmd: schemaCmd, args: []string{"users"}, flags: map[string]string{"references": "true"}},
+	{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}},
+	{name: "routes_static_locations", cmd: routesCmd, flags: map[string]string{"static": "true", "locations": "true"}},
+	{name: "model", cmd: modelCmd, args: []string{"user"}},
+	{name: "model_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+	{name: "model_inherited", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}},
+	{name: "model_referenced_by", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"referenced-by": "true"}},
+	{name: "related", cmd: relatedCmd, args: []string{"user"}},
+	{name: "context", cmd: contextCmd, args: []string{"user"}},
+	{name: "locales_list", cmd: localesCmd},
+	{name: "locales_scope", cmd: localesCmd, args: []string{"en.views.users"}},
+	{name: "gem_list", cmd: gemCmd},
+	{name: "gem_detail", cmd: gemCmd, args: []string{"rails"}},
+	{name: "gem_why", cmd: gemCmd, args: []string{"rack"}, flags: map[string]string{"why": "true"}},
+	{name: "concerns_list", cmd: concernsCmd},
+	{name: "concerns_detail", cmd: concernsCmd, args: []string{"model/searchable"}},
+	{name: "fixtures_list", cmd: fixturesCmd},
+	{name: "fixtures_detail", cmd: fixturesCmd, args: []string{"users"}},
+	{name: "skeleton", cmd: skeletonCmd, args: []string{"app/models/user.rb"}},
+	{name: "controllers_list", cmd: controllersCmd},
+	{name: "controllers_detail", cmd: controllersCmd, args: []string{"users"}},
+	{name: "mailers_list", cmd: mailersCmd},
+	{name: "mailers_detail", cmd: mailersCmd, args: []string{"user"}},
+	{name: "services_list", cmd: servicesCmd},
+	{name: "services_detail", cmd: servicesCmd, args: []string{"user_export_service"}},
+	{name: "jobs_list", cmd: jobsCmd},
+	{name: "datagrids_list", cmd: datagridsCmd},
+	{name: "helpers_list", cmd: helpersCmd},
+	{name: "decorators_list", cmd: decoratorsCmd},
+	{name: "formers_list", cmd: formersCmd},
+	{name: "presenters_list", cmd: presentersCmd},
+	{name: "validators_list", cmd: validatorsCmd},
+}
+
 // TestJSONContractInvariants guards the invariants that make the --json
 // contract simple for consumers: data always decodes as a JSON object, and
 // the envelope's schema_version/command fields are always present and
@@ -26,52 +72,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cases := []struct {
-		name  string
-		cmd   *cobra.Command
-		args  []string
-		flags map[string]string
-	}{
-		{name: "about", cmd: aboutCmd},
-		{name: "doctor", cmd: doctorCmd},
-		{name: "version", cmd: versionCmd},
-		{name: "schema_list", cmd: schemaCmd},
-		{name: "schema_extract", cmd: schemaCmd, args: []string{"users"}},
-		{name: "schema_references", cmd: schemaCmd, args: []string{"users"}, flags: map[string]string{"references": "true"}},
-		{name: "routes_static", cmd: routesCmd, flags: map[string]string{"static": "true"}},
-		{name: "routes_static_locations", cmd: routesCmd, flags: map[string]string{"static": "true", "locations": "true"}},
-		{name: "model", cmd: modelCmd, args: []string{"user"}},
-		{name: "model_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
-		{name: "model_inherited", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}},
-		{name: "model_referenced_by", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"referenced-by": "true"}},
-		{name: "related", cmd: relatedCmd, args: []string{"user"}},
-		{name: "context", cmd: contextCmd, args: []string{"user"}},
-		{name: "locales_list", cmd: localesCmd},
-		{name: "locales_scope", cmd: localesCmd, args: []string{"en.views.users"}},
-		{name: "gem_list", cmd: gemCmd},
-		{name: "gem_detail", cmd: gemCmd, args: []string{"rails"}},
-		{name: "gem_why", cmd: gemCmd, args: []string{"rack"}, flags: map[string]string{"why": "true"}},
-		{name: "concerns_list", cmd: concernsCmd},
-		{name: "concerns_detail", cmd: concernsCmd, args: []string{"model/searchable"}},
-		{name: "fixtures_list", cmd: fixturesCmd},
-		{name: "fixtures_detail", cmd: fixturesCmd, args: []string{"users"}},
-		{name: "skeleton", cmd: skeletonCmd, args: []string{"app/models/user.rb"}},
-		{name: "controllers_list", cmd: controllersCmd},
-		{name: "controllers_detail", cmd: controllersCmd, args: []string{"users"}},
-		{name: "mailers_list", cmd: mailersCmd},
-		{name: "mailers_detail", cmd: mailersCmd, args: []string{"user"}},
-		{name: "services_list", cmd: servicesCmd},
-		{name: "services_detail", cmd: servicesCmd, args: []string{"user_export_service"}},
-		{name: "jobs_list", cmd: jobsCmd},
-		{name: "datagrids_list", cmd: datagridsCmd},
-		{name: "helpers_list", cmd: helpersCmd},
-		{name: "decorators_list", cmd: decoratorsCmd},
-		{name: "formers_list", cmd: formersCmd},
-		{name: "presenters_list", cmd: presentersCmd},
-		{name: "validators_list", cmd: validatorsCmd},
-	}
-
-	for _, tc := range cases {
+	for _, tc := range jsonContractCases {
 		t.Run(tc.name, func(t *testing.T) {
 			applyGoldenFlags(t, tc.cmd, tc.flags)
 
@@ -194,7 +195,7 @@ func TestJSONDetailKeepsNullValues(t *testing.T) {
 // runTopLevelForTest drives the real Execute() path (via run()) rather than
 // calling a command's RunE directly, so the top-level error-envelope
 // formatting in formatExecuteError is under test. cobra's persistent flags
-// (rootFlag, jsonFlag, colorFlag) don't reset to default between Parse
+// (rootFlag, jsonFlag, compactFlag, colorFlag) don't reset to default between Parse
 // calls, so they're saved and reset here rather than relying on args alone.
 func runTopLevelForTest(t *testing.T, args []string) (stdout, stderr string, exitCode int) {
 	t.Helper()
@@ -214,10 +215,10 @@ func runTopLevelForTest(t *testing.T, args []string) (stdout, stderr string, exi
 	doctorModels = false
 	t.Cleanup(func() { doctorModels = false })
 
-	prevRootFlag, prevJSONFlag, prevColorFlag := rootFlag, jsonFlag, colorFlag
-	rootFlag, jsonFlag, colorFlag = "", false, "auto"
+	prevRootFlag, prevJSONFlag, prevCompactFlag, prevColorFlag := rootFlag, jsonFlag, compactFlag, colorFlag
+	rootFlag, jsonFlag, compactFlag, colorFlag = "", false, false, "auto"
 	t.Cleanup(func() {
-		rootFlag, jsonFlag, colorFlag = prevRootFlag, prevJSONFlag, prevColorFlag
+		rootFlag, jsonFlag, compactFlag, colorFlag = prevRootFlag, prevJSONFlag, prevCompactFlag, prevColorFlag
 	})
 
 	oldStdout, oldStderr := os.Stdout, os.Stderr
