@@ -31,18 +31,6 @@
                 "end_line": 2
               }
             ],
-            "calls": [
-              {
-                "name": "private",
-                "kind": "macro",
-                "args": [
-                  "def formatted_user_id(user)\n    \"USR-#{user.id}\"\n  end"
-                ],
-                "source": "private def formatted_user_id(user)\n    \"USR-#{user.id}\"\n  end",
-                "start_line": 63,
-                "end_line": 65
-              }
-            ],
             "methods": [
               {
                 "name": "user_avatar",
@@ -119,6 +107,13 @@
                 "visibility": "private",
                 "start_line": 59,
                 "end_line": 61
+              },
+              {
+                "name": "formatted_user_id",
+                "params": "user",
+                "visibility": "private",
+                "start_line": 63,
+                "end_line": 65
               }
             ]
           }

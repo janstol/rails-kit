@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `skeleton` now shows visibility changes made by name, including literal arrays, and recognizes `private_class_method` and `public_class_method`. A bare `private` no longer marks `def self.foo` private. Inline definitions such as `private def foo` move from `calls` to `methods` in JSON and appear without their bodies in both output formats.
 - `controllers` and `context` now exclude actions made private or protected with literal arrays such as `private %i[one two]`. The same fix applies to `model --locations`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters` and `validators`. These readers also recognize splatted literal arrays and methods made public again.
 - `doctor --models` ignores `belongs_to` and `enum` calls inside ordinary methods. A later call inside a method could hide a missing foreign key by replacing the class declaration.
 - `model`, `model --inherited` and `context` now list multiple declarations on one line, including in one-line classes. They recognize calls on `self`, keep names such as `:ready?`, show all callback targets and skip calls inside ordinary methods and callback, validation, scope and association blocks.

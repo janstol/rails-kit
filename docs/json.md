@@ -932,6 +932,12 @@ def inside a `class << self` block -- rather than an instance method; the field 
 instance method. A def, call, or const nested inside an `if`/`unless`/`begin` is not seen -- a
 known, deliberate gap, not a bug.
 
+Each method's `visibility` follows the [method visibility rules](#method-visibility). Inline definitions such as `private def foo` appear only in `methods`, with the line range of the `def` and no body. Named calls such as `private :foo` remain in `calls`.
+
+A bare `private` or `protected` does not affect `def self.foo`, which starts public. Inside `class << self`, ordinary definitions follow that block's visibility switches. `private_class_method` and `public_class_method` apply to inline class method definitions or to earlier class methods named in the call, including those defined inside `class << self`.
+
+Inside `class << self`, `skeleton` matches named calls such as `private :build` only to methods defined earlier in the same block. It misses visibility changes to methods defined with `def self.build` outside the block or in an earlier `class << self` block.
+
 ### `version`
 
 ```json

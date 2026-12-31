@@ -40,7 +40,7 @@ type ClassBody struct {
 // Whether a conditionally defined method belongs in a summary is a modeling
 // question, not a walk-order bug.
 func WalkClassBody(nodes []parser.Node, body ClassBody) {
-	overrides := namedVisibility(nodes)
+	overrides := prism.NamedVisibility(nodes)
 	dispatchDef := func(def *parser.DefNode, visibility string) {
 		if body.Def == nil {
 			return
@@ -62,12 +62,12 @@ func WalkClassBody(nodes []parser.Node, body ClassBody) {
 			if n.Receiver != nil {
 				continue
 			}
-			if isVisibilityCall(n) {
+			if prism.IsVisibilityCall(n) {
 				if len(prism.ArgNodes(n)) == 0 && n.Block == nil {
 					visibility = n.Name
 					continue
 				}
-				if def := inlineDef(n); def != nil {
+				if def := prism.InlineDef(n); def != nil {
 					dispatchDef(def, n.Name)
 					continue
 				}
@@ -84,76 +84,6 @@ func WalkClassBody(nodes []parser.Node, body ClassBody) {
 			walkSingletonBody(n, body)
 		}
 	}
-}
-
-func isVisibilityCall(call *parser.CallNode) bool {
-	return call.Receiver == nil && (call.Name == "private" || call.Name == "protected" || call.Name == "public")
-}
-
-func inlineDef(call *parser.CallNode) *parser.DefNode {
-	if args := prism.ArgNodes(call); len(args) == 1 {
-		def, _ := args[0].(*parser.DefNode)
-		return def
-	}
-	return nil
-}
-
-// visibilityNames reads literal symbols and strings. Ruby accepts a single array argument, while a splat can expand among other names.
-func visibilityNames(call *parser.CallNode) []string {
-	var names []string
-	add := func(node parser.Node) {
-		if name, ok := prism.SymbolValue(node); ok {
-			names = append(names, name)
-		} else if name, ok := prism.StringValue(node); ok {
-			names = append(names, name)
-		}
-	}
-	args := prism.ArgNodes(call)
-	for _, arg := range args {
-		splat, expanded := arg.(*parser.SplatNode)
-		if expanded {
-			arg = splat.Expression
-		}
-		if array, ok := arg.(*parser.ArrayNode); ok && (expanded || len(args) == 1) {
-			for _, element := range array.Elements {
-				add(element)
-			}
-		} else if !expanded {
-			add(arg)
-		}
-	}
-	return names
-}
-
-// namedVisibility binds each literal name to the definition in effect at the call site. Keying overrides by node keeps later redefinitions independent.
-func namedVisibility(nodes []parser.Node) map[*parser.DefNode]string {
-	latest := make(map[string]*parser.DefNode)
-	overrides := make(map[*parser.DefNode]string)
-	record := func(def *parser.DefNode) {
-		if def.Receiver == nil {
-			latest[def.Name] = def
-		}
-	}
-	for _, node := range nodes {
-		switch n := node.(type) {
-		case *parser.DefNode:
-			record(n)
-		case *parser.CallNode:
-			if !isVisibilityCall(n) {
-				continue
-			}
-			if def := inlineDef(n); def != nil {
-				record(def)
-				continue
-			}
-			for _, name := range visibilityNames(n) {
-				if target := latest[name]; target != nil {
-					overrides[target] = n.Name
-				}
-			}
-		}
-	}
-	return overrides
 }
 
 // isSelfReceiver reports whether receiver is the bare `self` of a `def

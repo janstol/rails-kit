@@ -24,10 +24,6 @@ var railsMacros = map[string]bool{
 	"around_destroy": true, "enum": true, "delegate": true,
 }
 
-func isVisibilityCall(name string) bool {
-	return name == "public" || name == "protected" || name == "private"
-}
-
 // isSelfReceiver reports whether receiver is the bare `self` of a `def
 // self.foo` singleton method declaration.
 func isSelfReceiver(receiver parser.Node) bool {
@@ -75,8 +71,22 @@ func buildFile(path string, src []byte, result *parser.ParseResult) File {
 }
 
 func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
+	overrides := NamedVisibility(nodes)
+	addDef := func(def *parser.DefNode, visibility string) {
+		singleton := isSelfReceiver(def.Receiver)
+		if singleton {
+			visibility = "public"
+		} else if override, ok := overrides[def]; ok {
+			visibility = override
+		}
+		c.methods = append(c.methods, w.methodEntry(def, visibility, singleton))
+	}
+
+	// Track the latest class definition by index because appending methods can reallocate the slice.
+	classMethods := make(map[string]int)
 	visibility := "public"
 	for _, node := range nodes {
+		start := len(c.methods)
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			c.classes = append(c.classes, w.buildClass(n))
@@ -85,11 +95,29 @@ func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
 		case *parser.ConstantWriteNode:
 			c.constants = append(c.constants, w.constantEntry(n))
 		case *parser.DefNode:
-			c.methods = append(c.methods, w.methodEntry(n, visibility, isSelfReceiver(n.Receiver)))
+			addDef(n, visibility)
 		case *parser.CallNode:
+			if IsVisibilityCall(n) {
+				if len(ArgNodes(n)) == 0 && n.Block == nil {
+					visibility = n.Name
+					continue
+				}
+				if def := InlineDef(n); def != nil {
+					addDef(def, n.Name)
+					break
+				}
+			} else if classVis := classVisibility(n); classVis != "" {
+				if def := InlineDef(n); def != nil {
+					c.methods = append(c.methods, w.methodEntry(def, classVis, true))
+					break
+				}
+				for _, name := range visibilityNames(n) {
+					if i, ok := classMethods[name]; ok {
+						c.methods[i].Visibility = classVis
+					}
+				}
+			}
 			switch {
-			case isVisibilityCall(n.Name) && n.Arguments == nil:
-				visibility = n.Name
 			case n.Name == "include":
 				c.includes = append(c.includes, w.callEntry(n, "include"))
 			case n.Name == "extend":
@@ -103,6 +131,11 @@ func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
 			}
 		case *parser.SingletonClassNode:
 			w.walkSingletonBody(n, c)
+		}
+		for i := start; i < len(c.methods); i++ {
+			if m := c.methods[i]; m.Singleton {
+				classMethods[m.Name] = i
+			}
 		}
 	}
 }
