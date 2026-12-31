@@ -42,6 +42,38 @@ func BenchmarkParseStaticDetailedLarge(b *testing.B) {
 	}
 }
 
+// BenchmarkFingerprint measures one poll of watch mode, which reads every route file.
+func BenchmarkFingerprint(b *testing.B) {
+	for _, tc := range []struct {
+		name               string
+		routesSize, nested int
+	}{
+		{"one 150 KB file", 150 << 10, 0},
+		{"500 drawn files", 4 << 10, 500},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			config := b.TempDir()
+			routesRb, routesDir := filepath.Join(config, "routes.rb"), filepath.Join(config, "routes")
+			write := func(path string, size int) {
+				if err := os.WriteFile(path, []byte(strings.Repeat("#", size)), 0o644); err != nil {
+					b.Fatal(err)
+				}
+			}
+			write(routesRb, tc.routesSize)
+			if err := os.Mkdir(routesDir, 0o755); err != nil {
+				b.Fatal(err)
+			}
+			for i := range tc.nested {
+				write(filepath.Join(routesDir, fmt.Sprintf("extra_%d.rb", i)), 4<<10)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				routes.Fingerprint(routesRb, routesDir)
+			}
+		})
+	}
+}
+
 func writeLargeRoutesFile(b *testing.B, resourceCount int) string {
 	b.Helper()
 	var sb strings.Builder

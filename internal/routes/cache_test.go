@@ -32,6 +32,26 @@ func backdate(t *testing.T, path string) {
 	}
 }
 
+// editInPlace changes only the content of a file and keeps its size and modification time.
+func editInPlace(t *testing.T, path, content string) {
+	t.Helper()
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, path, content)
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatalf("size or time of %s changed: %d %v, want %d %v", path, after.Size(), after.ModTime(), before.Size(), before.ModTime())
+	}
+}
+
 // routesTable is minimal rails routes output that differs by name. Other output is not cached.
 func routesTable(name string) string {
 	return "Prefix Verb URI Pattern Controller#Action\n" + name + " GET /" + name + " " + name + "#index\n"
@@ -110,7 +130,7 @@ func TestCacheIgnoresLegacyFiles(t *testing.T) {
 }
 
 func TestCacheInvalidation(t *testing.T) {
-	for _, change := range []string{"routes.rb", "nested edit", "nested deletion", "directory removal", "directory creation", "equal timestamp", "non-Ruby edit", "lock creation", "lock removal", "lock content", "unreadable lock", "missing routes"} {
+	for _, change := range []string{"routes.rb", "same size and time", "nested same size and time", "nested edit", "nested deletion", "directory removal", "directory creation", "equal timestamp", "non-Ruby edit", "lock creation", "lock removal", "lock content", "unreadable lock", "missing routes"} {
 		t.Run(change, func(t *testing.T) {
 			root := cacheRoot(t)
 			rb := filepath.Join(root, "config", "routes.rb")
@@ -139,6 +159,10 @@ func TestCacheInvalidation(t *testing.T) {
 			switch change {
 			case "routes.rb":
 				testutil.WriteFile(t, rb, "changed routes")
+			case "same size and time":
+				editInPlace(t, rb, "# edited")
+			case "nested same size and time":
+				editInPlace(t, nested, "posts")
 			case "nested edit":
 				testutil.WriteFile(t, nested, "changed users")
 			case "nested deletion":
@@ -236,6 +260,63 @@ func TestLockChangesDuringBoot(t *testing.T) {
 			assertNoCacheWritten(t, root)
 		})
 	}
+}
+
+func TestCacheSkipsCacheWhenContentChangesDuringGeneration(t *testing.T) {
+	root := cacheRoot(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testutil.WriteFakeBundleEditingInPlace(t, bin, filepath.Join(root, "config", "routes.rb"), "# edited", routesTable("result"))
+	checkCache(t, root, routesTable("result"))
+	assertNoCacheWritten(t, root)
+}
+
+func TestCacheWithDanglingSymlink(t *testing.T) {
+	root := cacheRoot(t)
+	link := filepath.Join(root, "config", "routes", ".#admin.rb")
+	if err := os.Mkdir(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, "user@host.123", link)
+	defer stubBundle(t, routesTable("old"))()
+	checkCache(t, root, routesTable("old"))
+	onlyCache(t, root)
+}
+
+func TestCacheWithDirectoryNamedLikeRouteFile(t *testing.T) {
+	root := cacheRoot(t)
+	dir := filepath.Join(root, "config", "routes", "x.rb")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	defer stubBundle(t, routesTable("old"))()
+	checkCache(t, root, routesTable("old"))
+	onlyCache(t, root)
+}
+
+func TestCacheWithUnreadableRouteFile(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("file permissions do not prevent reading")
+	}
+	root := cacheRoot(t)
+	nested := filepath.Join(root, "config", "routes", "admin.rb")
+	testutil.WriteFile(t, nested, "admin")
+	backdate(t, nested)
+	backdate(t, filepath.Dir(nested))
+	if err := os.Chmod(nested, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer stubBundle(t, routesTable("old"))()
+	checkCache(t, root, routesTable("old"))
+	assertNoCacheWritten(t, root)
+
+	if err := os.Chmod(nested, 0644); err != nil {
+		t.Fatal(err)
+	}
+	checkCache(t, root, routesTable("old"))
+	onlyCache(t, root)
+	defer stubBundle(t, routesTable("unexpected"))()
+	checkCache(t, root, routesTable("old"))
 }
 
 func TestConcurrentRefresh(t *testing.T) {

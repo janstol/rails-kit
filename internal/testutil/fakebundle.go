@@ -65,11 +65,8 @@ func writeWindowsBundle(t *testing.T, dir, stdout string) string {
 // WriteFakeBundleEditing writes an executable stub named "bundle" (or
 // "bundle.bat" on Windows) into dir that overwrites target with newContent
 // and then prints stdout verbatim, for exercising the window between a
-// route source edit and the end of a `rails routes` run. newContent must
-// differ in length from target's original content so a fingerprint based on
-// mtime+size changes regardless of filesystem mtime resolution, keeping
-// tests deterministic rather than timing-dependent. Returns the stub's full
-// path.
+// route source edit and the end of a `rails routes` run. Returns the stub's
+// full path.
 func WriteFakeBundleEditing(t *testing.T, dir, target, newContent, stdout string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -83,6 +80,32 @@ func writeUnixBundleEditing(t *testing.T, dir, target, newContent, stdout string
 	path := filepath.Join(dir, "bundle")
 	script := "#!/bin/sh\n" +
 		"printf '%s' " + shellQuote(newContent) + " > " + shellQuote(target) + "\n" +
+		"printf '%s' " + shellQuote(stdout) + "\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// WriteFakeBundleEditingInPlace is WriteFakeBundleEditing for an edit that only the content shows: the stub restores the modification time of target, and newContent must have the original length. It skips the test on Windows, because the stub needs touch.
+func WriteFakeBundleEditingInPlace(t *testing.T, dir, target, newContent, stdout string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script")
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != int64(len(newContent)) {
+		t.Fatalf("new content has %d bytes, want %d", len(newContent), info.Size())
+	}
+	path := filepath.Join(dir, "bundle")
+	ref := shellQuote(filepath.Join(dir, "time"))
+	script := "#!/bin/sh\nset -e\n" +
+		"touch -r " + shellQuote(target) + " " + ref + "\n" +
+		"printf '%s' " + shellQuote(newContent) + " > " + shellQuote(target) + "\n" +
+		"touch -r " + ref + " " + shellQuote(target) + "\n" +
 		"printf '%s' " + shellQuote(stdout) + "\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

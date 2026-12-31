@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/janstol/rails-kit/internal/routes"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 func TestFingerprintStableWithoutChanges(t *testing.T) {
@@ -54,6 +55,59 @@ func TestFingerprintChangesOnModify(t *testing.T) {
 	after := routes.Fingerprint(routesRb, routesDir)
 	if before == after {
 		t.Fatal("expected fingerprint to change after routes.rb mtime change")
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("cannot create symlinks: %v", err)
+	}
+}
+
+func TestFingerprintChangesOnContentOnly(t *testing.T) {
+	config := t.TempDir()
+	routesRb := filepath.Join(config, "routes.rb")
+	routesDir := filepath.Join(config, "routes")
+	nested := filepath.Join(routesDir, "admin", "users.rb")
+	testutil.WriteFile(t, routesRb, "# routes")
+	testutil.WriteFile(t, nested, "users")
+
+	first := routes.Fingerprint(routesRb, routesDir)
+	editInPlace(t, routesRb, "# edited")
+	second := routes.Fingerprint(routesRb, routesDir)
+	if first == second {
+		t.Error("expected fingerprint to change after an edit of routes.rb")
+	}
+	editInPlace(t, nested, "posts")
+	if routes.Fingerprint(routesRb, routesDir) == second {
+		t.Error("expected fingerprint to change after an edit of a drawn file")
+	}
+}
+
+func TestFingerprintFollowsSymlinks(t *testing.T) {
+	config := t.TempDir()
+	routesRb := filepath.Join(config, "routes.rb")
+	routesDir := filepath.Join(config, "routes")
+	target := filepath.Join(config, "shared.rb")
+	testutil.WriteFile(t, routesRb, "# routes")
+	testutil.WriteFile(t, target, "users")
+	if err := os.Mkdir(routesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, target, filepath.Join(routesDir, "shared.rb"))
+
+	before := routes.Fingerprint(routesRb, routesDir)
+	editInPlace(t, target, "posts")
+	edited := routes.Fingerprint(routesRb, routesDir)
+	if edited == before {
+		t.Error("expected fingerprint to change after an edit of the symlink target")
+	}
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if routes.Fingerprint(routesRb, routesDir) == edited {
+		t.Error("expected fingerprint to change after deleting the symlink target")
 	}
 }
 
@@ -215,6 +269,29 @@ func TestWatchRendersOnChange(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Watch did not return promptly after context cancellation")
+	}
+}
+
+func TestWatchRendersOnContentOnlyChange(t *testing.T) {
+	config := t.TempDir()
+	routesRb := filepath.Join(config, "routes.rb")
+	routesDir := filepath.Join(config, "routes")
+	testutil.WriteFile(t, routesRb, "# routes")
+
+	// The edit is complete before Watch starts, so that it cannot see an intermediate size or time.
+	baseline := routes.Fingerprint(routesRb, routesDir)
+	editInPlace(t, routesRb, "# edited")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	renders := 0
+	err := routes.Watch(ctx, routesRb, routesDir, baseline, 5*time.Millisecond, func() error {
+		renders++
+		cancel()
+		return nil
+	}, nil)
+	if err != nil || renders != 1 {
+		t.Fatalf("renders = %d, err = %v", renders, err)
 	}
 }
 

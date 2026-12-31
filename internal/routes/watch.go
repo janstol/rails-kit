@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Fingerprint tracks route files and directories for watch, including transitions into and out of error states.
+// Fingerprint tracks the metadata and content of route files and the route directories for watch, including transitions into and out of error states. Content is always read, because an edit can keep the size and modification time.
 func Fingerprint(routesRb, routesDir string) string {
 	value, _, _ := routeFingerprint(routesRb, routesDir)
 	return value
@@ -39,10 +39,21 @@ func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
 			_, _ = fmt.Fprintf(h, "%d:%d\x00", info.ModTime().UnixNano(), info.Size())
 		}
 	}
+	addContent := func(path string) error {
+		content, err := os.ReadFile(path)
+		if err == nil {
+			_, _ = fmt.Fprintf(h, "content:%x\x00", sha256.Sum256(content))
+		}
+		return err
+	}
 	info, err := os.Stat(routesRb)
 	add(routesRb, info, err)
-	if err == nil && !info.Mode().IsRegular() {
-		scanErr = fmt.Errorf("%s is not a regular file", routesRb)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			scanErr = fmt.Errorf("%s is not a regular file", routesRb)
+		} else if err := addContent(routesRb); err != nil {
+			add(routesRb, nil, err)
+		}
 	}
 	dir, err := os.Stat(routesDir)
 	switch {
@@ -63,6 +74,20 @@ func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
 			if path != routesDir && (d.IsDir() || strings.HasSuffix(path, ".rb")) {
 				info, err := d.Info()
 				add(path, info, err)
+				if err != nil || d.IsDir() {
+					return nil
+				}
+				// Follow symlinks, and do not block on a named pipe.
+				info, err = os.Stat(path)
+				if err == nil && info.Mode().IsRegular() {
+					err = addContent(path)
+				}
+				if os.IsNotExist(err) {
+					// A dangling symlink, such as an Emacs lock file, or a file deleted during the scan.
+					_, _ = fmt.Fprint(h, "missing\x00")
+				} else if err != nil {
+					add(path, nil, err)
+				}
 			}
 			return nil
 		})

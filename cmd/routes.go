@@ -80,7 +80,7 @@ inside mounted engines. Patterns limit the report.
 --strict keeps the static report and exits 1 on parsing warnings, even outside the filter. With --check, skipped Rails output lines also count and the comparison still runs.
 
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
-file under config/routes/ changes, polling mtimes at --watch-interval
+.rb file under config/routes/ changes, checking contents at --watch-interval
 (default 1s). It composes with --static, patterns, and --json. On a TTY the
 screen clears before each reprint; otherwise output is appended with a
 timestamped header. A render error (e.g. a syntax error while editing) is

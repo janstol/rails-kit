@@ -176,7 +176,7 @@ The default command runs `bundle exec rails routes` and caches output separately
 
 `--check` compares the static result with Rails and exits with status 1 if verbs, paths, targets or helper names differ. It requires `--static`, but unlike the rest of `--static` it needs an app that can boot, because it runs `bundle exec rails routes`. It ignores the cache and cannot be combined with `--locations` or `--watch`. Patterns limit the report. See [Comparing with Rails](static-routes.md#comparing-with-rails).
 
-`--watch` keeps rails-kit running and reprints whenever `config/routes.rb` or any file under `config/routes/` changes, polling mtimes at `--watch-interval` (default `1s`, minimum `100ms`). It composes with `--static`, patterns, and `--json`. On a TTY the screen clears before each reprint; otherwise output is appended with a timestamped header, so it stays pipe-safe. A render error (e.g. a syntax error while editing routes) is reported on stderr but does not stop watching. Exit with Ctrl-C.
+`--watch` keeps rails-kit running and reprints whenever `config/routes.rb` or any `.rb` file under `config/routes/` changes, checking their contents every `--watch-interval` (default `1s`, minimum `100ms`). It composes with `--static`, patterns, and `--json`. On a TTY the screen clears before each reprint; otherwise output is appended with a timestamped header, so it stays pipe-safe. A render error (e.g. a syntax error while editing routes) is reported on stderr but does not stop watching. Exit with Ctrl-C.
 
 ## `related`
 
