@@ -247,10 +247,11 @@ rails-kit model app/models/user.rb
 rails-kit model user --locations
 rails-kit model user --inherited
 rails-kit model user --inherited --strict
+rails-kit model user --referenced-by
 rails-kit model user --json
 ```
 
-Summarizes the class, parent, custom table name, concerns, associations, validations, scopes, callbacks, enums, and delegates. Parsing is static, AST-backed by Prism, and intentionally compact. Recoverable Ruby syntax errors leave recovered fields on stdout. With `--strict`, syntax warnings also cause exit 1, including warnings from parent classes and concerns read with `--inherited`.
+Summarizes the class, parent, custom table name, concerns, associations, validations, scopes, callbacks, enums, and delegates. Parsing is static, AST-backed by Prism, and intentionally compact. Recoverable Ruby syntax errors leave recovered fields on stdout. With `--strict`, syntax warnings also cause exit 1, including warnings from parent classes and concerns read with `--inherited` and from all files read with `--referenced-by`.
 
 When no model has the exact name given, a plural name (a table name such as `users` or `order_items`, or `Admin::Dashboards`) falls back to the singular model, using the built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md) first and then the default rules of Rails. A model whose own name is plural still resolves to itself, and `.rb` paths are never rewritten.
 
@@ -326,6 +327,33 @@ Not followed:
 Constants are looked up like in Ruby, so `class Admin::Order < Base` uses `::Base`, while `module Admin; class Order < Base` tries `Admin::Base` first. The file is found by the Rails naming conventions in `models_path`, `model_concerns_path` and all `app/*` and `app/*/concerns` directories, and it must define exactly that constant. With a custom inflection (`OAuth` in `oauth.rb`) or a collapsed directory, it is found only in the directory of the file that uses it and in those above it. So `class Order < Base` in `oauth/order.rb` finds `OAuth::Base` in `oauth/base.rb`, but `OAuth::Base` is not found from elsewhere. Classes in `lib`, engines and packs are reported as not found. So are constants that `A::B` takes from a parent of `A`.
 
 `--inherited` and `--locations` can be combined. The lines then refer to the file in the title of the block.
+
+`--referenced-by` lists the associations that point to the model instead of the summary. It can't be combined with `--inherited` or `--locations`:
+
+```text
+User (app/models/user.rb)
+========================================
+
+Referenced by:
+  Comment: belongs_to :user (app/models/comment.rb:3), inferred
+  Owned, included by Order, Invoice: belongs_to :user (app/models/concerns/owned.rb:5), inferred
+  Post: belongs_to :author, class_name: User (app/models/post.rb:2)
+
+Not resolved:
+  Note: belongs_to :notable, polymorphic: true (app/models/note.rb:2): any model can be the target
+```
+
+- **Declared:** an entry without a note names the class with `class_name` or `source_type`, and no hidden options can override it. `class_name: "User", **opts` is `ambiguous`, while in `**opts, class_name: "User"` the class is certain.
+- **`inferred`:** the class follows from the name of the association, from the source of a `through` association, or, for a polymorphic `belongs_to`, from a matching `as:` association on the model, a parent or a concern.
+- **`ambiguous`:** the model is one of several possible targets. The text after it says why, such as options from `**opts` or an enclosing `with_options` that can change the target.
+- **Not resolved:** associations that can point to the model, but the source does not tell: polymorphic ones without a matching `as:`, computed names and options, names for which no class was found, and `through` associations that can't be followed. They can appear for every model. A `class_name` that names another class, or one that is not in the project, is left out.
+- **Namespaces:** names are looked up like in Rails, so `belongs_to :user` in `Admin::Order` is `Admin::User` if that exists, and otherwise `User`. In `Admin::User` itself, it is the top-level `User` if there is one. A `through` association takes only the class name from its source and looks it up from its own class.
+- **Plurals:** `has_many` and `has_and_belongs_to_many` try the same singular forms as the model name on the command line, including `plurals` in [`.rails-kit.yml`](configuration.md). Other inflections of the project are not known.
+- **Declared more than once:** all declarations are listed, but `through` and `as:` use the one that counts in Rails, which is the last to run, also when it comes from a concern.
+- **Concerns** have one entry that names the classes for which it applies. An association of a parent class is listed once, at that parent. One that points to `User` is not listed for a subclass such as `Admin`.
+- **Aliases:** after `Client = User`, only `class_name: "::Client"` works in Rails. Other uses of the alias are listed as not resolved. `rails-kit model client --referenced-by` shows the result for `User`.
+
+All files in `models_path` and `model_concerns_path` are read, which takes longer than the other forms of `model` in a large project. Not found are associations declared in engines, gems and packs, inside methods, in `Other.class_eval`, and on a block variable, except for those of `with_options` and `included`. The model must be a class. For a module, or a constant with a value that is not a class in the project, the command fails. If nothing is found, it prints `none found` and the exit status is 0.
 
 ## `context`
 

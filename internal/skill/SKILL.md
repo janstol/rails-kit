@@ -15,7 +15,7 @@ model: haiku
 - `schema` → `{ tables: [{ name, definition? }] }` — `definition` (raw DDL text) is present only when tables were named as arguments. With `--references`: `{ tables: [{ name, references: [{ direction, from_table, from_columns, to_table, to_columns, inferred, name?, on_delete? }] }] }`. With `--diff`: `{ base: { revision, commit }, added: [{ name, columns }], dropped: [{ name, columns }], changed: [{ name, added_columns, dropped_columns, changed_columns: [{ name, changes: [{ attribute, from, to }] }], changed_options, added_definitions: [{ kind, definition }], dropped_definitions }] }`
 - `routes` → `{ routes: [{ prefix, verb, uri_pattern, controller_action, location? }] }` — `location: { path, start_line, end_line }` only with `--static --locations`; with `--static --check` → `{ matching, only_in_rails: [route], only_in_static: [route], target_differences: [{ verb, uri_pattern, static, rails }], helper_differences: [{ uri_pattern, static: [], rails: [] }], framework_routes: [route] }`
 - `related` → `{ model, plural, categories: [{ label, match, inferred, files }] }` — `inferred` is false only for the model file itself, the others are matched by name
-- `model` → `{ class_name, parent_class?, rel_path, table_name?, table_name_dynamic?, concerns, associations, association_details, validations, scopes, callbacks, enums, delegates, methods?, locations?, inherited?, unresolved? }` — `table_name_dynamic: true` means the model sets a table name that can't be read without running Ruby; `association_details` matches `associations` by index and holds `{ kind, name, location, options, dynamic_options?, unknown_options? }`: `options` has literal values such as `foreign_key` or `optional: false`, `dynamic_options` names those given with a computed value, and `unknown_options: true` means that `**opts` or similar can add or override any; `methods` and `locations` only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`; `inherited` and `unresolved` only with `--inherited`: `inherited` entries have the fields of a model plus `kind` (`parent` or `concern`) and `included_by?`, `unresolved` entries are `{ kind, name, referenced_by, reason }`
+- `model` → `{ class_name, parent_class?, rel_path, table_name?, table_name_dynamic?, concerns, associations, association_details, validations, scopes, callbacks, enums, delegates, methods?, locations?, inherited?, unresolved? }`; with `--referenced-by` instead `{ class_name, rel_path, referenced_by: [...], unresolved_associations: [...] }`, whose entries are `{ model, certainty, reason?, included_by?, kind, name, location, options, dynamic_options?, unknown_options? }` — `table_name_dynamic: true` means the model sets a table name that can't be read without running Ruby; `association_details` matches `associations` by index and holds `{ kind, name, location, options, dynamic_options?, unknown_options? }`: `options` has literal values such as `foreign_key` or `optional: false`, `dynamic_options` names those given with a computed value, and `unknown_options: true` means that `**opts` or similar can add or override any; `methods` and `locations` only with `--locations`; each array in `locations` matches the list of the same name by index and holds `{ path, start_line, end_line }`; `inherited` and `unresolved` only with `--inherited`: `inherited` entries have the fields of a model plus `kind` (`parent` or `concern`) and `included_by?`, `unresolved` entries are `{ kind, name, referenced_by, reason }`
 - `context` → `{ name, input?: { kind, target, model_inferred }, model?, schema?: { table, source, inferred, other_candidates, definition }, routes?: { controller, inferred, routes }, related?: { categories: [{ label, match, inferred, files }] }, unavailable: [{ section, reason, candidates? }] }`
 - `skeleton` → `{ files: [{ path, rel_path, classes, modules, constants, calls, methods, parse_errors? }] }` — always an array, even for one file
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
@@ -52,6 +52,7 @@ Full contract, error codes, and stability policy: `docs/json.md` in the rails-ki
 | Find missing translations or differing placeholders between two locales | `rails-kit locales --missing cs --against en` |
 | Explore a model, controller, action or service in one call | `rails-kit context` |
 | Understand a model's associations, scopes, validations | `rails-kit model` |
+| Find the associations of other models that point to a model | `rails-kit model user --referenced-by` |
 | Audit every caller of an association/method before changing it (e.g. making belongs_to optional) | see "Auditing callers" (rg recipe + rails-kit related) |
 | Inspect a large Ruby service/job/mailer/PORO without reading method bodies | `rails-kit skeleton` |
 | Check gem versions or find where a gem comes from | `rails-kit gem` |
@@ -244,11 +245,14 @@ rails-kit model product
 rails-kit model app/models/user.rb   # file path also accepted
 rails-kit model user --locations     # add line numbers and list methods
 rails-kit model user --inherited     # add parent classes and included concerns
+rails-kit model user --referenced-by # list associations of other models that point to this one
 ```
 
 With `--locations`, each entry ends with its lines, such as `has_many :orders, dependent: destroy (lines 5-6)`, so you can read just that part of the file. It also lists public instance methods and all class methods with their signatures. Use `rails-kit skeleton` for private methods.
 
 With `--inherited`, the model is followed by one block for each parent class and included concern in the project, with the declarations it adds and its file. Use it when an association, scope or callback is not in the model file itself. `(no declarations)` means that the source was read and has none. Entries under `Not followed`, such as a parent from a gem, were not read, so nothing is known about them. Declarations are not merged, and Rails runs a parent's callbacks before the model's own.
+
+With `--referenced-by`, the output is a list of associations that point to the model, such as `Post: belongs_to :author, class_name: User (app/models/post.rb:2)`, instead of the summary. No note means that the class is declared, `inferred` that it follows from Rails conventions, and `ambiguous` that there are other possible targets. Entries under `Not resolved`, such as polymorphic ones, can point to the model or not, so check those that matter. Associations from gems, engines and methods are not found. It can't be combined with `--inherited` or `--locations`.
 
 **Example output:**
 ```
@@ -291,7 +295,7 @@ Delegates:
 - Dynamically generated associations (e.g. via `concern` macros) are not shown
 - Validations inside `with_options` blocks are captured but without the shared options context
 - Lambda bodies are not shown for scopes, only the name and whether it takes args
-- Does not list callers of associations/methods; see Auditing callers
+- Does not list callers of associations/methods; see Auditing callers. `--referenced-by` lists only association declarations
 
 ---
 
@@ -299,7 +303,7 @@ Delegates:
 
 rails-kit does not trace callers, and no static tool can do it reliably in Ruby: without types, nothing can tell `order.account` from `invoice.account`, so method references are a guess. Use `rg` and expect to check the results by hand.
 
-1. Run `rails-kit model user` to see the association and any `delegate ... to: :account`, then `rails-kit related user` for the files most likely to use it.
+1. Run `rails-kit model user` to see the association and any `delegate ... to: :account`, then `rails-kit related user` for the files most likely to use it. `rails-kit model account --referenced-by` lists the associations of all models that point to the same class, also under other names.
 2. Search from the Rails root (adjust the folders to the project). `rg` searches templates (`.erb`, `.haml`, `.jbuilder`) by default, so don't filter to `*.rb`:
 
 ```bash

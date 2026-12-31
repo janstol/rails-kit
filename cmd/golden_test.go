@@ -49,6 +49,9 @@ func TestGolden(t *testing.T) {
 		{name: "model_user_inherited", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}},
 		{name: "model_user_inherited_json", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}, json: true},
 
+		{name: "model_user_referenced_by", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"referenced-by": "true"}},
+		{name: "model_user_referenced_by_json", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"referenced-by": "true"}, json: true},
+
 		{name: "context_user", cmd: contextCmd, args: []string{"user"}},
 		{name: "context_user_json", cmd: contextCmd, args: []string{"user"}, json: true},
 

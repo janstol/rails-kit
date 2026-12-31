@@ -1,0 +1,10 @@
+User (app/models/user.rb)
+========================================
+
+Referenced by:
+  Comment: belongs_to :user (app/models/comment.rb:3), inferred
+  Post: belongs_to :user (app/models/post.rb:2), inferred
+
+Not resolved:
+  Auditable, included by User: has_many :audit_logs (app/models/concerns/auditable.rb:5): no class was found for the name
+

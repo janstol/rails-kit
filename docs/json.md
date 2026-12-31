@@ -98,7 +98,7 @@ When rails-kit could not read part of the source, the command still succeeds wit
 
 By default, warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
-With `model --strict`, `context --strict` and `routes --static --strict`, any `syntax_error`, `unsupported_route` or `unreadable_output` warning causes exit 1 with `check_failed`. This includes warnings from inherited and included files. Missing optional context sections and inference notes alone do not fail the check. With `--check`, differences and parsing warnings share one error. Fatal errors keep their original code.
+With `model --strict`, `context --strict` and `routes --static --strict`, any `syntax_error`, `unsupported_route` or `unreadable_output` warning causes exit 1 with `check_failed`. This includes warnings from inherited and included files, and with `model --referenced-by` from all model files. Missing optional context sections and inference notes alone do not fail the check. With `--check`, differences and parsing warnings share one error. Fatal errors keep their original code.
 
 On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When the error code is `check_failed`, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
 
@@ -140,6 +140,8 @@ Commands report how sure a result is in their own fields. These terms describe w
 | `model` → `association_details[]` | `options` | declared |
 | | `dynamic_options`, `unknown_options` | unresolved |
 | `model --inherited` → `unresolved[]` | `reason` | unresolved |
+| `model --referenced-by` → `referenced_by[]` | `certainty` | declared, inferred or ambiguous, as named |
+| `model --referenced-by` → `unresolved_associations[]` | `certainty: "unresolved"` | unresolved, `reason` says why |
 | `doctor --models` → `findings[]` | `severity: "unresolved"` | ambiguous, unresolved or unsupported, see `code` and `message` |
 | [`warnings`](#warnings) | `unsupported_route`, `unsupported_schema` | unsupported, or understood only partly |
 | | `syntax_error`, `unreadable_output` | The input could not be read fully |
@@ -539,6 +541,45 @@ With `--inherited` there are two more fields, which are always present and `[]` 
 - With `--locations` as well, each `inherited` entry has its own `methods` and `locations`, and `path` has the same value as `rel_path` of that entry
 
 Syntax errors in every file that was read are in `warnings`, also if the file does not define the expected constant.
+
+With `--referenced-by`, `data` has another shape. All four fields are always present, and the arrays are `[]` when empty:
+
+```json
+{
+  "class_name": "User",
+  "rel_path": "app/models/user.rb",
+  "referenced_by": [
+    {
+      "model": "Owned",
+      "certainty": "inferred",
+      "included_by": ["Order"],
+      "kind": "belongs_to",
+      "name": "user",
+      "location": { "path": "app/models/concerns/owned.rb", "start_line": 5, "end_line": 5 },
+      "options": {}
+    }
+  ],
+  "unresolved_associations": [
+    {
+      "model": "Note",
+      "certainty": "unresolved",
+      "reason": "polymorphic",
+      "kind": "belongs_to",
+      "name": "notable",
+      "location": { "path": "app/models/note.rb", "start_line": 2, "end_line": 2 },
+      "options": { "polymorphic": true }
+    }
+  ]
+}
+```
+
+- `referenced_by`: the associations that point to the model, sorted by path, line and `model`. `unresolved_associations` are those for which the source does not tell, see [`model`](commands.md#model)
+- `model`: the class or concern that has the declaration, and `included_by` ([string], only for a concern): the classes for which the entry applies. A concern can have several entries for one declaration if the result differs between classes
+- `certainty`: `declared`, `inferred` or `ambiguous` in `referenced_by`, and `unresolved` in `unresolved_associations`
+- `reason` (only for `ambiguous` and `unresolved`): `polymorphic`, `computed_name`, `computed_option`, `hidden_options` (such as `**opts`), `class_not_found`, `several_classes`, `several_sources`, `through_not_followed`, `rejected_alias` (a constant such as `Client = User`, which Rails accepts only as `::Client`), `dynamic_constant` (a constant with a value that can't be followed) or `not_included` (a concern that no class includes)
+- The other fields are those of `association_details`. `name` is `""` if it is computed
+
+For an alias such as `Client = User`, `class_name` and `rel_path` are those of `User`. A module, or a constant with a value that is not a class in the project, is an `invalid_argument` error.
 
 ### `context`
 

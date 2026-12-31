@@ -43,6 +43,7 @@ func TestJSONContractInvariants(t *testing.T) {
 		{name: "model", cmd: modelCmd, args: []string{"user"}},
 		{name: "model_locations", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
 		{name: "model_inherited", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"inherited": "true"}},
+		{name: "model_referenced_by", cmd: modelCmd, args: []string{"user"}, flags: map[string]string{"referenced-by": "true"}},
 		{name: "related", cmd: relatedCmd, args: []string{"user"}},
 		{name: "context", cmd: contextCmd, args: []string{"user"}},
 		{name: "locales_list", cmd: localesCmd},

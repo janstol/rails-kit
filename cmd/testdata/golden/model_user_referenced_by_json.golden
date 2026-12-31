@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "command": "model",
+  "data": {
+    "class_name": "User",
+    "rel_path": "app/models/user.rb",
+    "referenced_by": [
+      {
+        "model": "Comment",
+        "certainty": "inferred",
+        "kind": "belongs_to",
+        "name": "user",
+        "location": {
+          "path": "app/models/comment.rb",
+          "start_line": 3,
+          "end_line": 3
+        },
+        "options": {}
+      },
+      {
+        "model": "Post",
+        "certainty": "inferred",
+        "kind": "belongs_to",
+        "name": "user",
+        "location": {
+          "path": "app/models/post.rb",
+          "start_line": 2,
+          "end_line": 2
+        },
+        "options": {}
+      }
+    ],
+    "unresolved_associations": [
+      {
+        "model": "Auditable",
+        "certainty": "unresolved",
+        "reason": "class_not_found",
+        "included_by": [
+          "User"
+        ],
+        "kind": "has_many",
+        "name": "audit_logs",
+        "location": {
+          "path": "app/models/concerns/auditable.rb",
+          "start_line": 5,
+          "end_line": 5
+        },
+        "options": {}
+      }
+    ]
+  }
+}

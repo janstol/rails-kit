@@ -55,6 +55,7 @@ type reference struct {
 	node    parser.Node
 	file    *sourceFile
 	nesting []string // see definition.nesting
+	offset  int      // position of the include call, only set by includes
 }
 
 func newConstants(railsRoot string, cfg config.Config) (*constants, error) {

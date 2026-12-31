@@ -569,7 +569,14 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	if !ok {
 		return
 	}
-	options := displayedOptions(args[1:])
+	entry := w.associationEntry(call.Name, ":"+assocName, args[1:])
+	w.add(&w.summary.Assocs, &w.summary.Locations.Assocs, entry, call)
+	w.summary.AssocDetails = append(w.summary.AssocDetails, w.association(call, assocName, args[1:]))
+}
+
+// associationEntry returns the text for an association with the options that matter most. The args are those after the name.
+func (w *modelWalker) associationEntry(macro, name string, args []parser.Node) string {
+	options := displayedOptions(args)
 	var opts []string
 	if value := w.optionValue(options["through"]); value != "" {
 		opts = append(opts, "through: "+value)
@@ -592,12 +599,7 @@ func (w *modelWalker) handleAssociation(call *parser.CallNode, args []parser.Nod
 	if value := w.optionValue(options["source"]); value != "" {
 		opts = append(opts, "source: "+value)
 	}
-	entry := call.Name + " :" + assocName
-	if len(opts) > 0 {
-		entry += ", " + strings.Join(opts, ", ")
-	}
-	w.add(&w.summary.Assocs, &w.summary.Locations.Assocs, entry, call)
-	w.summary.AssocDetails = append(w.summary.AssocDetails, w.association(call, assocName, args[1:]))
+	return strings.Join(append([]string{macro + " " + name}, opts...), ", ")
 }
 
 // displayedOptions returns the options that an entry in Summary.Assocs is made from, by name. It doesn't look inside parentheses as associationOptions does, so that existing entries stay the same.

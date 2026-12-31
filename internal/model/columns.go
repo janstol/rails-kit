@@ -378,23 +378,20 @@ func (w *modelWalker) columnDeclarations(nodes []parser.Node, indirect map[*pars
 }
 
 func (w *modelWalker) belongsToDeclaration(call *parser.CallNode) ColumnDeclaration {
-	args := prism.ArgNodes(call)
-	if len(args) == 0 {
+	declaration, ok := w.associationDeclaration(call)
+	if !ok {
 		return ColumnDeclaration{Unknown: "it has no name"}
 	}
-	name, ok := literalName(args[0])
-	if !ok {
+	if declaration.Name == "" {
 		return ColumnDeclaration{Unknown: "its name is computed"}
 	}
-	association := w.association(call, name, args[1:])
-	d := ColumnDeclaration{Name: name, Association: &association, ForeignType: name + "_type"}
-	options, unknown := associationOptions(w.src, args[1:])
-	if unknown {
+	d := ColumnDeclaration{Name: declaration.Name, Association: &declaration.Association, ForeignType: declaration.Name + "_type"}
+	if declaration.UnknownOptions {
 		d.Unknown = "it has options that are not visible in the source"
-	} else if _, ok := options["query_constraints"]; ok {
+	} else if _, ok := declaration.raw["query_constraints"]; ok {
 		d.Unknown = "it uses query_constraints"
 	}
-	if node, ok := options["foreign_type"]; ok {
+	if node, ok := declaration.raw["foreign_type"]; ok {
 		d.ForeignType, _ = literalName(node)
 	}
 	return d

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 var (
 	modelLocations bool
 	modelInherited bool
+	modelIncoming  bool
 )
 
 type modelJSON struct {
@@ -54,6 +56,14 @@ type unresolvedJSON struct {
 	Name         string           `json:"name"`
 	ReferencedBy string           `json:"referenced_by"`
 	Reason       model.Reason     `json:"reason"`
+}
+
+// modelReferencesJSON is the output with --referenced-by.
+type modelReferencesJSON struct {
+	ClassName    string                       `json:"class_name"`
+	RelPath      string                       `json:"rel_path"`
+	ReferencedBy []model.AssociationReference `json:"referenced_by"`
+	Unresolved   []model.AssociationReference `json:"unresolved_associations"`
 }
 
 func trimEntries(entries []string) []string {
@@ -100,13 +110,37 @@ func runModelInherited(cmd *cobra.Command, root string, cfg config.Config, model
 	if err != nil {
 		return fmt.Errorf("parsing model: %w", err)
 	}
-	var warnings []jsonWarning
-	for _, file := range result.Files {
-		warnings = append(warnings, syntaxWarnings(root, file.Path, file.ParseErrors)...)
-	}
-	return printReport(cmd, warnings, "",
+	return printReport(cmd, fileWarnings(root, result.Files), "",
 		func() inheritedModelJSON { return newInheritedModelJSON(result) },
 		func() string { return model.FormatInherited(result, modelLocations, stdoutStyler()) })
+}
+
+func runModelReferences(cmd *cobra.Command, root string, cfg config.Config, modelPath string) error {
+	result, err := model.ParseReferences(modelPath, root, cfg)
+	if errors.Is(err, model.ErrNotClass) {
+		return coded(codeInvalidArgument, err)
+	}
+	if err != nil {
+		return fmt.Errorf("finding references: %w", err)
+	}
+	return printReport(cmd, fileWarnings(root, result.Files), "",
+		func() modelReferencesJSON {
+			return modelReferencesJSON{
+				ClassName:    result.ClassName,
+				RelPath:      result.RelPath,
+				ReferencedBy: append([]model.AssociationReference{}, result.ReferencedBy...),
+				Unresolved:   append([]model.AssociationReference{}, result.Unresolved...),
+			}
+		},
+		func() string { return model.FormatReferences(result, stdoutStyler()) })
+}
+
+func fileWarnings(root string, files []model.File) []jsonWarning {
+	var warnings []jsonWarning
+	for _, file := range files {
+		warnings = append(warnings, syntaxWarnings(root, file.Path, file.ParseErrors)...)
+	}
+	return warnings
 }
 
 func newInheritedModelJSON(result *model.Inherited) inheritedModelJSON {
@@ -142,9 +176,18 @@ callback targets, use "rails-kit skeleton".
 
 --inherited also shows what the model gets from its parent classes and
 included concerns, one block per class or module, and lists those that are not
-in the project, such as a parent from a gem.`,
+in the project, such as a parent from a gem.
+
+--referenced-by lists the associations of other models that point to this one,
+with their file and line, instead of the summary. It reads all model files.
+Associations whose target can't be read from the source, such as polymorphic
+ones, are listed separately. It can't be combined with --inherited or
+--locations.`,
 	ValidArgsFunction: completeModelNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if modelIncoming && (modelInherited || modelLocations) {
+			return coded(codeInvalidArgument, errors.New("--referenced-by cannot be combined with --inherited or --locations"))
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -155,6 +198,9 @@ in the project, such as a parent from a gem.`,
 			return coded(codeNotFound, fmt.Errorf("resolving model: %w", err))
 		}
 
+		if modelIncoming {
+			return runModelReferences(cmd, root, cfg, modelPath)
+		}
 		if modelInherited {
 			return runModelInherited(cmd, root, cfg, modelPath)
 		}
@@ -177,10 +223,12 @@ in the project, such as a parent from a gem.`,
 
 func init() {
 	registerCommand(rootCmd, modelCmd, oneArg, commandSpec{
+		flags:    map[string]flagRules{"referenced-by": {Conflicts: []string{"inherited", "locations"}}},
 		failures: []reportFailure{{Flag: "strict", Reason: "syntax_error", Code: codeCheckFailed}},
 		effects:  prismEffects(nil),
 	})
-	modelCmd.Flags().Bool("strict", false, "Exit 1 after reporting syntax warnings, including those from --inherited")
+	modelCmd.Flags().Bool("strict", false, "Exit 1 after reporting syntax warnings, including those from --inherited and --referenced-by")
 	modelCmd.Flags().BoolVar(&modelLocations, "locations", false, "Show line numbers and list methods")
 	modelCmd.Flags().BoolVar(&modelInherited, "inherited", false, "Include declarations from parent classes and concerns")
+	modelCmd.Flags().BoolVar(&modelIncoming, "referenced-by", false, "List associations in the project that point to this model")
 }

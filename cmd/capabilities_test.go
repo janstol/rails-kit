@@ -313,7 +313,7 @@ func TestCapabilitiesValidation(t *testing.T) {
 		"gem --why", "doctor --models=false Order", "doctor --models Order", "doctor --models Order Order",
 		"context --diff=", "context --staged Order", "context --diff=HEAD Order", "context --diff=HEAD --staged",
 		"context", "context Order Order", "context Order --only=model,schema", "context Order --only=model,bad", "context Order --only=",
-		"model", "model Order", "model Broken --strict", "context Broken --strict", "skeleton", "skeleton Order", "version extra", "version --color=bad",
+		"model", "model Order", "model Broken --strict", "model Order --referenced-by", "model Order --referenced-by --inherited", "model Order --referenced-by --locations", "model Order --referenced-by --inherited=false", "context Broken --strict", "skeleton", "skeleton Order", "version extra", "version --color=bad",
 	} {
 		t.Run(line, func(t *testing.T) {
 			words := strings.Fields(line)
@@ -339,7 +339,7 @@ func TestCapabilitiesValidation(t *testing.T) {
 			case "context":
 				out, stderr, code = runContext(t, root, args...)
 			default:
-				t.Cleanup(func() { gemWhy = false })
+				t.Cleanup(func() { gemWhy, modelInherited, modelLocations, modelIncoming = false, false, false, false })
 				out, stderr, code = runTopLevelForTest(t, append([]string{name, "--root", root}, args...))
 			}
 			if !accepted {

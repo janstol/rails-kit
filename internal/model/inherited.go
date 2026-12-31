@@ -216,7 +216,7 @@ func includes(c constant) []reference {
 			}
 			for _, arg := range prism.ArgNodes(call) {
 				if presentArgument(arg) {
-					refs = append(refs, reference{node: arg, file: c.file, nesting: nesting})
+					refs = append(refs, reference{node: arg, file: c.file, nesting: nesting, offset: call.Location.StartOffset})
 				}
 			}
 		}

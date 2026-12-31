@@ -8,7 +8,7 @@ import (
 
 // WriteFile writes content to path, creating parent directories as needed,
 // and fails the test on any error.
-func WriteFile(t *testing.T, path, content string) {
+func WriteFile(t testing.TB, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)

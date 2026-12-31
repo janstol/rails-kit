@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `model --referenced-by` lists the associations in the project that point to a model, with their file and line. It follows `class_name`, namespaces, concerns, `through` and `as:`, marks inferred and ambiguous results, and lists associations whose target the source does not tell separately.
 - `context --json` lists the possible models in `candidates` of an `unavailable` entry when several fit the target. They used to be only in the text of `reason`.
 - `related --json` has `match` and `inferred` for each category, like `context --json`, so files that only contain the model's name can be told apart from exact matches.
 - `model --json` and `context --json` have `table_name_dynamic: true` when a model sets a table name that can't be read without running Ruby. It used to look the same as a model that does not set one.

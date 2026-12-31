@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -123,6 +124,47 @@ func (w *modelWalker) association(call *parser.CallNode, name string, args []par
 		}
 	}
 	return a
+}
+
+// associationDeclaration is an association call in any form, also one with a computed name.
+type associationDeclaration struct {
+	Association                        // the name is empty if it is computed
+	raw         map[string]parser.Node // all visible options, also those that Association leaves out
+	args        []parser.Node          // those after the name
+}
+
+// overridable reports whether options that are not visible in the source follow the given option, so that they can replace it, as in `class_name: "User", **opts`.
+func (d associationDeclaration) overridable(option string) bool {
+	for _, arg := range slices.Backward(d.args) {
+		elements, isHash := hashElements(withoutParentheses(arg))
+		if !isHash {
+			return true
+		}
+		for _, element := range slices.Backward(elements) {
+			assoc, ok := element.(*parser.AssocNode)
+			if !ok {
+				return true
+			}
+			switch key, ok := prism.SymbolValue(withoutParentheses(assoc.Key)); {
+			case !ok:
+				return true
+			case key == option:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// associationDeclaration reads an association call. It is not ok if the call has no arguments.
+func (w *modelWalker) associationDeclaration(call *parser.CallNode) (associationDeclaration, bool) {
+	args := prism.ArgNodes(call)
+	if len(args) == 0 || !presentArgument(args[0]) {
+		return associationDeclaration{}, false
+	}
+	name, _ := literalName(args[0])
+	raw, _ := associationOptions(w.src, args[1:])
+	return associationDeclaration{Association: w.association(call, name, args[1:]), raw: raw, args: args[1:]}, true
 }
 
 // literalValue returns the value of a literal that has an equivalent in JSON. A symbol becomes a string. An array or a hash counts only if everything in it does.
