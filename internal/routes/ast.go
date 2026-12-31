@@ -928,7 +928,6 @@ func (p *staticParser) handleRoot(routesPath string, src []byte, call *parser.Ca
 	if toNode := parseVerbOptionsAST(src, assocs, &declaration); targetNode == nil {
 		targetNode = toNode
 	}
-	declaration.hasConstraints = false // not modeled for root
 	if viaNode := assocValue(assocs, "via"); viaNode != nil {
 		verb, err := parseViaAST(call.Name, viaNode)
 		if err != nil {
@@ -1260,9 +1259,16 @@ func parseVerbOptionsAST(src []byte, assocs []*parser.AssocNode, declaration *ve
 		case "on":
 			declaration.on = scalar(src, a.Value)
 		case "constraints":
-			declaration.constraints, declaration.hasConstraints, declaration.constraintGap = parsePathConstraintsAST(src, a.Value)
+			declaration.constraints, declaration.constraintGap = parsePathConstraintsAST(src, a.Value)
 		case "via":
 			// handled for match and root; ignored for other verbs
+		case "path", "defaults", "anchor", "internal":
+			// Rails never uses these as constraints, even if the path has such a parameter.
+		default:
+			if isConstraintKey(key) && mayBeRegexp(a.Value) {
+				value, _ := constraintRegexp(src, a.Value)
+				declaration.directConstraints = append(declaration.directConstraints, pathConstraint{key: key, value: value})
+			}
 		}
 	}
 	return toNode
@@ -1445,19 +1451,18 @@ func viaScalarName(n parser.Node) (string, bool) {
 }
 
 // parsePathConstraintsAST extracts static path constraints from a constraints
-// option value, returning (constraints, hasConstraints, gap).
-func parsePathConstraintsAST(src []byte, n parser.Node) ([]pathConstraint, bool, bool) {
+// option value. Constraints with an unreadable value have none, and gap reports
+// everything else that is not modeled.
+func parsePathConstraintsAST(src []byte, n parser.Node) (constraints []pathConstraint, gap bool) {
 	hash, ok := n.(*parser.HashNode)
 	if !ok {
 		// constraints: <CallNode|Lambda|...> -> not a hash; gap, not modeled.
-		return nil, true, true
+		return nil, true
 	}
 	if hash.ClosingLoc.Length == 0 {
 		// Unterminated constraint hash.
-		return nil, true, true
+		return nil, true
 	}
-	var constraints []pathConstraint
-	gap := false
 	for _, e := range hash.Elements {
 		assoc, ok := e.(*parser.AssocNode)
 		if !ok {
@@ -1469,17 +1474,24 @@ func parsePathConstraintsAST(src []byte, n parser.Node) ([]pathConstraint, bool,
 			gap = true
 			continue
 		}
-		value, static := constraintRegexp(src, assoc.Value)
-		if !static {
-			gap = true
-			continue
-		}
+		value, _ := constraintRegexp(src, assoc.Value)
 		constraints = append(constraints, pathConstraint{key: key, value: value})
 	}
 	if len(constraints) == 0 {
 		gap = true
 	}
-	return constraints, true, gap
+	return constraints, gap
+}
+
+// mayBeRegexp reports whether the value of a route option can be a regular expression. Rails uses all other values as defaults.
+func mayBeRegexp(n parser.Node) bool {
+	switch n.(type) {
+	case *parser.StringNode, *parser.InterpolatedStringNode, *parser.SymbolNode, *parser.InterpolatedSymbolNode,
+		*parser.IntegerNode, *parser.FloatNode, *parser.TrueNode, *parser.FalseNode, *parser.NilNode,
+		*parser.ArrayNode, *parser.HashNode, *parser.RangeNode, *parser.LambdaNode:
+		return false
+	}
+	return true
 }
 
 // constraintRegexp returns the source slice of a static regular expression

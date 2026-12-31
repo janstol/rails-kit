@@ -63,9 +63,16 @@ func compareReference(t *testing.T, name string, wantRails, wantStatic int) (rou
 }
 
 func TestRailsReferenceRoutes(t *testing.T) {
-	diff, warnings := compareReference(t, "routes", 7, 7)
+	diff, warnings := compareReference(t, "routes", 8, 8)
 	if !diff.Empty() || len(warnings) > 0 {
 		t.Fatalf("comparison: %+v, warnings: %+v", diff, warnings)
+	}
+	// Compare ignores constraints.
+	static, rails := referenceEntries(t, "routes")
+	for _, rows := range [][]routes.RouteEntry{static.Entries, rails} {
+		if !slices.ContainsFunc(rows, func(r routes.RouteEntry) bool { return r.ControllerAction == `issues#show {number: /\d+/}` }) {
+			t.Errorf("direct constraint missing in %+v", rows)
+		}
 	}
 }
 

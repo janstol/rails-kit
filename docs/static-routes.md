@@ -23,7 +23,7 @@ The parser models:
 - recursive `draw` files and static block-defined route concerns
 - literal redirects with optional numeric status codes
 - constant and constant-qualified zero-argument mount points
-- inline regular-expression constraints for named path parameters
+- inline regular expressions for path parameters, also globs such as `*path`, in `constraints: { id: /\d+/ }` or directly as `id: /\d+/`, on verb routes, `match` and `root`. They follow the target, such as `users#show {id: /\d+/}`
 - single-declaration inline blocks of `namespace`, `member` and `collection`, and comma-continued verb declarations
 
 Helper names follow Rails:
@@ -119,6 +119,7 @@ Static output is an approximation, not a replacement for `rails routes`. The par
 - receiver calls with arguments
 - dynamic, callable, block, or option-hash redirects
 - request, object, block, resource-level, and other unsupported constraints
+- constraints with a constant or computed value, such as `id: UUID_REGEX` or `id: /#{pattern}/`, and constraints on `format`. The routes are shown with a warning
 
 Conditional mounts are retained with warnings because conditions are not evaluated. By default, unsupported or partially modeled DSL emits source-specific warnings on stderr while successfully parsed routes remain on stdout, including in JSON mode. Invalid, unreadable, unsafe, cyclic, or missing drawn files and concerns also produce warnings, and so do Ruby syntax errors, which can hide all routes after them.
 

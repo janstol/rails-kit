@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `routes --static` shows constraints given directly, such as `get "/a/:id", id: /\d+/`, and constraints of `root`. They used to be dropped without a warning. Those it cannot read, such as `id: UUID_REGEX` or `root "a#b", constraints: { subdomain: "x" }`, now cause a warning, so `--strict` can fail where it passed before. Constraints on glob parameters such as `*path` and on parameters in the middle of a segment are shown too, instead of causing a warning.
 - `skeleton` now shows visibility changes made by name, including literal arrays, and recognizes `private_class_method` and `public_class_method`. A bare `private` no longer marks `def self.foo` private. Inline definitions such as `private def foo` move from `calls` to `methods` in JSON and appear without their bodies in both output formats.
 - `controllers` and `context` now exclude actions made private or protected with literal arrays such as `private %i[one two]`. The same fix applies to `model --locations`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters` and `validators`. These readers also recognize splatted literal arrays and methods made public again.
 - `doctor --models` ignores `belongs_to` and `enum` calls inside ordinary methods. A later call inside a method could hide a missing foreign key by replacing the class declaration.

@@ -37,7 +37,7 @@ Review the diff, repeat the generator command and confirm the second run leaves 
 
 ## What the tests compare
 
-The supported case has seven verb/path endpoints, counting GET and POST separately for search. The tests check counts before deduplication, then compare normalized paths, verbs, targets and helper names. The [static route comparison limits](../../docs/static-routes.md#comparing-with-rails) apply, including route order, constraints, defaults and format options.
+The supported case has eight verb/path endpoints, counting GET and POST separately for search. One has a direct constraint, whose text is checked separately. The tests check counts before deduplication, then compare normalized paths, verbs, targets and helper names. The [static route comparison limits](../../docs/static-routes.md#comparing-with-rails) apply, including route order, constraints, defaults and format options.
 
 In `limited.rb`, Rails evaluates a local variable passed to `only:` and emits just the index route. The static parser warns and expands all eight endpoints. The hand-reviewed `limited.expected` records the warning and seven extra verb, path, target and helper combinations. The generator never writes it. If this behavior changes, inspect the difference and move the case to strict comparison when support is complete.
 

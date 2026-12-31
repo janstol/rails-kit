@@ -434,3 +434,12 @@ func TestRoutesCheckOtherBranch(t *testing.T) {
 		t.Errorf("exit = %d, comparison = %+v", exitCode, data)
 	}
 }
+
+func TestRoutesCheckDirectConstraint(t *testing.T) {
+	root := writeWarningsRoot(t, map[string]string{"config/routes.rb": "Rails.application.routes.draw do\n  get \"/a/:id\", id: /\\d+/, to: \"a#show\"\nend\n"})
+	testutil.WriteFakeBundle(t, fakeBundleDir(t), checkHeader+"             GET  /a/:id(.:format)       a#show {id: /\\d+/}\n")
+	stdout, stderr, exitCode := runRoutesTopLevel(t, root, "--static", "--check")
+	if exitCode != 0 || !strings.Contains(stdout, "Static routes match Rails (1 route") {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q", exitCode, stdout, stderr)
+	}
+}

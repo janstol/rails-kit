@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/danielgatis/go-ruby-prism/parser"
@@ -68,28 +69,29 @@ type resourceOptions struct {
 }
 
 type verbDeclaration struct {
-	verb            string
-	routePath       string
-	symbolic        bool
-	target          string
-	redirect        *redirectDeclaration
-	controller      string
-	action          string
-	helper          string // from `as:`, empty for `as: nil`
-	hasHelper       bool
-	dynamicHelper   bool // helper is the source text of a value that is not a literal
-	dynamicPath     bool
-	on              string
-	constraints     []pathConstraint
-	hasConstraints  bool
-	constraintGap   bool
-	dynamic         bool
-	dynamicRedirect bool
+	verb          string
+	routePath     string
+	symbolic      bool
+	target        string
+	redirect      *redirectDeclaration
+	controller    string
+	action        string
+	helper        string // from `as:`, empty for `as: nil`
+	hasHelper     bool
+	dynamicHelper bool // helper is the source text of a value that is not a literal
+	dynamicPath   bool
+	on            string
+	// directConstraints are options such as `id: /\d+/`. Only the final path tells which of them are parameters.
+	directConstraints []pathConstraint
+	constraints       []pathConstraint
+	constraintGap     bool
+	dynamic           bool
+	dynamicRedirect   bool
 }
 
 type pathConstraint struct {
 	key   string
-	value string
+	value string // empty if the value cannot be read
 }
 
 type redirectDeclaration struct {
@@ -338,18 +340,15 @@ func underscoreMountTarget(target string) string {
 	target = strings.ReplaceAll(target, "-", "_")
 	return strings.ReplaceAll(strings.ToLower(target), "/", "_")
 }
+
+// isConstraintKey reports whether key can be the name of a path parameter, which may start with a digit.
 func isConstraintKey(key string) bool {
 	for position := range len(key) {
-		char := key[position]
-		validStart := (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char == '_'
-		if position == 0 && !validStart {
-			return false
-		}
-		if position > 0 && !isRouteWordByte(char) {
+		if !isRouteWordByte(key[position]) {
 			return false
 		}
 	}
-	return true
+	return key != ""
 }
 
 func isStaticConstraintRegexp(value string) bool {
@@ -436,18 +435,40 @@ func resolveVerbDeclaration(declaration verbDeclaration, frame routeFrame) (Rout
 	}, constraintWarning, nil
 }
 
+// resolvePathConstraints returns the text of the constraints on parameters of routePath and a warning if some are missing in it.
 func resolvePathConstraints(declaration verbDeclaration, routePath string) (string, string) {
-	if !declaration.hasConstraints {
-		return "", ""
-	}
-	var modeled []string
 	gap := declaration.constraintGap
+	var merged []pathConstraint
+	for _, constraint := range declaration.directConstraints {
+		if routeHasParameter(routePath, constraint.key) {
+			merged = append(merged, constraint)
+		} else if constraint.key == "format" {
+			gap = true // Rails adds this parameter to the path itself.
+		}
+	}
 	for _, constraint := range declaration.constraints {
 		if !routeHasParameter(routePath, constraint.key) {
 			gap = true
 			continue
 		}
-		modeled = append(modeled, constraint.key+": "+constraint.value)
+		// As in Rails, `constraints:` replaces a direct constraint in its position.
+		if i := slices.IndexFunc(merged, func(c pathConstraint) bool { return c.key == constraint.key }); i >= 0 {
+			merged[i] = constraint
+		} else {
+			merged = append(merged, constraint)
+		}
+	}
+	var modeled []string
+	for _, constraint := range merged {
+		if constraint.value == "" {
+			gap = true
+			continue
+		}
+		key := constraint.key
+		if key[0] >= '0' && key[0] <= '9' {
+			key = `"` + key + `"` // as Ruby prints such a symbol
+		}
+		modeled = append(modeled, key+": "+constraint.value)
 	}
 
 	suffix := ""
@@ -464,21 +485,29 @@ func resolvePathConstraints(declaration verbDeclaration, routePath string) (stri
 	}
 }
 
+// routeHasParameter reports whether routePath has the parameter `:key` or `*key`. It splits the path like Scanner in Action Dispatch: a colon always ends literal text, but an asterisk inside of it, as in `file*rest`, belongs to the text.
 func routeHasParameter(routePath, key string) bool {
-	needle := ":" + key
-	for start := 0; start < len(routePath); {
-		position := strings.Index(routePath[start:], needle)
-		if position < 0 {
-			return false
+	const tokens = "./()|:*"
+	for position := 0; position < len(routePath); {
+		char := routePath[position]
+		position++
+		switch {
+		case char == ':' && position < len(routePath) && strings.IndexByte(tokens, routePath[position]) >= 0:
+			// A colon before another token, such as the first one in `::id`, is text.
+		case char == ':' || char == '*':
+			start := position
+			for position < len(routePath) && isRouteWordByte(routePath[position]) {
+				position++
+			}
+			if routePath[start:position] == key {
+				return true
+			}
+		case strings.IndexByte("./()", char) < 0:
+			// Rails escapes characters such as `|` and `\` before it splits the path, so they are text too.
+			for position < len(routePath) && strings.IndexByte("./():", routePath[position]) < 0 {
+				position++
+			}
 		}
-		position += start
-		beforeOK := position == 0 || routePath[position-1] == '/' || routePath[position-1] == '('
-		end := position + len(needle)
-		afterOK := end == len(routePath) || !isRouteWordByte(routePath[end])
-		if beforeOK && afterOK {
-			return true
-		}
-		start = position + len(needle)
 	}
 	return false
 }

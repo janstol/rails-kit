@@ -1469,6 +1469,146 @@ end
 	}
 }
 
+const (
+	constraintsPartial = "route constraints are only partially modeled"
+	constraintsMissing = "route constraints are not modeled"
+)
+
+// checkConstraints parses one declaration and compares the target of its only route and its only warning, if any.
+func checkConstraints(t *testing.T, declaration, wantTarget, wantWarning string) {
+	t.Helper()
+	path := writeRoutesFile(t, "Rails.application.routes.draw do\n"+declaration+"\nend\n")
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.SyntaxErrors) != 0 || len(result.Entries) != 1 || result.Entries[0].ControllerAction != wantTarget {
+		t.Errorf("result %+v, want target %q", result, wantTarget)
+	}
+	var warnings []string
+	for _, warning := range result.Warnings {
+		warnings = append(warnings, warning.Message)
+	}
+	if got := strings.Join(warnings, "; "); got != wantWarning {
+		t.Errorf("warnings %q, want %q", got, wantWarning)
+	}
+}
+
+// The targets without a warning are those of Rails 8.1.4.1, except that Rails also shows defaults.
+func TestParseStatic_DirectConstraints(t *testing.T) {
+	tests := []struct{ name, declaration, target, warning string }{
+		{"get", `get "/a/:id", id: /\d+/, to: "a#show"`, `a#show {id: /\d+/}`, ""},
+		{"hash rocket", `get "/a/:id" => "a#show", :id => /\d+/`, `a#show {id: /\d+/}`, ""},
+		{"match", `match "/a/:id", id: /\d+/, to: "a#show", via: [:get, :post]`, `a#show {id: /\d+/}`, ""},
+		{"redirect", `get "/a/:id", id: /\d+/, to: redirect("/x")`, `redirect(301, /x) {id: /\d+/}`, ""},
+		{"member route", "resources :users, only: [] do\nget :preview, on: :member, id: /\\d+/\nend", `users#preview {id: /\d+/}`, ""},
+		{"two parameters", `get "/a/:slug/:id", slug: /x/, id: /1/, to: "a#show"`, `a#show {slug: /x/, id: /1/}`, ""},
+		{"flags", `get "/a/:id", id: /a b/xi, to: "a#show"`, `a#show {id: /a b/xi}`, ""},
+		{"parameter from scope", "scope \":locale\" do\nget \"q\", locale: /de/, to: \"a#q\"\nend", `a#q {locale: /de/}`, ""},
+		{"glob", `get "/a/*rest", rest: /.+/, to: "a#show"`, `a#show {rest: /.+/}`, ""},
+		{"glob in constraints", `get "/a/*rest", constraints: { rest: /.+/ }, to: "a#show"`, `a#show {rest: /.+/}`, ""},
+		{"parameter after a dot", `get "/a/:id.:ext", ext: /js/, to: "a#show"`, `a#show {ext: /js/}`, ""},
+		{"parameter after a dash", `get "/a/x-:id", id: /\d+/, to: "a#show"`, `a#show {id: /\d+/}`, ""},
+		{"glob after a parameter", `get "/a/:id*rest", rest: /r/, to: "a#show"`, `a#show {rest: /r/}`, ""},
+		{"glob after a dot", `get "/a/b.*rest", rest: /r/, to: "a#show"`, `a#show {rest: /r/}`, ""},
+		{"glob after a group", `get "/a/(b)*rest", rest: /r/, to: "a#show"`, `a#show {rest: /r/}`, ""},
+		{"optional glob", `get "/a/(*rest)", rest: /r/, to: "a#show"`, `a#show {rest: /r/}`, ""},
+		{"double asterisk", `get "/a/**rest", rest: /r/, to: "a#show"`, `a#show {rest: /r/}`, ""},
+		{"asterisk in text", `get "/a/file*rest", rest: /r/, to: "a#show"`, `a#show`, ""},
+		{"asterisk after a dash", `get "/a/b-*rest", rest: /r/, to: "a#show"`, `a#show`, ""},
+		{"asterisk after a pipe", `get "/a/b|*rest", rest: /r/, to: "a#show"`, `a#show`, ""},
+		{"two colons", `get "/a/::id", id: /i/, to: "a#show"`, `a#show {id: /i/}`, ""},
+		{"adjacent parameters", `get "/a/:b:id", id: /i/, to: "a#show"`, `a#show {id: /i/}`, ""},
+		{"backslash", `get "/a/\\:id", id: /i/, to: "a#show"`, `a#show {id: /i/}`, ""},
+		{"longer name", `get "/a/:id_x", id: /i/, to: "a#show"`, `a#show`, ""},
+		{"module", `get "/a/:module", module: /m/, to: "a#show"`, `a#show {module: /m/}`, ""},
+		{"module without parameter", `get "/a/:id", module: /m/, to: "a#show"`, `a#show`, ""},
+		{"anchor", `get "/a/:anchor", anchor: /m/, to: "a#show"`, `a#show`, ""},
+		{"leading digit", `get "/a/:1id", :"1id" => /o/, to: "a#show"`, `a#show {"1id": /o/}`, ""},
+		{"leading digit in constraints", `get "/a/:1id", constraints: { "1id": /o/ }, to: "a#show"`, `a#show {"1id": /o/}`, ""},
+		{"with constraints", `get "/a/:slug/:id", slug: /x/, constraints: { id: /1/ }, to: "a#show"`, `a#show {slug: /x/, id: /1/}`, ""},
+		{"constraints win", `get "/a/:id", id: /\d+/, constraints: { id: /[a-z]+/ }, to: "a#show"`, `a#show {id: /[a-z]+/}`, ""},
+		{"constraints win in place", `get "/a/:id/:slug", id: /1/, slug: /2/, constraints: { id: /3/ }, to: "a#show"`, `a#show {id: /3/, slug: /2/}`, ""},
+		{"unreadable constraints win", `get "/a/:id", id: /\d+/, constraints: { id: X }, to: "a#show"`, `a#show`, constraintsMissing},
+		{"with a lambda", `get "/a/:id", id: /\d+/, constraints: ->(r) { true }, to: "a#show"`, `a#show {id: /\d+/}`, constraintsPartial},
+		{"no such parameter", `get "/a/:id", other: /\d+/, i: /1/, to: "a#show"`, `a#show`, ""},
+		{"format", `get "/a/:id", format: /json/, to: "a#show"`, `a#show`, constraintsMissing},
+		{"format in constraints", `get "/a/:id", constraints: { format: /json/ }, to: "a#show"`, `a#show`, constraintsMissing},
+		{"empty key", `get "/a/:id", constraints: { "": /1/ }, to: "a#show"`, `a#show`, constraintsMissing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkConstraints(t, tt.declaration, tt.target, tt.warning) })
+	}
+}
+
+func TestParseStatic_UnreadableDirectConstraints(t *testing.T) {
+	tests := []struct{ options, warning string }{
+		{`id: /#{pattern}/`, constraintsMissing},
+		{`id: UUID_REGEX`, constraintsMissing},
+		{`id: Patterns::UUID`, constraintsMissing},
+		{`id: uuid_pattern`, constraintsMissing},
+		{`format: FORMATS`, constraintsMissing},
+		{`other: /#{pattern}/`, ""},
+		{`other: UUID_REGEX`, ""},
+		{`other: uuid_pattern`, ""},
+		{`id: "5"`, ""},
+		{`id: "#{x}"`, ""},
+		{`id: :five`, ""},
+		{`id: 5`, ""},
+		{`id: true`, ""},
+		{`id: nil`, ""},
+		{`format: true`, ""},
+		{`format: "json"`, ""},
+		{`subdomain: "x"`, ""},
+		{`defaults: DEFAULTS, anchor: ANCHOR`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.options, func(t *testing.T) {
+			checkConstraints(t, `get "/a/:id", to: "a#show", `+tt.options, "a#show", tt.warning)
+		})
+	}
+}
+
+func TestParseStatic_RootConstraints(t *testing.T) {
+	tests := []struct{ name, declaration, target, warning string }{
+		{"plain", `root "a#b"`, "a#b", ""},
+		{"path parameter", "scope \":locale\" do\nroot \"a#b\", constraints: { locale: /en/ }\nend", "a#b {locale: /en/}", ""},
+		{"module", "scope \":module\" do\nroot \"a#b\", module: /m/\nend", "a#b {module: /m/}", ""},
+		{"direct", "scope \":locale\" do\nroot to: \"a#b\", locale: /cs/\nend", "a#b {locale: /cs/}", ""},
+		{"request", `root "a#b", constraints: { subdomain: "x" }`, "a#b", constraintsMissing},
+		{"lambda", `root "a#b", constraints: ->(r) { r.local? }`, "a#b", constraintsMissing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkConstraints(t, tt.declaration, tt.target, tt.warning) })
+	}
+}
+
+func TestParseStatic_DirectConstraintsInConcernsAndDrawnFiles(t *testing.T) {
+	path := writeRoutesFile(t, `
+Rails.application.routes.draw do
+  concern :constrained do
+    get "items/:token", to: "items#show", token: /[a-z]+/
+  end
+  namespace :admin do
+    concerns :constrained
+    draw :extra
+  end
+end
+`)
+	testutil.WriteFile(t, filepath.Join(filepath.Dir(path), "routes", "extra.rb"),
+		`get "reports/:slug", to: "reports#show", slug: /[a-z-]+/`)
+
+	result, err := routes.ParseStaticDetailed(path, pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 2 || len(result.Warnings) != 0 ||
+		result.Entries[0].ControllerAction != "admin/items#show {token: /[a-z]+/}" ||
+		result.Entries[1].ControllerAction != "admin/reports#show {slug: /[a-z-]+/}" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
 func TestParseStatic_DynamicRedirectsWarnAndContinue(t *testing.T) {
 	path := writeRoutesFile(t, `
 Rails.application.routes.draw do

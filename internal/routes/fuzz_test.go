@@ -17,6 +17,7 @@ func FuzzParseStaticDetailed(f *testing.F) {
 	f.Add("concern :recursive do\n concerns :recursive\nend\nconcerns :recursive", "")
 	f.Add(strings.Repeat("namespace :api do\n", 32)+"resources :users\n"+strings.Repeat("end\n", 32), "")
 	f.Add("resources :posts, only: [:index", "")
+	f.Add("get \"/a/:id\", id: /1/, to: \"a#b\", constraints: { \"\": /2/, id: X }", "root \"a#b\", id: /1/")
 	f.Add("if A\n # get :a\nend\nget :b", "")
 	f.Add("if A\n get :a\nelsif B\n get :b\nelse\n draw :extra\nend", "get :a")
 	f.Add("case A\nwhen 1 then get :a\nwhen 2\nelse\n get :b\nend", "")
