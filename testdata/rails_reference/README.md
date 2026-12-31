@@ -24,7 +24,7 @@ The script sets the test environment and UTC, discards `DATABASE_URL`, and uses 
 | `limited.rb` | `limited.txt` | Same formatter after redrawing the routes |
 | `20260101000000_create_library.rb` | `schema.rb` | Active Record schema dumper |
 | Same migration | `schema.json` | Active Record connection metadata, excluding migration bookkeeping |
-| Three nouns in `generate.rb` | `inflections.json` | Active Support English inflector |
+| Nouns in `generate.rb` | `inflections.json` | Active Support English inflector |
 | `variants.lock` | `specs.json` | Bundler lockfile parser |
 | `locales/01_base.yml`, then `locales/02_override.yml` | `translations.json` | I18n simple backend |
 | `models/writer.rb`, `models/book.rb` and the migration above | `models.json` | Active Record reflection |
@@ -39,7 +39,7 @@ In `limited.rb`, Rails evaluates a local variable passed to `only:` and emits ju
 
 The schema comparison checks table and column names, types, nullability, literal string defaults, named indexes in column order and single-column foreign keys as triples of source column, target table and target column. SQLite reports an implicit primary key as `integer`. For these two tables only, the test expects the parser's implicit `id` to be `bigint` because the Ruby dump omits it. The explicit `writer_id` must remain `integer`.
 
-The inflection test pluralizes each lowercase noun and singularizes the reference plural independently. It covers regular `post`, irregular `person` and uncountable `equipment` with default English rules. Custom project rules are outside this comparison.
+The inflection test pluralizes each lowercase noun and singularizes the reference plural independently. It also checks that pluralizing the reference plural again changes nothing. It covers regular `post`, irregular `person` and uncountable `equipment` with default English rules, and compound names such as `visited_person`. `user_information` shows that Rails treats uncountable words as regular at the end of a compound name. Custom project rules are outside this comparison.
 
 Bundler parses the separate sample lockfile without resolving, installing or filtering for the host. Each spec retains its platform suffix when present. An unconstrained requirement (`>= 0`) becomes the empty constraint used by the Go parser. The test checks each spec and the deduplicated dependency union. Only the Linux variant depends on `native`.
 

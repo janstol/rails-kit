@@ -83,6 +83,10 @@ func (p *Pluralizer) Pluralize(word string) string {
 		return lower
 	}
 
+	if prefix, _, plural, ok := p.compound(lower); ok {
+		return prefix + plural
+	}
+
 	// Idempotency check for regular plurals: detect already-plural forms by
 	// trying to reverse the suffix rules and re-pluralizing.
 	if p.seemsAlreadyPlural(lower) {
@@ -106,6 +110,9 @@ func (p *Pluralizer) Singularize(word string) string {
 	if singular, ok := p.singulars[lower]; ok {
 		return singular
 	}
+	if prefix, singular, _, ok := p.compound(lower); ok {
+		return prefix + singular
+	}
 
 	switch {
 	case strings.HasSuffix(lower, "ies") && len(lower) > 3:
@@ -128,6 +135,36 @@ func (p *Pluralizer) Singularize(word string) string {
 	}
 
 	return lower
+}
+
+// compound splits a name such as visited_person before its last word and returns both forms of that word if it is irregular. The name can be singular or plural.
+func (p *Pluralizer) compound(lower string) (prefix, singular, plural string, ok bool) {
+	prefix, last := splitLastWord(lower)
+	if prefix == "" || last == "" {
+		return "", "", "", false
+	}
+	singular = last
+	if plural, ok = p.irregulars[last]; !ok {
+		plural = last
+		if singular, ok = p.singulars[last]; !ok || singular == "" {
+			return "", "", "", false
+		}
+	}
+	// Rails matches uncountable words only as whole names: it uses user_informations. Names ending like these stay unchanged because of its other rules.
+	if singular == plural && !strings.HasSuffix(last, "s") && !strings.HasSuffix(last, "ta") && !strings.HasSuffix(last, "ia") {
+		return "", "", "", false
+	}
+	// Rails has no rule for criterion and uses search_criterions.
+	if _, configured := p.configured[last]; singular == "criterion" && !configured {
+		return "", "", "", false
+	}
+	return prefix, singular, plural, true
+}
+
+// splitLastWord splits name after its last underscore or slash. The prefix is empty if there is none.
+func splitLastWord(name string) (prefix, last string) {
+	start := strings.LastIndexAny(name, "_/") + 1
+	return name[:start], name[start:]
 }
 
 // seemsAlreadyPlural returns true if lower appears to already be in plural form.

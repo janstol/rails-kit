@@ -13,5 +13,65 @@
     "word": "post",
     "plural": "posts",
     "singular": "post"
+  },
+  {
+    "word": "visited_person",
+    "plural": "visited_people",
+    "singular": "visited_person"
+  },
+  {
+    "word": "user_child",
+    "plural": "user_children",
+    "singular": "user_child"
+  },
+  {
+    "word": "field_man",
+    "plural": "field_men",
+    "singular": "field_man"
+  },
+  {
+    "word": "user_woman",
+    "plural": "user_women",
+    "singular": "user_woman"
+  },
+  {
+    "word": "search_index",
+    "plural": "search_indices",
+    "singular": "search_index"
+  },
+  {
+    "word": "risk_matrix",
+    "plural": "risk_matrices",
+    "singular": "risk_matrix"
+  },
+  {
+    "word": "risk_analysis",
+    "plural": "risk_analyses",
+    "singular": "risk_analysis"
+  },
+  {
+    "word": "daily_quiz",
+    "plural": "daily_quizzes",
+    "singular": "daily_quiz"
+  },
+  {
+    "word": "user_datum",
+    "plural": "user_data",
+    "singular": "user_datum"
+  },
+  {
+    "word": "tv_series",
+    "plural": "tv_series",
+    "singular": "tv_series"
+  },
+  {
+    "word": "user_information",
+    "plural": "user_informations",
+    "singular": "user_information"
+  },
+  {
+    "word": "user_equipment",
+    "plural": "user_equipments",
+    "singular": "user_equipment"
   }
 ]

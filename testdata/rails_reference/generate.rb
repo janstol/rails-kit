@@ -10,7 +10,10 @@ require "json"
 require "i18n"
 
 def inflections
-  %w[equipment person post].map do |word|
+  %w[
+    equipment person post
+    visited_person user_child field_man user_woman search_index risk_matrix risk_analysis daily_quiz user_datum tv_series user_information user_equipment
+  ].map do |word|
     plural = ActiveSupport::Inflector.pluralize(word)
     { word: word, plural: plural, singular: ActiveSupport::Inflector.singularize(plural) }
   end

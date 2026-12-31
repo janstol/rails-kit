@@ -74,6 +74,15 @@ func (p *Pluralizer) SingularizeLikeRails(word string) string {
 	if railsUncountables().MatchString(word) {
 		return word
 	}
+	if prefix, last := splitLastWord(word); prefix != "" && last != "" {
+		singular := p.configured[strings.ToLower(last)]
+		if singular != "" && p.irregulars[singular] != singular {
+			if strings.EqualFold(singular, last) {
+				return word
+			}
+			return prefix + singular
+		}
+	}
 	for _, rule := range railsSingularRules() {
 		if rule.pattern.MatchString(word) {
 			return rule.pattern.ReplaceAllString(word, rule.replacement)
@@ -82,7 +91,7 @@ func (p *Pluralizer) SingularizeLikeRails(word string) string {
 	return word
 }
 
-// SingularCandidates returns the possible singular forms of word for looking up files, the preferred one first: the result of Singularize, then the one of Rails if it differs. The result can contain word itself.
+// SingularCandidates returns the possible singular forms of word for looking up files, the preferred one first: the result of Singularize, then the one of Rails if it differs. A compound name with an irregular last word is itself the last candidate, because a model can have a plural name such as UserData. The result can contain word itself.
 func (p *Pluralizer) SingularCandidates(word string) []string {
 	lower := strings.ToLower(word)
 	var candidates []string
@@ -90,6 +99,9 @@ func (p *Pluralizer) SingularCandidates(word string) []string {
 		if singular != "" && !slices.Contains(candidates, singular) {
 			candidates = append(candidates, singular)
 		}
+	}
+	if _, _, _, ok := p.compound(lower); ok && !slices.Contains(candidates, lower) {
+		candidates = append(candidates, lower)
 	}
 	return candidates
 }

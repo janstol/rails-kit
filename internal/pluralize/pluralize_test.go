@@ -94,6 +94,41 @@ func TestPluralizeWithExtras(t *testing.T) {
 	}
 }
 
+func TestPluralizeCompoundPrecedence(t *testing.T) {
+	configured := pluralize.New(map[string]string{
+		"visited_child": "visited_kids", "person": "persons", "cactus": "cacti", "canvas": "canvas", "staff": "staff", "criterion": "criteria", "": "blank",
+	})
+	for _, tt := range []struct {
+		p                *pluralize.Pluralizer
+		singular, plural string
+	}{
+		{pluralize.Default(), "user_media", "user_media"},
+		{pluralize.Default(), "user_metadata", "user_metadata"},
+		{pluralize.Default(), "admin/visited_person", "admin/visited_people"},
+		{pluralize.Default(), "admin/person", "admin/people"},
+		{pluralize.Default(), "search_criterion", "search_criterions"},
+		{pluralize.Default(), "company_staff", "company_staffs"},
+		{configured, "visited_child", "visited_kids"},
+		{configured, "user_child", "user_children"},
+		{configured, "visited_person", "visited_persons"},
+		{configured, "green_cactus", "green_cacti"},
+		{configured, "art_canvas", "art_canvas"},
+		{configured, "company_staff", "company_staffs"},
+		{configured, "search_criterion", "search_criteria"},
+		{configured, "user_blank", "user_blanks"},
+		{configured, "user_", "user_s"},
+	} {
+		for _, in := range []string{tt.singular, tt.plural} {
+			if got := tt.p.Pluralize(in); got != tt.plural {
+				t.Errorf("Pluralize(%q) = %q, want %q", in, got, tt.plural)
+			}
+			if got := tt.p.Singularize(in); got != tt.singular {
+				t.Errorf("Singularize(%q) = %q, want %q", in, got, tt.singular)
+			}
+		}
+	}
+}
+
 func TestSingularize(t *testing.T) {
 	p := pluralize.New(map[string]string{
 		"curriculum": "curricula",
@@ -134,7 +169,7 @@ func TestSingularizeBuiltinWords(t *testing.T) {
 
 // The expected values are from Active Support 8.1.
 func TestSingularizeLikeRails(t *testing.T) {
-	p := pluralize.New(map[string]string{"canvas": "canvases", "campus": "campus"})
+	p := pluralize.New(map[string]string{"canvas": "canvases", "campus": "campus", "cactus": "cacti"})
 	for in, want := range map[string]string{
 		"news": "news", "breaking_news": "breaking_news", "series": "series", "tv_series": "tv_series", "sheep": "sheep", "sea-fish": "sea-fish",
 		"users": "user", "user": "user", "categories": "category", "statuses": "status", "status": "status", "houses": "house", "courses": "course",
@@ -145,6 +180,7 @@ func TestSingularizeLikeRails(t *testing.T) {
 		"UserNews": "UserNews", "SalesPeople": "SalesPerson", "Categories": "Category",
 		// configured
 		"canvases": "canvas", "canvas": "canvas", "Canvas": "Canvas", "campus": "campus",
+		"green_cacti": "green_cactus", "green_cactus": "green_cactus", "Green_Cacti": "Green_cactus", "art_canvases": "art_canvas", "main_campus": "main_campu",
 	} {
 		if got := p.SingularizeLikeRails(in); got != want {
 			t.Errorf("SingularizeLikeRails(%q) = %q, want %q", in, got, want)
@@ -162,6 +198,7 @@ func TestSingularCandidates(t *testing.T) {
 		"courses": {"courses", "course"}, "responses": {"responses", "response"}, "houses": {"hous", "house"}, "cases": {"cas", "case"}, "movies": {"movy", "movie"},
 		"media": {"media", "medium"}, "canvases": {"canvas", "canvase"}, "news": {"new", "news"},
 		"curricula": {"curriculum"}, "campus": {"campus"}, "atlases": {"atlas"},
+		"visited_people": {"visited_person", "visited_people"}, "visited_person": {"visited_person"}, "user_data": {"user_datum", "user_data"},
 		"blank": nil, "": nil,
 	} {
 		if got := p.SingularCandidates(in); !slices.Equal(got, want) {

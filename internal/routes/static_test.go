@@ -2286,6 +2286,27 @@ func TestParseStatic_SingularResourceCustomPlural(t *testing.T) {
 	}
 }
 
+func TestParseStatic_CompoundIrregulars(t *testing.T) {
+	path := writeRoutesFile(t, `Rails.application.routes.draw do
+  resource :visited_person, only: :show
+  resource "admin/visited_person", as: :x, only: :show
+  resources :green_cacti, only: :show
+end
+`)
+	entries, err := routes.ParseStatic(path, pluralize.New(map[string]string{"cactus": "cacti"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Prefix+" "+e.ControllerAction)
+	}
+	want := []string{"visited_person visited_people#show", "x admin/visited_people#show", "green_cactus green_cacti#show"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestParseStaticDetailed_SyntaxErrors(t *testing.T) {
 	path := writeRoutesFile(t, "Rails.application.routes.draw do\n  draw :admin\n  resources :users, only: [:index\nend\n")
 	drawnPath := filepath.Join(filepath.Dir(path), "routes", "admin.rb")

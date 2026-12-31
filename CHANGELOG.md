@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `routes --static`, `context` and `doctor` no longer crash on an `if` or `unless` in a routes file with an empty body or only comments in it.
 - `routes`, `routes --watch` and `routes --static --check` notice edits to route files that keep the file size and modification time, and edits to the target of a symlinked file in `config/routes/`. `routes` used to keep printing the old cached result. After the upgrade, the first `routes` call in each environment boots Rails once to renew the cache.
 - `routes --static` lists the routes of all branches of `if`, `unless`, `case` and `A ? B : C`. Routes in `elsif` and `else` and everything inside `case` used to be left out without a warning. `--check` can therefore report routes of a branch that Rails did not run.
+- `context`, `doctor --models`, `related`, `fixtures` and `routes --static` use the right plural of compound names with an irregular last word, such as `visited_people` for `VisitedPerson`. They used to look for `visited_persons`, so tables, controllers and fixtures were not found. Words in `plurals` in `.rails-kit.yml` now apply to the last word of compound names too.
 
 ## [0.10.0] - 2026-12-31
 

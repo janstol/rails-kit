@@ -47,6 +47,8 @@ plurals:
 
 All fields are optional. Relative paths resolve from the Rails root; absolute paths are supported. For SQL-format projects, set `schema_path: db/structure.sql`, although rails-kit also tries the alternate conventional schema format when the configured file is absent.
 
-Additional `plurals` are merged with the built-in pluralization rules.
+Additional `plurals` are merged with the built-in pluralization rules. An entry also applies to the last word of a compound name: `cactus: cacti` covers `green_cactus`. An entry for the whole name, such as `green_cactus: green_cactuses`, wins.
+
+A word with the same singular and plural applies to compound names only if it ends in `s`, `ta` or `ia`, such as `canvas: canvas`. Others, such as `staff: staff`, cover only the word itself, because Rails uses `company_staffs`. If your app uses another name, add the whole name.
 
 Unknown keys are rejected so configuration typos fail clearly instead of silently using defaults.

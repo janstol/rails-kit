@@ -69,6 +69,14 @@ func TestCollect_Table(t *testing.T) {
 			reason: "other than a plain string",
 		},
 		{
+			name: "irregular last word", models: map[string]string{"visited_person": "class VisitedPerson < ApplicationRecord\nend\n"}, input: "visited_person", tables: []string{"visited_people"},
+			want: modelcontext.Table{Name: "visited_people", Source: modelcontext.SourceClassName},
+		},
+		{
+			name: "irregular last word in a namespace", models: map[string]string{"admin/visited_person": "class Admin::VisitedPerson < ApplicationRecord\nend\n"}, input: "admin/visited_person", tables: []string{"admin_visited_people"},
+			want: modelcontext.Table{Name: "admin_visited_people", Source: modelcontext.SourceClassName},
+		},
+		{
 			name: "namespace prefix", models: map[string]string{"admin/order": "class Admin::Order < ApplicationRecord\nend\n"}, input: "Admin::Order", tables: []string{"admin_orders"},
 			want: modelcontext.Table{Name: "admin_orders", Source: modelcontext.SourceClassName},
 		},

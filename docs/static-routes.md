@@ -37,7 +37,7 @@ A string path with several segments names its own controller, also inside `contr
 
 Multiple `match` methods use combined verbs such as `GET|POST`; `via: :all` and mount entries have an empty verb.
 
-A singular `resource :order` uses the plural controller `orders`, as in Rails. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
+A singular `resource :order` uses the plural controller `orders`, as in Rails. In a compound name, the last word decides: `resource :visited_person` uses `visited_people`. Plurals come from built-in rules and the `plurals` in [`.rails-kit.yml`](configuration.md), not from the app's own inflections. Rails leaves some words ending in "s" unchanged that rails-kit does not, such as `canvas` or `campus`. Add them if you use them, for example `canvas: canvas`.
 
 The singular in helper names and nested parameters, such as `course` and `:course_id`, comes from the same `plurals` and then from the default rules of Rails. Some results look odd but are what Rails uses: `resources :canvases` gives `canvase` unless the app has its own inflection. In that case, add the word to `plurals`, for example `canvas: canvases`.
 
