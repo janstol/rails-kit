@@ -1,0 +1,28 @@
+UserFormer (app/formers/user_former.rb)
+========================================
+
+Constants:
+  DEFAULT_ROLE = "member" (line 4)
+
+Concerns:
+  ActiveModel::Model (line 2)
+
+Attributes:
+  attr_accessor :name, :email (line 6)
+
+Validations:
+  validates :name, presence: true (line 8)
+  validates :email, presence: true, format: { with: /@/ } (line 9)
+  validate :email_not_blacklisted (line 10)
+  with_options if: -> { role == "admin" } (lines 14-17)
+    validates :department, presence: true (line 15)
+    validates :approval_code, presence: true (line 16)
+
+Macros:
+  delegate :to_model, to: :user (line 12)
+
+Methods:
+  save (lines 19-22)
+  apply(current_user) (lines 24-26)
+  build_default (lines 28-30)
+

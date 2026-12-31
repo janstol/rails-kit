@@ -64,6 +64,8 @@ func TestGolden(t *testing.T) {
 		{name: "concerns_list_json", cmd: concernsCmd, json: true},
 		{name: "concerns_searchable", cmd: concernsCmd, args: []string{"model/searchable"}},
 		{name: "concerns_searchable_json", cmd: concernsCmd, args: []string{"model/searchable"}, json: true},
+		{name: "concerns_searchable_locations", cmd: concernsCmd, args: []string{"model/searchable"}, flags: map[string]string{"locations": "true"}},
+		{name: "concerns_searchable_locations_json", cmd: concernsCmd, args: []string{"model/searchable"}, flags: map[string]string{"locations": "true"}, json: true},
 
 		{name: "locales_list", cmd: localesCmd},
 		{name: "locales_list_json", cmd: localesCmd, json: true},
@@ -94,6 +96,8 @@ func TestGolden(t *testing.T) {
 		{name: "controllers_list_json", cmd: controllersCmd, json: true},
 		{name: "controllers_users", cmd: controllersCmd, args: []string{"users"}},
 		{name: "controllers_users_json", cmd: controllersCmd, args: []string{"users"}, json: true},
+		{name: "controllers_users_locations", cmd: controllersCmd, args: []string{"users"}, flags: map[string]string{"locations": "true"}},
+		{name: "controllers_users_locations_json", cmd: controllersCmd, args: []string{"users"}, flags: map[string]string{"locations": "true"}, json: true},
 
 		{name: "mailers_list", cmd: mailersCmd},
 		{name: "mailers_list_json", cmd: mailersCmd, json: true},
@@ -114,6 +118,8 @@ func TestGolden(t *testing.T) {
 		{name: "datagrids_list_json", cmd: datagridsCmd, json: true},
 		{name: "datagrids_example", cmd: datagridsCmd, args: []string{"example"}},
 		{name: "datagrids_example_json", cmd: datagridsCmd, args: []string{"example"}, json: true},
+		{name: "datagrids_example_locations", cmd: datagridsCmd, args: []string{"example"}, flags: map[string]string{"locations": "true"}},
+		{name: "datagrids_example_locations_json", cmd: datagridsCmd, args: []string{"example"}, flags: map[string]string{"locations": "true"}, json: true},
 
 		{name: "helpers_list", cmd: helpersCmd},
 		{name: "helpers_list_json", cmd: helpersCmd, json: true},
@@ -129,6 +135,8 @@ func TestGolden(t *testing.T) {
 		{name: "formers_list_json", cmd: formersCmd, json: true},
 		{name: "formers_user", cmd: formersCmd, args: []string{"user"}},
 		{name: "formers_user_json", cmd: formersCmd, args: []string{"user"}, json: true},
+		{name: "formers_user_locations", cmd: formersCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+		{name: "formers_user_locations_json", cmd: formersCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}, json: true},
 
 		{name: "presenters_list", cmd: presentersCmd},
 		{name: "presenters_list_json", cmd: presentersCmd, json: true},

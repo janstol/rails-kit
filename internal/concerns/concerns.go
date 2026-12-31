@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/janstol/rails-kit/internal/astutil"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/suggest"
 )
 
@@ -21,7 +22,14 @@ type ConcernDetail struct {
 	ClassMethods         []string          `json:"class_methods,omitempty"`
 	HasIncludedBlock     bool              `json:"has_included_block"`
 	HasClassMethodsBlock bool              `json:"has_class_methods_block"`
+	Locations            *Locations        `json:"locations,omitempty"` // set by Parse; nil leaves the lines out of the output
 	ParseErrors          []ParseDiagnostic `json:"-"`
+}
+
+// Locations holds the place of every method in the ConcernDetail list of the same name, in the same order.
+type Locations struct {
+	Methods      []source.Location `json:"methods,omitempty"`
+	ClassMethods []source.Location `json:"class_methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -152,21 +160,29 @@ func Format(d *ConcernDetail) string {
 	fmt.Fprintf(&sb, "Type: %s\n", d.Type)
 	fmt.Fprintf(&sb, "Included block: %s\n", yesNo(d.HasIncludedBlock))
 
-	if len(d.Methods) > 0 {
-		sb.WriteString("\nMethods:\n")
-		for _, m := range d.Methods {
-			fmt.Fprintf(&sb, "  %s\n", m)
-		}
+	var locations Locations
+	if d.Locations != nil {
+		locations = *d.Locations
 	}
-
-	if len(d.ClassMethods) > 0 {
-		sb.WriteString("\nClass methods:\n")
-		for _, m := range d.ClassMethods {
-			fmt.Fprintf(&sb, "  %s\n", m)
-		}
-	}
+	writeMethods(&sb, "Methods", d.Methods, locations.Methods)
+	writeMethods(&sb, "Class methods", d.ClassMethods, locations.ClassMethods)
 
 	return sb.String()
+}
+
+// writeMethods writes one section. locations is either empty or has one element per name.
+func writeMethods(sb *strings.Builder, label string, names []string, locations []source.Location) {
+	if len(names) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\n%s:\n", label)
+	for i, name := range names {
+		sb.WriteString("  " + name)
+		if len(locations) > 0 {
+			sb.WriteString(" (" + locations[i].Lines() + ")")
+		}
+		sb.WriteString("\n")
+	}
 }
 
 func yesNo(b bool) string {

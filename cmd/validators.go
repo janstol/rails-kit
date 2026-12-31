@@ -22,6 +22,8 @@ type validatorsJSON struct {
 	Constants   []string `json:"constants,omitempty"`
 	Macros      []string `json:"macros,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *validators.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var validatorsCmd = &cobra.Command{
@@ -43,9 +45,14 @@ structural summary surfaces and grep doesn't.
 
 The name can be a resource name (phone, admin/access), the full file
 basename (phone_validator), a CamelCase class name (PhoneValidator,
-Admin::AccessValidator), or a file path ending in .rb.`,
+Admin::AccessValidator), or a file path ending in .rb.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeValidatorNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -93,6 +100,7 @@ func runValidatorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := validatorsJSON{
@@ -104,6 +112,7 @@ func runValidatorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 			Constants:   trimEntries(summary.Constants),
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -113,5 +122,6 @@ func runValidatorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 }
 
 func init() {
-	registerCommand(rootCmd, validatorsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(validatorsCmd)
+	registerCommand(rootCmd, validatorsCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

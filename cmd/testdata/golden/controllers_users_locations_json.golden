@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "command": "controllers",
+  "data": {
+    "class_name": "UsersController",
+    "parent_class": "ApplicationController",
+    "rel_path": "app/controllers/users_controller.rb",
+    "filters": [
+      "before_action :authenticate_user!",
+      "before_action :set_user, only: [:show, :edit, :update, :destroy]",
+      "skip_before_action :authenticate_user!, only: [:index], if: :public_action?",
+      "after_action :log_action",
+      "around_action :measure_time"
+    ],
+    "rescue_from": [
+      "rescue_from ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid, with: :handle_not_found",
+      "rescue_from StandardError (block)"
+    ],
+    "helper_methods": [
+      "user_display_name"
+    ],
+    "layout": "\"users\"",
+    "respond_to": [
+      "html",
+      "json"
+    ],
+    "strong_params": [
+      "user_params: params.require(:user).permit(:name, :email, tags: [])"
+    ],
+    "actions": [
+      "index",
+      "show",
+      "create",
+      "update",
+      "destroy"
+    ],
+    "locations": {
+      "filters": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 2,
+          "end_line": 2
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 3,
+          "end_line": 3
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 4,
+          "end_line": 4
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 5,
+          "end_line": 5
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "rescue_from": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 8,
+          "end_line": 8
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 9,
+          "end_line": 11
+        }
+      ],
+      "helper_methods": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 13,
+          "end_line": 13
+        }
+      ],
+      "layout": {
+        "path": "app/controllers/users_controller.rb",
+        "start_line": 15,
+        "end_line": 15
+      },
+      "respond_to": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 17,
+          "end_line": 17
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 17,
+          "end_line": 17
+        }
+      ],
+      "strong_params": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 58,
+          "end_line": 58
+        }
+      ],
+      "actions": [
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 19,
+          "end_line": 21
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 23,
+          "end_line": 24
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 26,
+          "end_line": 33
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 35,
+          "end_line": 37
+        },
+        {
+          "path": "app/controllers/users_controller.rb",
+          "start_line": 39,
+          "end_line": 41
+        }
+      ]
+    }
+  }
+}

@@ -359,7 +359,7 @@ func (w *modelWalker) columnDeclarations(nodes []parser.Node, indirect map[*pars
 		}
 		for _, d := range declarations {
 			d.Macro = call.Name
-			d.Location = prism.Locate(w.path, w.src, call.GetLocation())
+			d.Location = w.recorder.At(call)
 			if d.Unknown == "" {
 				d.Unknown = reason
 			}

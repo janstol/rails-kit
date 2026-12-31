@@ -24,6 +24,8 @@ type datagridsJSON struct {
 	Columns     []string `json:"columns,omitempty"`
 	Macros      []string `json:"macros,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *datagrids.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var datagridsCmd = &cobra.Command{
@@ -48,9 +50,14 @@ class-level calls it does make), just without the datagrid-gem-specific
 structure.
 
 Only the datagrid's own file is parsed -- declarations inherited from a
-superclass are not resolved. See parent_class for where to look next.`,
+superclass are not resolved. See parent_class for where to look next.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeDatagridNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -98,6 +105,7 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := datagridsJSON{
@@ -111,6 +119,7 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 			Columns:     trimEntries(summary.Columns),
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -120,5 +129,6 @@ func runDatagridsDetail(cmd *cobra.Command, root string, cfg config.Config, inpu
 }
 
 func init() {
-	registerCommand(rootCmd, datagridsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(datagridsCmd)
+	registerCommand(rootCmd, datagridsCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

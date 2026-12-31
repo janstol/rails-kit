@@ -23,6 +23,8 @@ type presentersJSON struct {
 	Attributes  []string `json:"attributes,omitempty"`
 	Macros      []string `json:"macros,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *presenters.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var presentersCmd = &cobra.Command{
@@ -43,9 +45,14 @@ says what it wraps, which is the thing you actually want when you open one.
 
 The name can be a resource name (users, admin/reports), the full file
 basename (users_presenter), a CamelCase class name (UserPresenter,
-Admin::ReportPresenter), or a file path ending in .rb.`,
+Admin::ReportPresenter), or a file path ending in .rb.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completePresenterNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -93,6 +100,7 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := presentersJSON{
@@ -105,6 +113,7 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 			Attributes:  trimEntries(summary.Attributes),
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -114,5 +123,6 @@ func runPresentersDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 }
 
 func init() {
-	registerCommand(rootCmd, presentersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(presentersCmd)
+	registerCommand(rootCmd, presentersCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

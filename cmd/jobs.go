@@ -22,6 +22,8 @@ type jobsJSON struct {
 	RetryOn     []string `json:"retry_on,omitempty"`
 	DiscardOn   []string `json:"discard_on,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *jobs.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var jobsCmd = &cobra.Command{
@@ -39,9 +41,14 @@ Admin::ExportJob), or a file path ending in .rb.
 
 Only the job's own file is parsed -- queue, retry, and discard declarations
 inherited from a superclass (ApplicationJob, etc.) are not resolved.
-See parent_class for where to look next.`,
+See parent_class for where to look next.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeJobNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -89,6 +96,7 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := jobsJSON{
@@ -100,6 +108,7 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 			RetryOn:     trimEntries(summary.RetryOn),
 			DiscardOn:   trimEntries(summary.DiscardOn),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -109,5 +118,6 @@ func runJobsDetail(cmd *cobra.Command, root string, cfg config.Config, input str
 }
 
 func init() {
-	registerCommand(rootCmd, jobsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(jobsCmd)
+	registerCommand(rootCmd, jobsCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

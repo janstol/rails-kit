@@ -24,6 +24,8 @@ type formersJSON struct {
 	Validations []string `json:"validations,omitempty"`
 	Macros      []string `json:"macros,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *formers.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var formersCmd = &cobra.Command{
@@ -44,9 +46,14 @@ Validations, indented under its own entry.
 
 The name can be a resource name (users, admin/reports), the full file
 basename (users_former, session_form), a CamelCase class name (UserFormer,
-Admin::ReportFormer), or a file path ending in .rb.`,
+Admin::ReportFormer), or a file path ending in .rb.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeFormerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -94,6 +101,7 @@ func runFormersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := formersJSON{
@@ -107,6 +115,7 @@ func runFormersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 			Validations: trimEntries(summary.Validations),
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -116,5 +125,6 @@ func runFormersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 }
 
 func init() {
-	registerCommand(rootCmd, formersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(formersCmd)
+	registerCommand(rootCmd, formersCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

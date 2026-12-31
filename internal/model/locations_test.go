@@ -190,3 +190,23 @@ Methods:
 		t.Errorf("Format shows locations or methods:\n%s", got)
 	}
 }
+
+func TestParse_HeredocLocations(t *testing.T) {
+	s := parseTempModel(t, "app/models/order.rb", `class Order < ApplicationRecord
+  has_many :items, -> { where(<<~SQL) }
+    total > 1
+  SQL
+  delegate :a, to: :b
+
+  def query = <<~SQL
+    SELECT 1
+  SQL
+end
+`)
+	if got := locationLines(s.Locations); !reflect.DeepEqual(got, []string{"2-4", "5-5", "7-9"}) {
+		t.Errorf("lines = %v", got)
+	}
+	if got := s.AssocDetails[0].Location; got != s.Locations.Assocs[0] {
+		t.Errorf("association detail = %v, want %v", got, s.Locations.Assocs[0])
+	}
+}

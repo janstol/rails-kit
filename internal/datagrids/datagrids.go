@@ -18,6 +18,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -33,7 +34,19 @@ type Summary struct {
 	Columns     []string
 	Macros      []string // catch-all for other class-level calls
 	Methods     []string // public instance + singleton `def self.x`
+	Locations   Locations
 	ParseErrors []ParseDiagnostic
+}
+
+// Locations holds the place of every entry in the Summary field of the same name. A list has one location per entry, in the same order.
+type Locations struct {
+	Concerns []source.Location `json:"concerns,omitempty"`
+	Decorate source.Location   `json:"decorate,omitzero"`
+	Scope    source.Location   `json:"scope,omitzero"`
+	Filters  []source.Location `json:"filters,omitempty"`
+	Columns  []source.Location `json:"columns,omitempty"`
+	Macros   []source.Location `json:"macros,omitempty"`
+	Methods  []source.Location `json:"methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -99,13 +112,13 @@ func Format(s *Summary, st term.Styler) string {
 	return kind.Format(
 		reader.Header{Title: s.ClassName, Parent: s.ParentClass, RelPath: s.RelPath},
 		[]reader.Section{
-			{Label: "Decorate", Value: s.Decorate},
-			{Label: "Scope", Value: s.Scope},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Filters", Entries: s.Filters},
-			{Label: "Columns", Entries: s.Columns},
-			{Label: "Macros", Entries: s.Macros},
-			{Label: "Methods", Entries: s.Methods},
+			{Label: "Decorate", Value: s.Decorate, Location: s.Locations.Decorate},
+			{Label: "Scope", Value: s.Scope, Location: s.Locations.Scope},
+			{Label: "Concerns", Entries: s.Concerns, Locations: s.Locations.Concerns},
+			{Label: "Filters", Entries: s.Filters, Locations: s.Locations.Filters},
+			{Label: "Columns", Entries: s.Columns, Locations: s.Locations.Columns},
+			{Label: "Macros", Entries: s.Macros, Locations: s.Locations.Macros},
+			{Label: "Methods", Entries: s.Methods, Locations: s.Locations.Methods},
 		},
 		st,
 	)

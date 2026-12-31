@@ -107,7 +107,7 @@ func (w *modelWalker) association(call *parser.CallNode, name string, args []par
 	a := Association{
 		Kind:           call.Name,
 		Name:           name,
-		Location:       prism.Locate(w.path, w.src, call.GetLocation()),
+		Location:       w.recorder.At(call),
 		Options:        make(map[string]any),
 		UnknownOptions: unknown,
 		Main:           w.callScope[call] == modelScope,

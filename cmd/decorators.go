@@ -22,6 +22,8 @@ type decoratorsJSON struct {
 	Constants   []string `json:"constants,omitempty"`
 	Macros      []string `json:"macros,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *decorators.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var decoratorsCmd = &cobra.Command{
@@ -43,9 +45,14 @@ just without the Draper-specific accent.
 
 The name can be a resource name (users, admin/reports), the full file
 basename (users_decorator), a CamelCase class name (UserDecorator,
-Admin::ReportDecorator), or a file path ending in .rb.`,
+Admin::ReportDecorator), or a file path ending in .rb.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeDecoratorNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -93,6 +100,7 @@ func runDecoratorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := decoratorsJSON{
@@ -104,6 +112,7 @@ func runDecoratorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 			Constants:   trimEntries(summary.Constants),
 			Macros:      trimEntries(summary.Macros),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -113,5 +122,6 @@ func runDecoratorsDetail(cmd *cobra.Command, root string, cfg config.Config, inp
 }
 
 func init() {
-	registerCommand(rootCmd, decoratorsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(decoratorsCmd)
+	registerCommand(rootCmd, decoratorsCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

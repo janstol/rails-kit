@@ -7,6 +7,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 var skippedConcernPrefixes = []string{
@@ -37,7 +38,7 @@ func Parse(jobPath, railsRoot, jobsPath string) (*Summary, error) {
 		s.ParentClass = prism.Slice(p.Src, class.Superclass.GetLocation())
 	}
 
-	w := jobWalker{src: p.Src, summary: s}
+	w := jobWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(class.Body), astutil.ClassBody{
 		Def:  w.handleDef,
 		Call: w.handleCall,
@@ -46,7 +47,7 @@ func Parse(jobPath, railsRoot, jobsPath string) (*Summary, error) {
 }
 
 type jobWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -56,7 +57,7 @@ type jobWalker struct {
 // was: jobs have no notion of a class-level job method.
 func (w *jobWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if !singleton && def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 	}
 }
 
@@ -67,7 +68,7 @@ func (w *jobWalker) handleCall(call *parser.CallNode) {
 	args := prism.ArgNodes(call)
 	switch call.Name {
 	case "include":
-		w.handleInclude(args)
+		w.handleInclude(call, args)
 	case "queue_as":
 		w.handleQueueAs(call, args)
 	case "retry_on":
@@ -77,44 +78,49 @@ func (w *jobWalker) handleCall(call *parser.CallNode) {
 	}
 }
 
-func (w *jobWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, skippedConcernPrefixes) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *jobWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, skippedConcernPrefixes) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
-// handleQueueAs renders the queue argument: a symbol as `:name`, a string as
-// `"name"`, an explicit nil as `nil`, a bare block (no args) as `(block)`, and
-// anything else as its joined source.
 func (w *jobWalker) handleQueueAs(call *parser.CallNode, args []parser.Node) {
+	if value := queueValue(w.Src, call, args); value != "" {
+		w.summary.Queue = value
+		w.summary.Locations.Queue = w.At(call)
+	}
+}
+
+// queueValue renders the queue argument: a symbol as `:name`, a string as
+// `"name"`, an explicit nil as `nil`, a bare block (no args) as `(block)`, and
+// anything else as its joined source. Returns "" when there is neither an
+// argument nor a block.
+func queueValue(src []byte, call *parser.CallNode, args []parser.Node) string {
 	if len(args) == 0 {
 		if call.Block != nil {
-			w.summary.Queue = "(block)"
+			return "(block)"
 		}
-		return
+		return ""
 	}
 	arg := args[0]
 	if _, ok := arg.(*parser.NilNode); ok {
-		w.summary.Queue = "nil"
-		return
+		return "nil"
 	}
 	if name, ok := prism.SymbolValue(arg); ok {
-		w.summary.Queue = ":" + name
-		return
+		return ":" + name
 	}
 	if name, ok := prism.StringValue(arg); ok {
-		w.summary.Queue = "\"" + name + "\""
-		return
+		return "\"" + name + "\""
 	}
-	w.summary.Queue = astutil.JoinedSource(w.src, arg.GetLocation())
+	return astutil.JoinedSource(src, arg.GetLocation())
 }
 
 func (w *jobWalker) handleRetryOn(call *parser.CallNode, args []parser.Node) {
-	w.handleRetryOrDiscard(call, args, "retry_on", &w.summary.RetryOn)
+	w.handleRetryOrDiscard(call, args, "retry_on", &w.summary.RetryOn, &w.summary.Locations.RetryOn)
 }
 
 func (w *jobWalker) handleDiscardOn(call *parser.CallNode, args []parser.Node) {
-	w.handleRetryOrDiscard(call, args, "discard_on", &w.summary.DiscardOn)
+	w.handleRetryOrDiscard(call, args, "discard_on", &w.summary.DiscardOn, &w.summary.Locations.DiscardOn)
 }
 
 // handleRetryOrDiscard mirrors controllers.handleRescueFrom: it collects the
@@ -123,7 +129,7 @@ func (w *jobWalker) handleDiscardOn(call *parser.CallNode, args []parser.Node) {
 // `with:` (which is exclusive with a block), retry_on/discard_on options
 // configure retry timing while a block supplies the handler, so the two
 // coexist -- a trailing block is noted with ` (block)` regardless of opts.
-func (w *jobWalker) handleRetryOrDiscard(call *parser.CallNode, args []parser.Node, macro string, dest *[]string) {
+func (w *jobWalker) handleRetryOrDiscard(call *parser.CallNode, args []parser.Node, macro string, dest *[]string, locations *[]source.Location) {
 	if len(args) == 0 {
 		return
 	}
@@ -131,10 +137,10 @@ func (w *jobWalker) handleRetryOrDiscard(call *parser.CallNode, args []parser.No
 	var opts []string
 	for _, arg := range args {
 		if assocs := prism.KeywordAssocs(arg); len(assocs) > 0 {
-			opts = append(opts, retryOptions(w.src, assocs)...)
+			opts = append(opts, retryOptions(w.Src, assocs)...)
 			continue
 		}
-		if name := astutil.ConstantName(w.src, arg); name != "" {
+		if name := astutil.ConstantName(w.Src, arg); name != "" {
 			classes = append(classes, name)
 		}
 	}
@@ -148,7 +154,7 @@ func (w *jobWalker) handleRetryOrDiscard(call *parser.CallNode, args []parser.No
 	if call.Block != nil {
 		entry += " (block)"
 	}
-	*dest = append(*dest, entry)
+	w.Add(dest, locations, entry, call)
 }
 
 // retryOptions extracts wait/attempts/wait_jitter/queue/priority from a

@@ -1,0 +1,31 @@
+ExampleDatagrid < BaseDatagrid (app/datagrids/example_datagrid.rb)
+========================================
+
+Decorate:
+  ExampleDecorator (line 5)
+
+Scope:
+  (block) (lines 7-9)
+
+Concerns:
+  Filterable (line 2)
+  Sortable (line 3)
+
+Filters:
+  filter :name (line 11)
+  filter :latch_model, :enum, select: -> { Example.latch_options }, input_options: { class: 'select2' } (line 12)
+  filter :active, :boolean, default: false (block) (lines 13-15)
+
+Columns:
+  column :name, &:show_link (line 19)
+  column :state, order: proc { |direction| direction }, &:state_name (line 20)
+  column :score, order: "score" (block) (line 21)
+
+Macros:
+  filter_per_page (line 17)
+  column_actions (line 23)
+
+Methods:
+  assets (lines 25-27)
+  build_default (lines 29-31)
+

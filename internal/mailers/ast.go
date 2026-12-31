@@ -36,7 +36,7 @@ func Parse(mailerPath, railsRoot, mailersPath string) (*Summary, error) {
 		s.ParentClass = prism.Slice(p.Src, class.Superclass.GetLocation())
 	}
 
-	w := mailerWalker{src: p.Src, summary: s}
+	w := mailerWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(class.Body), astutil.ClassBody{
 		Def:  w.handleDef,
 		Call: w.handleCall,
@@ -45,7 +45,7 @@ func Parse(mailerPath, railsRoot, mailersPath string) (*Summary, error) {
 }
 
 type mailerWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -56,7 +56,7 @@ type mailerWalker struct {
 // method.
 func (w *mailerWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if !singleton && def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 	}
 	w.collectAttachments(def)
 }
@@ -68,28 +68,28 @@ func (w *mailerWalker) handleCall(call *parser.CallNode) {
 	args := prism.ArgNodes(call)
 	switch call.Name {
 	case "include":
-		w.handleInclude(args)
+		w.handleInclude(call, args)
 	case "default":
-		w.handleDefault(args)
+		w.handleDefault(call, args)
 	case "layout":
-		w.handleLayout(args)
+		w.handleLayout(call, args)
 	}
 }
 
-func (w *mailerWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, skippedConcernPrefixes) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *mailerWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, skippedConcernPrefixes) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
-func (w *mailerWalker) handleDefault(args []parser.Node) {
+func (w *mailerWalker) handleDefault(call *parser.CallNode, args []parser.Node) {
 	for _, arg := range args {
 		for _, assoc := range prism.KeywordAssocs(arg) {
 			key, ok := prism.SymbolValue(assoc.Key)
 			if !ok {
 				continue
 			}
-			w.summary.Default = append(w.summary.Default, "  "+key+": "+renderDefault(w.src, assoc.Value))
+			w.Add(&w.summary.Default, &w.summary.Locations.Default, "  "+key+": "+renderDefault(w.Src, assoc.Value), call)
 		}
 	}
 }
@@ -104,9 +104,10 @@ func renderDefault(src []byte, node parser.Node) string {
 	return astutil.JoinedSource(src, node.GetLocation())
 }
 
-func (w *mailerWalker) handleLayout(args []parser.Node) {
-	if value := astutil.LayoutValue(w.src, args); value != "" {
+func (w *mailerWalker) handleLayout(call *parser.CallNode, args []parser.Node) {
+	if value := astutil.LayoutValue(w.Src, args); value != "" {
 		w.summary.Layout = value
+		w.summary.Locations.Layout = w.At(call)
 	}
 }
 
@@ -121,9 +122,9 @@ func (w *mailerWalker) collectAttachments(def *parser.DefNode) {
 	for _, call := range calls {
 		key, inline, _ := attachmentKey(call)
 		if inline {
-			w.summary.Attachments = append(w.summary.Attachments, fmt.Sprintf("  attachments.inline[%q]", key))
+			w.Add(&w.summary.Attachments, &w.summary.Locations.Attachments, fmt.Sprintf("  attachments.inline[%q]", key), call)
 		} else {
-			w.summary.Attachments = append(w.summary.Attachments, fmt.Sprintf("  attachments[%q]", key))
+			w.Add(&w.summary.Attachments, &w.summary.Locations.Attachments, fmt.Sprintf("  attachments[%q]", key), call)
 		}
 	}
 }

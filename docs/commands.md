@@ -282,7 +282,7 @@ Methods:
   total(currency = "EUR") (lines 11-13)
 ```
 
-The lines cover the whole declaration, including a block. If its last argument is a heredoc, the heredoc's text is not counted. The table name and the parent class have no line. Methods are the public instance methods and all class methods of the model itself, without those of nested classes. For private methods, such as most callback targets, use [`skeleton`](#skeleton).
+The lines cover the whole declaration, including a block and the text of heredocs. The table name and the parent class have no line. Methods are the public instance methods and all class methods of the model itself, without those of nested classes. For private methods, such as most callback targets, use [`skeleton`](#skeleton).
 
 `--inherited` also follows the parent classes and included concerns that are in the project. The model is shown as without the flag, then comes one block for each of them, and then a list of what was not followed:
 
@@ -470,9 +470,25 @@ rails-kit concerns
 rails-kit concerns searchable
 rails-kit concerns model/searchable
 rails-kit concerns controller/authenticatable --json
+rails-kit concerns model/searchable --locations
 ```
 
 Inspects model and controller concerns, including methods, class methods, and `included` or `class_methods` blocks. Qualify the type when the same name exists in both directories.
+
+`--locations` adds the line numbers of each method. The other readers below have the flag too, for each entry:
+
+```text
+UsersController < ApplicationController (app/controllers/users_controller.rb)
+========================================
+
+Layout:
+  "users" (line 3)
+
+Filters:
+  before_action :set_user, only: [:show, :edit] (lines 5-6)
+```
+
+The lines cover the whole declaration, including a block and the text of heredocs. Entries from one call, such as `helper_method :a, :b`, all have the lines of that call. The flag needs a name, because the list has no declarations. With `--json`, see [Declaration locations](json.md#declaration-locations).
 
 ## `controllers`
 
@@ -481,6 +497,7 @@ rails-kit controllers
 rails-kit controllers users
 rails-kit controllers admin/reports
 rails-kit controllers Admin::ReportsController --json
+rails-kit controllers users --locations
 ```
 
 Summarizes a controller's filters (`before_action`/`after_action`/`around_action` and their
@@ -492,6 +509,8 @@ other superclass -- `parent_class` says where to look next. Recoverable Ruby syn
 produce line-specific warnings on stderr while successfully recovered fields remain on stdout,
 including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `mailers`
 
 ```sh
@@ -499,6 +518,7 @@ rails-kit mailers
 rails-kit mailers user
 rails-kit mailers admin/notification
 rails-kit mailers Admin::NotificationMailer --json
+rails-kit mailers user --locations
 ```
 
 Summarizes a mailer's `default` headers, `layout`, included concerns, attachments (regular and
@@ -508,6 +528,8 @@ are shown, not ones inherited from `ApplicationMailer` or any other superclass -
 says where to look next. Recoverable Ruby syntax errors produce line-specific warnings on stderr
 while successfully recovered fields remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `jobs`
 
 ```sh
@@ -515,6 +537,7 @@ rails-kit jobs
 rails-kit jobs sync_user
 rails-kit jobs admin/export
 rails-kit jobs Admin::ExportJob --json
+rails-kit jobs sync_user --locations
 ```
 
 Summarizes an ActiveJob's `queue_as`, `retry_on`/`discard_on` handlers (exception classes plus
@@ -525,6 +548,8 @@ own declarations are shown, not ones inherited from `ApplicationJob` or any othe
 `parent_class` says where to look next. Recoverable Ruby syntax errors produce line-specific
 warnings on stderr while successfully recovered fields remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `services`
 
 ```sh
@@ -532,6 +557,7 @@ rails-kit services
 rails-kit services user_export_service
 rails-kit services admin/billing_service
 rails-kit services Admin::BillingService --json
+rails-kit services user_export_service --locations
 ```
 
 Summarizes a service's parent class (if any), included concerns, class-level constants, and
@@ -545,6 +571,8 @@ only: a service's own declarations are shown, not ones inherited from a supercla
 `parent_class` says where to look next. Recoverable Ruby syntax errors produce line-specific
 warnings on stderr while successfully recovered fields remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `datagrids`
 
 ```sh
@@ -552,6 +580,7 @@ rails-kit datagrids
 rails-kit datagrids example
 rails-kit datagrids admin/report
 rails-kit datagrids Admin::ReportDatagrid --json
+rails-kit datagrids example --locations
 ```
 
 Summarizes a datagrid's parent class, included concerns, decorator (`decorate { X }`), scope
@@ -570,6 +599,8 @@ datagrid's own declarations are shown, not ones inherited from a superclass -- `
 says where to look next. Recoverable Ruby syntax errors produce line-specific warnings on
 stderr while successfully recovered fields remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `helpers`
 
 ```sh
@@ -577,6 +608,7 @@ rails-kit helpers
 rails-kit helpers users
 rails-kit helpers admin/reports
 rails-kit helpers Admin::ReportsHelper --json
+rails-kit helpers users --locations
 ```
 
 Summarizes a view helper's included concerns, class-level constants, and methods. Unlike the
@@ -590,6 +622,8 @@ filename falls back. Parsing is static, AST-backed by Prism, single-file only. R
 syntax errors produce line-specific warnings on stderr while successfully recovered fields
 remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `decorators`
 
 ```sh
@@ -597,6 +631,7 @@ rails-kit decorators
 rails-kit decorators user
 rails-kit decorators admin/report
 rails-kit decorators Admin::ReportDecorator --json
+rails-kit decorators user --locations
 ```
 
 Summarizes a decorator's parent class, included concerns, class-level constants, other
@@ -613,6 +648,8 @@ decorator's own declarations are shown, not ones inherited from a superclass -- 
 says where to look next. Recoverable Ruby syntax errors produce line-specific warnings on stderr
 while successfully recovered fields remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `formers`
 
 ```sh
@@ -620,6 +657,7 @@ rails-kit formers
 rails-kit formers user
 rails-kit formers admin/report
 rails-kit formers Admin::ReportFormer --json
+rails-kit formers user --locations
 ```
 
 Summarizes a form object's included concerns, class-level constants, attributes, validations,
@@ -640,6 +678,8 @@ not ones inherited from a superclass -- `parent_class` says where to look next. 
 syntax errors produce line-specific warnings on stderr while successfully recovered fields remain
 on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `presenters`
 
 ```sh
@@ -647,6 +687,7 @@ rails-kit presenters
 rails-kit presenters user
 rails-kit presenters users/work/overall
 rails-kit presenters Users::Work::OverallPresenter --json
+rails-kit presenters user --locations
 ```
 
 Summarizes a presenter's parent class, included concerns, class-level constants, attributes,
@@ -662,6 +703,8 @@ shown, not ones inherited from a superclass -- `parent_class` says where to look
 Ruby syntax errors produce line-specific warnings on stderr while successfully recovered fields
 remain on stdout, including in JSON mode.
 
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
+
 ## `validators`
 
 ```sh
@@ -669,6 +712,7 @@ rails-kit validators
 rails-kit validators email_format
 rails-kit validators admin/access
 rails-kit validators Admin::AccessValidator --json
+rails-kit validators email_format --locations
 ```
 
 Summarizes a validator's parent class, included concerns, class-level constants, other
@@ -691,6 +735,8 @@ worth drawing. Parsing is static, AST-backed by Prism, single-file only: a valid
 declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look
 next. Recoverable Ruby syntax errors produce line-specific warnings on stderr while successfully
 recovered fields remain on stdout, including in JSON mode.
+
+`--locations` adds the line numbers of each entry, see [`concerns`](#concerns).
 
 ## `completion`
 

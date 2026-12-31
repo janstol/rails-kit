@@ -1,0 +1,34 @@
+UsersController < ApplicationController (app/controllers/users_controller.rb)
+========================================
+
+Layout:
+  "users" (line 15)
+
+Filters:
+  before_action :authenticate_user! (line 2)
+  before_action :set_user, only: [:show, :edit, :update, :destroy] (line 3)
+  skip_before_action :authenticate_user!, only: [:index], if: :public_action? (line 4)
+  after_action :log_action (line 5)
+  around_action :measure_time (line 6)
+
+Rescue From:
+  rescue_from ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid, with: :handle_not_found (line 8)
+  rescue_from StandardError (block) (lines 9-11)
+
+Helper Methods:
+  user_display_name (line 13)
+
+Respond To:
+  html (line 17)
+  json (line 17)
+
+Strong Params:
+  user_params: params.require(:user).permit(:name, :email, tags: []) (line 58)
+
+Actions:
+  index (lines 19-21)
+  show (lines 23-24)
+  create (lines 26-33)
+  update (lines 35-37)
+  destroy (lines 39-41)
+

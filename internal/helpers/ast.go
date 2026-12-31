@@ -40,7 +40,7 @@ func Parse(helperPath, railsRoot, helpersPath string) (*Summary, error) {
 		body = module.Body
 	}
 
-	w := helperWalker{src: p.Src, summary: s}
+	w := helperWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(body), astutil.ClassBody{
 		Def:   w.handleDef,
 		Call:  w.handleCall,
@@ -50,7 +50,7 @@ func Parse(helperPath, railsRoot, helpersPath string) (*Summary, error) {
 }
 
 type helperWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -61,11 +61,11 @@ type helperWalker struct {
 // its API.
 func (w *helperWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if singleton {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 		return
 	}
 	if def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 	}
 }
 
@@ -76,15 +76,15 @@ func (w *helperWalker) handleCall(call *parser.CallNode) {
 	args := prism.ArgNodes(call)
 	switch call.Name {
 	case "include":
-		w.handleInclude(args)
+		w.handleInclude(call, args)
 	}
 }
 
 // handleInclude reports every included module. No framework prefix to filter,
 // same reasoning as services.
-func (w *helperWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *helperWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, nil) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -94,5 +94,5 @@ func (w *helperWalker) handleConstant(n *parser.ConstantWriteNode) {
 	if n.Value == nil {
 		return
 	}
-	w.summary.Constants = append(w.summary.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.src, n.Value.GetLocation()))
+	w.Add(&w.summary.Constants, &w.summary.Locations.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.Src, n.Value.GetLocation()), n)
 }

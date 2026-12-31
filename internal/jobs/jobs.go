@@ -12,6 +12,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -25,7 +26,17 @@ type Summary struct {
 	RetryOn     []string
 	DiscardOn   []string
 	Methods     []string
+	Locations   Locations
 	ParseErrors []ParseDiagnostic
+}
+
+// Locations holds the place of every entry in the Summary field of the same name. A list has one location per entry, in the same order.
+type Locations struct {
+	Concerns  []source.Location `json:"concerns,omitempty"`
+	Queue     source.Location   `json:"queue,omitzero"`
+	RetryOn   []source.Location `json:"retry_on,omitempty"`
+	DiscardOn []source.Location `json:"discard_on,omitempty"`
+	Methods   []source.Location `json:"methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -78,11 +89,11 @@ func Format(s *Summary, st term.Styler) string {
 	return kind.Format(
 		reader.Header{Title: s.ClassName, Parent: s.ParentClass, RelPath: s.RelPath},
 		[]reader.Section{
-			{Label: "Queue", Value: s.Queue},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Retry On", Entries: s.RetryOn},
-			{Label: "Discard On", Entries: s.DiscardOn},
-			{Label: "Job Methods", Entries: s.Methods},
+			{Label: "Queue", Value: s.Queue, Location: s.Locations.Queue},
+			{Label: "Concerns", Entries: s.Concerns, Locations: s.Locations.Concerns},
+			{Label: "Retry On", Entries: s.RetryOn, Locations: s.Locations.RetryOn},
+			{Label: "Discard On", Entries: s.DiscardOn, Locations: s.Locations.DiscardOn},
+			{Label: "Job Methods", Entries: s.Methods, Locations: s.Locations.Methods},
 		},
 		st,
 	)

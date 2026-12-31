@@ -185,20 +185,19 @@ func parentClass(src []byte, main []definition) string {
 
 type modelWalker struct {
 	src       []byte
-	path      string // path in locations
+	recorder  astutil.Recorder
 	summary   *Summary
 	comments  []parser.Comment
 	callScope map[*parser.CallNode]tableScope // recorded by gather for summaries and column checks
 }
 
 func newModelWalker(p *astutil.Parsed, s *Summary) modelWalker {
-	return modelWalker{src: p.Src, path: s.RelPath, summary: s, comments: p.Comments, callScope: make(map[*parser.CallNode]tableScope)}
+	return modelWalker{src: p.Src, recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s, comments: p.Comments, callScope: make(map[*parser.CallNode]tableScope)}
 }
 
 // add appends entry to list and the lines of node to locations, so that both stay in step.
 func (w *modelWalker) add(list *[]string, locations *[]source.Location, entry string, node parser.Node) {
-	*list = append(*list, "  "+entry)
-	*locations = append(*locations, prism.Locate(w.path, w.src, node.GetLocation()))
+	w.recorder.Add(list, locations, "  "+entry, node)
 }
 
 // collectMethods adds the public instance methods and all class methods declared in the body of a class or module.

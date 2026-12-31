@@ -302,7 +302,7 @@ func acceptsInvocation(t *testing.T, c commandCapability, args []string) bool {
 
 func TestCapabilitiesValidation(t *testing.T) {
 	inventory := capabilityInventory(t)
-	root := writeContextRoot(t, map[string]string{"app/models/broken.rb": "class Broken\n X = [1\nend\n", "config/routes.rb": checkRoutes, "db/schema.rb": "create_table \"orders\" do |t|\nend\n"})
+	root := writeContextRoot(t, map[string]string{"app/controllers/orders_controller.rb": "class OrdersController\nend\n", "app/models/concerns/shared.rb": "module Shared\nend\n", "app/models/broken.rb": "class Broken\n X = [1\nend\n", "config/routes.rb": checkRoutes, "db/schema.rb": "create_table \"orders\" do |t|\nend\n"})
 	testutil.WriteFakeBundle(t, fakeBundleDir(t), checkHeader+checkUsers)
 	for _, line := range []string{
 		"routes --check", "routes --static=false --check", "routes --static --check --locations", "routes --static --check --watch",
@@ -315,7 +315,9 @@ func TestCapabilitiesValidation(t *testing.T) {
 		"gem --why", "doctor --models=false Order", "doctor --models Order", "doctor --models Order Order",
 		"context --diff=", "context --staged Order", "context --diff=HEAD Order", "context --diff=HEAD --staged",
 		"context", "context Order Order", "context Order --only=model,schema", "context Order --only=model,bad", "context Order --only=",
-		"model", "model Order", "model Broken --strict", "model Order --referenced-by", "model Order --referenced-by --inherited", "model Order --referenced-by --locations", "model Order --referenced-by --inherited=false", "context Broken --strict", "skeleton", "skeleton Order", "version extra", "version --color=bad",
+		"model", "model Order", "model Broken --strict", "model Order --referenced-by", "model Order --referenced-by --inherited", "model Order --referenced-by --locations", "model Order --referenced-by --inherited=false", "context Broken --strict", "skeleton", "skeleton Order",
+		"concerns --locations", "concerns shared --locations", "controllers --locations", "controllers --locations=false", "controllers orders --locations", "mailers --locations", "jobs --locations", "services --locations",
+		"datagrids --locations", "helpers --locations", "decorators --locations", "formers --locations", "presenters --locations", "validators --locations", "version extra", "version --color=bad",
 	} {
 		t.Run(line, func(t *testing.T) {
 			words := strings.Fields(line)
@@ -342,6 +344,9 @@ func TestCapabilitiesValidation(t *testing.T) {
 				out, stderr, code = runContext(t, root, args...)
 			default:
 				t.Cleanup(func() { gemWhy, modelInherited, modelLocations, modelIncoming = false, false, false, false })
+				if cmd, _, err := rootCmd.Find([]string{name}); err == nil && cmd.Flags().Lookup("locations") != nil {
+					applyGoldenFlags(t, cmd, map[string]string{"locations": "false"})
+				}
 				out, stderr, code = runTopLevelForTest(t, append([]string{name, "--root", root}, args...))
 			}
 			if !accepted {

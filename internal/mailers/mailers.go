@@ -12,6 +12,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -25,7 +26,17 @@ type Summary struct {
 	Layout      string
 	Attachments []string
 	Methods     []string
+	Locations   Locations
 	ParseErrors []ParseDiagnostic
+}
+
+// Locations holds the place of every entry in the Summary field of the same name. A list has one location per entry, in the same order.
+type Locations struct {
+	Concerns    []source.Location `json:"concerns,omitempty"`
+	Default     []source.Location `json:"default,omitempty"`
+	Layout      source.Location   `json:"layout,omitzero"`
+	Attachments []source.Location `json:"attachments,omitempty"`
+	Methods     []source.Location `json:"methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -79,11 +90,11 @@ func Format(s *Summary, st term.Styler) string {
 	return kind.Format(
 		reader.Header{Title: s.ClassName, Parent: s.ParentClass, RelPath: s.RelPath},
 		[]reader.Section{
-			{Label: "Default", Entries: s.Default},
-			{Label: "Layout", Value: s.Layout},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Attachments", Entries: s.Attachments},
-			{Label: "Mailer Methods", Entries: s.Methods},
+			{Label: "Default", Entries: s.Default, Locations: s.Locations.Default},
+			{Label: "Layout", Value: s.Layout, Location: s.Locations.Layout},
+			{Label: "Concerns", Entries: s.Concerns, Locations: s.Locations.Concerns},
+			{Label: "Attachments", Entries: s.Attachments, Locations: s.Locations.Attachments},
+			{Label: "Mailer Methods", Entries: s.Methods, Locations: s.Locations.Methods},
 		},
 		st,
 	)

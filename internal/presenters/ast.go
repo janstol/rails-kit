@@ -41,7 +41,7 @@ func Parse(presenterPath, railsRoot, presentersPath string) (*Summary, error) {
 		body = module.Body
 	}
 
-	w := presenterWalker{src: p.Src, summary: s}
+	w := presenterWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(body), astutil.ClassBody{
 		Def:                 w.handleDef,
 		Call:                w.handleCall,
@@ -52,7 +52,7 @@ func Parse(presenterPath, railsRoot, presentersPath string) (*Summary, error) {
 }
 
 type presenterWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -63,11 +63,11 @@ type presenterWalker struct {
 // summary, same reasoning as helpers, decorators, and formers.
 func (w *presenterWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if singleton {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 		return
 	}
 	if def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 	}
 }
 
@@ -83,19 +83,19 @@ func (w *presenterWalker) handleCall(call *parser.CallNode) {
 	}
 	switch call.Name {
 	case "include":
-		w.handleInclude(prism.ArgNodes(call))
+		w.handleInclude(call, prism.ArgNodes(call))
 	case "attr_accessor", "attr_reader", "attr_writer":
-		w.summary.Attributes = append(w.summary.Attributes, w.renderCall(call))
+		w.Add(&w.summary.Attributes, &w.summary.Locations.Attributes, w.renderCall(call), call)
 	default:
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call), call)
 	}
 }
 
 // handleInclude reports every included module. No framework prefix to
 // filter, same reasoning as services, helpers, decorators, and formers.
-func (w *presenterWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *presenterWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, nil) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -105,7 +105,7 @@ func (w *presenterWalker) handleConstant(n *parser.ConstantWriteNode) {
 	if n.Value == nil {
 		return
 	}
-	w.summary.Constants = append(w.summary.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.src, n.Value.GetLocation()))
+	w.Add(&w.summary.Constants, &w.summary.Locations.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.Src, n.Value.GetLocation()), n)
 }
 
 // renderCall renders a class-level call as `  name args` with whitespace
@@ -117,10 +117,10 @@ func (w *presenterWalker) renderCall(call *parser.CallNode) string {
 	entry := "  " + call.Name
 	argSrc := ""
 	if call.Arguments != nil {
-		argSrc = astutil.JoinedSource(w.src, call.Arguments.GetLocation())
+		argSrc = astutil.JoinedSource(w.Src, call.Arguments.GetLocation())
 	}
 	if bp, ok := call.Block.(*parser.BlockArgumentNode); ok {
-		passSrc := astutil.JoinedSource(w.src, bp.GetLocation())
+		passSrc := astutil.JoinedSource(w.Src, bp.GetLocation())
 		if argSrc == "" {
 			argSrc = passSrc
 		} else {

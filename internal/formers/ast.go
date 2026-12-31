@@ -7,6 +7,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // Parse reads a former file, parses it with Prism, and returns its
@@ -43,7 +44,7 @@ func Parse(formerPath, railsRoot, formersPath string) (*Summary, error) {
 		body = module.Body
 	}
 
-	w := formerWalker{src: p.Src, summary: s}
+	w := formerWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(body), astutil.ClassBody{
 		Def:                 w.handleDef,
 		Call:                w.handleCall,
@@ -54,7 +55,7 @@ func Parse(formerPath, railsRoot, formersPath string) (*Summary, error) {
 }
 
 type formerWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -73,11 +74,11 @@ func isValidationCall(name string) bool {
 // methods take none.
 func (w *formerWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if singleton {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 		return
 	}
 	if def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+astutil.Signature(w.src, def))
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+astutil.Signature(w.Src, def), def)
 	}
 }
 
@@ -94,17 +95,17 @@ func (w *formerWalker) handleCall(call *parser.CallNode) {
 	}
 	switch call.Name {
 	case "include":
-		w.handleInclude(prism.ArgNodes(call))
+		w.handleInclude(call, prism.ArgNodes(call))
 	case "attr_accessor", "attr_reader", "attr_writer":
-		w.summary.Attributes = append(w.summary.Attributes, w.renderCall(call, "  "))
+		w.Add(&w.summary.Attributes, &w.summary.Locations.Attributes, w.renderCall(call, "  "), call)
 	case "with_options":
 		w.handleWithOptions(call)
 	default:
 		if isValidationCall(call.Name) {
-			w.summary.Validations = append(w.summary.Validations, w.renderCall(call, "  "))
+			w.Add(&w.summary.Validations, &w.summary.Locations.Validations, w.renderCall(call, "  "), call)
 			return
 		}
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call, "  "))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call, "  "), call)
 	}
 }
 
@@ -120,33 +121,35 @@ func (w *formerWalker) handleCall(call *parser.CallNode) {
 func (w *formerWalker) handleWithOptions(call *parser.CallNode) {
 	block, ok := call.Block.(*parser.BlockNode)
 	if !ok {
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call, "  "))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call, "  "), call)
 		return
 	}
 
 	var nested []string
+	var locations []source.Location
 	for _, node := range prism.BlockStatements(block.Body) {
 		child, ok := node.(*parser.CallNode)
 		if !ok || child.Receiver != nil || !isValidationCall(child.Name) {
 			continue
 		}
-		nested = append(nested, w.renderCall(child, "    "))
+		w.Add(&nested, &locations, w.renderCall(child, "    "), child)
 	}
 	if len(nested) == 0 {
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call, "  "))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call, "  "), call)
 		return
 	}
 
-	w.summary.Validations = append(w.summary.Validations, w.renderCallNoBlockSuffix(call, "  "))
+	w.Add(&w.summary.Validations, &w.summary.Locations.Validations, w.renderCallNoBlockSuffix(call, "  "), call)
 	w.summary.Validations = append(w.summary.Validations, nested...)
+	w.summary.Locations.Validations = append(w.summary.Locations.Validations, locations...)
 }
 
 // handleInclude reports every included module. No framework prefix to
 // filter, same reasoning as services, helpers, and decorators -- so
 // ActiveModel::Model shows like any other concern.
-func (w *formerWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *formerWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, nil) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -156,7 +159,7 @@ func (w *formerWalker) handleConstant(n *parser.ConstantWriteNode) {
 	if n.Value == nil {
 		return
 	}
-	w.summary.Constants = append(w.summary.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.src, n.Value.GetLocation()))
+	w.Add(&w.summary.Constants, &w.summary.Locations.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.Src, n.Value.GetLocation()), n)
 }
 
 // renderCall renders a class-level call as `<indent>name args` with
@@ -180,10 +183,10 @@ func (w *formerWalker) render(call *parser.CallNode, indent string, blockSuffix 
 	entry := indent + call.Name
 	argSrc := ""
 	if call.Arguments != nil {
-		argSrc = astutil.JoinedSource(w.src, call.Arguments.GetLocation())
+		argSrc = astutil.JoinedSource(w.Src, call.Arguments.GetLocation())
 	}
 	if bp, ok := call.Block.(*parser.BlockArgumentNode); ok {
-		passSrc := astutil.JoinedSource(w.src, bp.GetLocation())
+		passSrc := astutil.JoinedSource(w.Src, bp.GetLocation())
 		if argSrc == "" {
 			argSrc = passSrc
 		} else {

@@ -189,6 +189,31 @@ Readers that list public instance methods track bare switches (`private`, `prote
 
 Names can also come from a single literal array (`private %i[foo bar]`, `protected %w[foo bar]`, `public [:foo, "bar"]`) or a splatted literal array among other arguments (`private(*%i[foo bar], :baz)`). Readers keep literal symbols and strings and skip computed names and constants such as `*NAMES`.
 
+## Declaration locations
+
+`concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters` and `validators` add a `locations` object to their detail mode with `--locations`:
+
+```json
+{
+  "class_name": "UsersController",
+  "rel_path": "app/controllers/users_controller.rb",
+  "filters": ["before_action :set_user, only: [:show, :edit]"],
+  "layout": "\"users\"",
+  "locations": {
+    "filters": [ { "path": "app/controllers/users_controller.rb", "start_line": 5, "end_line": 6 } ],
+    "layout": { "path": "app/controllers/users_controller.rb", "start_line": 3, "end_line": 3 }
+  }
+}
+```
+
+- The keys are those of the fields that hold declarations. A list has an array of the same length and order. A single value (`layout`, `queue`, `decorate` and `scope`) has one object. A key is absent when its field is, and `locations` is `{}` for a file without entries.
+- `path` has the same value as `rel_path`, or `path` in `concerns`. It is relative to the project, except for files in a configured directory outside the project.
+- `end_line` is the last line of the declaration, including its block and the text of heredocs. Entries from one call, such as `helper_method :a, :b`, all have the location of the whole call.
+- If a single value is set more than once, the location is that of the call whose value is shown.
+- Without a name, `--locations` fails with `invalid_argument`, because the list has no declarations.
+
+[`model`](#model) and static [`routes`](#routes) have their own `--locations`, described there.
+
 ## Commands and their `data` shapes
 
 ### `capabilities`
@@ -553,7 +578,7 @@ With `--locations` there are two more fields:
 ```
 
 - `methods` ([string], omitempty): signatures of [public instance methods](#method-visibility) and all class methods
-- `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. Modules from one `include A, B` all have the location of the whole call. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
+- `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. Modules from one `include A, B` all have the location of the whole call. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block and the text of heredocs
 
 With `--inherited` there are two more fields, which are always present and `[]` when empty. All others describe only the model itself, as without the flag:
 
@@ -764,6 +789,8 @@ Detail mode returns the full concern object directly under `data`:
 `methods` and `class_methods` are `omitempty`; `has_included_block` and
 `has_class_methods_block` are always present.
 
+`locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
+
 ### `controllers`
 
 List mode:
@@ -783,6 +810,8 @@ the controller has none of that kind). Only the controller's own file is parsed 
 other declarations inherited from a superclass are not resolved; `parent_class` names it.
 
 `actions` lists the controller's own [public instance methods](#method-visibility).
+
+`locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `mailers`
 
@@ -806,6 +835,7 @@ Detail mode returns the full mailer object directly under `data`:
 - `methods` are [public action methods](#method-visibility).
 - Only the mailer's own file is parsed -- defaults and other declarations inherited from a
   superclass are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `jobs`
 
@@ -830,6 +860,7 @@ Detail mode returns the full job object directly under `data`:
 - `methods` are [public instance methods](#method-visibility), including `perform` when public.
 - Only the job's own file is parsed -- queue, retry, and discard declarations inherited from a
   superclass (ApplicationJob, etc.) are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `services`
 
@@ -856,6 +887,7 @@ Detail mode returns the full service object directly under `data`:
 - Services have no universal naming convention, so no suffix is appended or stripped -- the name
   is matched as given. Only the service's own file is parsed -- declarations inherited from a
   superclass are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `datagrids`
 
@@ -889,6 +921,7 @@ Detail mode returns the full datagrid object directly under `data`:
   `filters`/`columns`/`decorate`/`scope` fields stay empty because those calls don't use the
   `datagrid`-gem DSL. Only the datagrid's own file is parsed -- declarations inherited from a
   superclass are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `helpers`
 
@@ -913,6 +946,7 @@ Detail mode returns the full helper object directly under `data`:
   no-parameter method (`current_user_name`) has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of visibility.
 - Helper files follow the `_helper.rb` naming convention without exception, so the suffix is tried
   first and the raw filename falls back. Only the helper's own file is parsed.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `decorators`
 
@@ -946,6 +980,7 @@ Detail mode returns the full decorator object directly under `data`:
   like any other decorator file rather than skipped -- nothing owns that directory the way
   `app/controllers/concerns` is owned by the `concerns` command. Only the decorator's own file is
   parsed -- declarations inherited from a superclass are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `formers`
 
@@ -986,6 +1021,7 @@ Detail mode returns the full former object directly under `data`:
   former file rather than skipped -- nothing owns that directory the way `app/controllers/concerns`
   is owned by the `concerns` command. Only the former's own file is parsed -- declarations
   inherited from a superclass are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `presenters`
 
@@ -1018,6 +1054,7 @@ Detail mode returns the full presenter object directly under `data`:
   nothing owns that directory the way `app/controllers/concerns` is owned by the `concerns`
   command. Only the presenter's own file is parsed -- declarations inherited from a superclass
   are not resolved; `parent_class` names it.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `validators`
 
@@ -1056,6 +1093,7 @@ Detail mode returns the full validator object directly under `data`:
 - Validators are not wired into `related`: validator files are named after the rule they enforce
   (`phone_validator`, `email_format_validator`), not after the model they run against, so there
   is no name-based link worth drawing.
+- `locations` is only there with `--locations`, see [Declaration locations](#declaration-locations).
 
 ### `skeleton`
 

@@ -4,6 +4,7 @@ import (
 	"github.com/danielgatis/go-ruby-prism/parser"
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/prism"
+	"github.com/janstol/rails-kit/internal/source"
 )
 
 // Parse reads a concern .rb file, parses it with Prism, and returns its
@@ -17,8 +18,9 @@ func Parse(filePath, relPath, concernType string) (*ConcernDetail, error) {
 	}
 
 	d := &ConcernDetail{
-		Path: relPath,
-		Type: concernType,
+		Path:      relPath,
+		Type:      concernType,
+		Locations: &Locations{},
 	}
 	d.ParseErrors = p.Diagnostics
 	if p.Program == nil {
@@ -31,7 +33,7 @@ func Parse(filePath, relPath, concernType string) (*ConcernDetail, error) {
 	}
 	d.Name = prism.Slice(p.Src, module.ConstantPath.GetLocation())
 
-	w := concernWalker{detail: d}
+	w := concernWalker{Recorder: astutil.NewRecorder(p.Src, relPath), detail: d}
 	w.walkModuleBody(prism.BlockStatements(module.Body))
 	return d, nil
 }
@@ -54,6 +56,7 @@ func topLevelModule(program *parser.ProgramNode) *parser.ModuleNode {
 }
 
 type concernWalker struct {
+	astutil.Recorder
 	detail *ConcernDetail
 }
 
@@ -70,7 +73,7 @@ func (w *concernWalker) walkModuleBody(nodes []parser.Node) {
 			w.walkModuleBody(prism.BlockStatements(n.Body))
 		case *parser.DefNode:
 			if n.Receiver == nil {
-				w.detail.Methods = append(w.detail.Methods, n.Name)
+				w.Add(&w.detail.Methods, &w.detail.Locations.Methods, n.Name, n)
 				continue
 			}
 			if _, ok := n.Receiver.(*parser.SelfNode); ok && n.Name == "included" {
@@ -78,7 +81,7 @@ func (w *concernWalker) walkModuleBody(nodes []parser.Node) {
 			}
 		case *parser.SingletonClassNode:
 			if _, ok := n.Expression.(*parser.SelfNode); ok {
-				w.detail.ClassMethods = append(w.detail.ClassMethods, defNames(prism.BlockStatements(n.Body))...)
+				w.addDefs(&w.detail.ClassMethods, &w.detail.Locations.ClassMethods, prism.BlockStatements(n.Body))
 			}
 		case *parser.CallNode:
 			w.walkCall(n)
@@ -97,10 +100,10 @@ func (w *concernWalker) walkCall(n *parser.CallNode) {
 	switch n.Name {
 	case "class_methods":
 		w.detail.HasClassMethodsBlock = true
-		w.detail.ClassMethods = append(w.detail.ClassMethods, defNames(prism.BlockStatements(block.Body))...)
+		w.addDefs(&w.detail.ClassMethods, &w.detail.Locations.ClassMethods, prism.BlockStatements(block.Body))
 	case "included":
 		w.detail.HasIncludedBlock = true
-		w.detail.Methods = append(w.detail.Methods, defNames(prism.BlockStatements(block.Body))...)
+		w.addDefs(&w.detail.Methods, &w.detail.Locations.Methods, prism.BlockStatements(block.Body))
 	}
 }
 
@@ -123,19 +126,17 @@ func (w *concernWalker) walkLegacyIncludedHook(n *parser.DefNode) {
 			continue
 		}
 		w.detail.HasIncludedBlock = true
-		w.detail.Methods = append(w.detail.Methods, defNames(prism.BlockStatements(block.Body))...)
+		w.addDefs(&w.detail.Methods, &w.detail.Locations.Methods, prism.BlockStatements(block.Body))
 		return
 	}
 }
 
-// defNames returns the names of top-level, non-singleton def nodes among
-// nodes, in source order.
-func defNames(nodes []parser.Node) []string {
-	var names []string
+// addDefs adds the names and locations of top-level, non-singleton def nodes
+// among nodes, in source order.
+func (w *concernWalker) addDefs(names *[]string, locations *[]source.Location, nodes []parser.Node) {
 	for _, node := range nodes {
 		if d, ok := node.(*parser.DefNode); ok && d.Receiver == nil {
-			names = append(names, d.Name)
+			w.Add(names, locations, d.Name, d)
 		}
 	}
-	return names
 }

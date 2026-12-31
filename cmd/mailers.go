@@ -22,6 +22,8 @@ type mailersJSON struct {
 	Layout      string   `json:"layout,omitempty"`
 	Attachments []string `json:"attachments,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *mailers.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var mailersCmd = &cobra.Command{
@@ -39,9 +41,14 @@ Admin::NotificationMailer), or a file path ending in .rb.
 
 Only the mailer's own file is parsed -- defaults and other declarations
 inherited from a superclass (ApplicationMailer, etc.) are not resolved.
-See parent_class for where to look next.`,
+See parent_class for where to look next.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeMailerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -89,6 +96,7 @@ func runMailersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := mailersJSON{
@@ -100,6 +108,7 @@ func runMailersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 			Layout:      summary.Layout,
 			Attachments: trimEntries(summary.Attachments),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -109,5 +118,6 @@ func runMailersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 }
 
 func init() {
-	registerCommand(rootCmd, mailersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(mailersCmd)
+	registerCommand(rootCmd, mailersCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

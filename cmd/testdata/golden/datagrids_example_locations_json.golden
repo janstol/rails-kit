@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "command": "datagrids",
+  "data": {
+    "class_name": "ExampleDatagrid",
+    "parent_class": "BaseDatagrid",
+    "rel_path": "app/datagrids/example_datagrid.rb",
+    "concerns": [
+      "Filterable",
+      "Sortable"
+    ],
+    "decorate": "ExampleDecorator",
+    "scope": "(block)",
+    "filters": [
+      "filter :name",
+      "filter :latch_model, :enum, select: -\u003e { Example.latch_options }, input_options: { class: 'select2' }",
+      "filter :active, :boolean, default: false (block)"
+    ],
+    "columns": [
+      "column :name, \u0026:show_link",
+      "column :state, order: proc { |direction| direction }, \u0026:state_name",
+      "column :score, order: \"score\" (block)"
+    ],
+    "macros": [
+      "filter_per_page",
+      "column_actions"
+    ],
+    "methods": [
+      "assets",
+      "build_default"
+    ],
+    "locations": {
+      "concerns": [
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 2,
+          "end_line": 2
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 3,
+          "end_line": 3
+        }
+      ],
+      "decorate": {
+        "path": "app/datagrids/example_datagrid.rb",
+        "start_line": 5,
+        "end_line": 5
+      },
+      "scope": {
+        "path": "app/datagrids/example_datagrid.rb",
+        "start_line": 7,
+        "end_line": 9
+      },
+      "filters": [
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 11,
+          "end_line": 11
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 12,
+          "end_line": 12
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 13,
+          "end_line": 15
+        }
+      ],
+      "columns": [
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 19,
+          "end_line": 19
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 20,
+          "end_line": 20
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 21,
+          "end_line": 21
+        }
+      ],
+      "macros": [
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 17,
+          "end_line": 17
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 23,
+          "end_line": 23
+        }
+      ],
+      "methods": [
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 25,
+          "end_line": 27
+        },
+        {
+          "path": "app/datagrids/example_datagrid.rb",
+          "start_line": 29,
+          "end_line": 31
+        }
+      ]
+    }
+  }
+}

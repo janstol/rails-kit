@@ -31,11 +31,12 @@ func ClassOrModuleHeader(kind, className, parentClass, relPath string) Header {
 // Section is one rendered block. Exactly one of Value/Entries is set; a
 // Section with neither renders nothing. Value is rendered verbatim (indented,
 // unstyled); Entries each go through Kind.StyleEntry. If both are set, Value
-// wins. Locations is either empty or has one element per entry, whose lines are
-// shown after the entry.
+// wins. Location is where Value is declared, if known. Locations is either empty
+// or has one element per entry. Their lines are shown after the value or entry.
 type Section struct {
 	Label     string
 	Value     string
+	Location  source.Location
 	Entries   []string
 	Locations []source.Location
 }
@@ -58,7 +59,11 @@ func (k Kind) Format(h Header, sections []Section, st term.Styler) string {
 		if sec.Value != "" {
 			sb.WriteString("\n")
 			sb.WriteString(st.Bold(sec.Label+":") + "\n")
-			sb.WriteString("  " + sec.Value + "\n")
+			sb.WriteString("  " + sec.Value)
+			if sec.Location != (source.Location{}) {
+				sb.WriteString(" " + st.Dim("("+sec.Location.Lines()+")"))
+			}
+			sb.WriteString("\n")
 			continue
 		}
 		if len(sec.Entries) == 0 {

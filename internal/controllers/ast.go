@@ -43,7 +43,7 @@ func Parse(controllerPath, railsRoot, controllersPath string) (*Summary, error) 
 		s.ParentClass = prism.Slice(p.Src, class.Superclass.GetLocation())
 	}
 
-	w := controllerWalker{src: p.Src, summary: s, latest: make(map[string]*parser.DefNode)}
+	w := controllerWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s, latest: make(map[string]*parser.DefNode)}
 	astutil.WalkClassBody(prism.BlockStatements(class.Body), astutil.ClassBody{
 		Def:  w.handleDef,
 		Call: w.handleCall,
@@ -51,14 +51,14 @@ func Parse(controllerPath, railsRoot, controllersPath string) (*Summary, error) 
 	// Only the last definition of each action survives, in the order those definitions appear.
 	for _, def := range w.publicDefs {
 		if w.latest[def.Name] == def {
-			s.Actions = append(s.Actions, "  "+def.Name)
+			w.Add(&s.Actions, &s.Locations.Actions, "  "+def.Name, def)
 		}
 	}
 	return s, nil
 }
 
 type controllerWalker struct {
-	src        []byte
+	astutil.Recorder
 	summary    *Summary
 	latest     map[string]*parser.DefNode
 	publicDefs []*parser.DefNode
@@ -81,23 +81,23 @@ func (w *controllerWalker) handleCall(call *parser.CallNode) {
 	args := prism.ArgNodes(call)
 	switch {
 	case call.Name == "include":
-		w.handleInclude(args)
+		w.handleInclude(call, args)
 	case filterMacros[call.Name]:
 		w.handleFilter(call, args)
 	case call.Name == "rescue_from":
 		w.handleRescueFrom(call, args)
 	case call.Name == "helper_method":
-		w.handleHelperMethod(args)
+		w.handleHelperMethod(call, args)
 	case call.Name == "layout":
-		w.handleLayout(args)
+		w.handleLayout(call, args)
 	case call.Name == "respond_to" && call.Block == nil:
-		w.handleRespondTo(args)
+		w.handleRespondTo(call, args)
 	}
 }
 
-func (w *controllerWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, skippedConcernPrefixes) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *controllerWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, skippedConcernPrefixes) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -111,7 +111,7 @@ func (w *controllerWalker) handleFilter(call *parser.CallNode, args []parser.Nod
 			continue
 		}
 		if assocs := prism.KeywordAssocs(arg); len(assocs) > 0 {
-			opts = append(opts, filterOptions(w.src, assocs)...)
+			opts = append(opts, filterOptions(w.Src, assocs)...)
 		}
 	}
 	entry := "  " + call.Name
@@ -123,7 +123,7 @@ func (w *controllerWalker) handleFilter(call *parser.CallNode, args []parser.Nod
 	if len(opts) > 0 {
 		entry += ", " + strings.Join(opts, ", ")
 	}
-	w.summary.Filters = append(w.summary.Filters, entry)
+	w.Add(&w.summary.Filters, &w.summary.Locations.Filters, entry, call)
 }
 
 // filterOptions extracts only:/except:/if:/unless: from a filter's trailing
@@ -187,7 +187,7 @@ func (w *controllerWalker) handleRescueFrom(call *parser.CallNode, args []parser
 			}
 			continue
 		}
-		if name := astutil.ConstantName(w.src, arg); name != "" {
+		if name := astutil.ConstantName(w.Src, arg); name != "" {
 			classes = append(classes, name)
 		}
 	}
@@ -200,24 +200,25 @@ func (w *controllerWalker) handleRescueFrom(call *parser.CallNode, args []parser
 	} else if call.Block != nil {
 		entry += " (block)"
 	}
-	w.summary.RescueFrom = append(w.summary.RescueFrom, entry)
+	w.Add(&w.summary.RescueFrom, &w.summary.Locations.RescueFrom, entry, call)
 }
 
-func (w *controllerWalker) handleHelperMethod(args []parser.Node) {
+func (w *controllerWalker) handleHelperMethod(call *parser.CallNode, args []parser.Node) {
 	for _, arg := range args {
 		if name, ok := prism.SymbolValue(arg); ok {
-			w.summary.HelperMethods = append(w.summary.HelperMethods, "  "+name)
+			w.Add(&w.summary.HelperMethods, &w.summary.Locations.HelperMethods, "  "+name, call)
 		}
 	}
 }
 
-func (w *controllerWalker) handleLayout(args []parser.Node) {
-	if value := astutil.LayoutValue(w.src, args); value != "" {
+func (w *controllerWalker) handleLayout(call *parser.CallNode, args []parser.Node) {
+	if value := astutil.LayoutValue(w.Src, args); value != "" {
 		w.summary.Layout = value
+		w.summary.Locations.Layout = w.At(call)
 	}
 }
 
-func (w *controllerWalker) handleRespondTo(args []parser.Node) {
+func (w *controllerWalker) handleRespondTo(call *parser.CallNode, args []parser.Node) {
 	var names []string
 	for _, arg := range args {
 		if name, ok := prism.SymbolValue(arg); ok {
@@ -225,7 +226,7 @@ func (w *controllerWalker) handleRespondTo(args []parser.Node) {
 		}
 	}
 	for _, n := range names {
-		w.summary.RespondTo = append(w.summary.RespondTo, "  "+n)
+		w.Add(&w.summary.RespondTo, &w.summary.Locations.RespondTo, "  "+n, call)
 	}
 }
 
@@ -241,10 +242,10 @@ func (w *controllerWalker) collectStrongParams(def *parser.DefNode) {
 		key, _ := requirePermitKey(call)
 		permitArgs := ""
 		if call.Arguments != nil {
-			permitArgs = astutil.JoinedSource(w.src, call.Arguments.GetLocation())
+			permitArgs = astutil.JoinedSource(w.Src, call.Arguments.GetLocation())
 		}
 		entry := fmt.Sprintf("  %s: params.require(:%s).permit(%s)", def.Name, key, permitArgs)
-		w.summary.StrongParams = append(w.summary.StrongParams, entry)
+		w.Add(&w.summary.StrongParams, &w.summary.Locations.StrongParams, entry, call)
 	}
 }
 

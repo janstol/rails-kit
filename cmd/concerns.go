@@ -24,9 +24,14 @@ With a concern name, shows parsed details: module name, methods, included block,
 
 Concern names can be qualified to disambiguate:
   rails-kit concerns model/searchable
-  rails-kit concerns controller/authenticatable`,
+  rails-kit concerns controller/authenticatable
+
+--locations adds the line numbers of each method. It needs a name.`,
 	ValidArgsFunction: completeConcernNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -100,6 +105,7 @@ func runConcernsDetail(cmd *cobra.Command, modelDir, ctrlDir, root, name string)
 	}
 	warnings := syntaxWarnings(root, fullPath, d.ParseErrors)
 	printWarnings(cmd, warnings)
+	d.Locations = selectLocations(cmd, d.Locations)
 
 	if jsonFlag {
 		return printJSON(cmd, d, warnings...)
@@ -110,5 +116,6 @@ func runConcernsDetail(cmd *cobra.Command, modelDir, ctrlDir, root, name string)
 }
 
 func init() {
-	registerCommand(rootCmd, concernsCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(concernsCmd)
+	registerCommand(rootCmd, concernsCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

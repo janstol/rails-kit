@@ -40,7 +40,7 @@ func Parse(servicePath, railsRoot, servicesPath string) (*Summary, error) {
 		body = module.Body
 	}
 
-	w := serviceWalker{src: p.Src, summary: s}
+	w := serviceWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(body), astutil.ClassBody{
 		Def:   w.handleDef,
 		Call:  w.handleCall,
@@ -50,7 +50,7 @@ func Parse(servicePath, railsRoot, servicesPath string) (*Summary, error) {
 }
 
 type serviceWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -63,7 +63,7 @@ func (w *serviceWalker) handleDef(def *parser.DefNode, visibility string, single
 		return
 	}
 	if def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 	}
 }
 
@@ -71,7 +71,7 @@ func (w *serviceWalker) handleDef(def *parser.DefNode, visibility string, single
 // visibility is unconventional and rare, so these are collected regardless of
 // the surrounding visibility switch.
 func (w *serviceWalker) handleSingletonDef(def *parser.DefNode) {
-	w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+	w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 }
 
 func (w *serviceWalker) handleCall(call *parser.CallNode) {
@@ -81,15 +81,15 @@ func (w *serviceWalker) handleCall(call *parser.CallNode) {
 	args := prism.ArgNodes(call)
 	switch call.Name {
 	case "include":
-		w.handleInclude(args)
+		w.handleInclude(call, args)
 	}
 }
 
 // handleInclude reports every included module. Services have no framework base
 // (unlike ActionController/ActiveJob), so no prefix is filtered out.
-func (w *serviceWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *serviceWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, nil) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -99,5 +99,5 @@ func (w *serviceWalker) handleConstant(n *parser.ConstantWriteNode) {
 	if n.Value == nil {
 		return
 	}
-	w.summary.Constants = append(w.summary.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.src, n.Value.GetLocation()))
+	w.Add(&w.summary.Constants, &w.summary.Locations.Constants, "  "+n.Name+" = "+astutil.JoinedSource(w.Src, n.Value.GetLocation()), n)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/config"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -30,7 +31,20 @@ type Summary struct {
 	RespondTo     []string
 	StrongParams  []string
 	Actions       []string
+	Locations     Locations
 	ParseErrors   []ParseDiagnostic
+}
+
+// Locations holds the place of every entry in the Summary field of the same name. A list has one location per entry, in the same order.
+type Locations struct {
+	Concerns      []source.Location `json:"concerns,omitempty"`
+	Filters       []source.Location `json:"filters,omitempty"`
+	RescueFrom    []source.Location `json:"rescue_from,omitempty"`
+	HelperMethods []source.Location `json:"helper_methods,omitempty"`
+	Layout        source.Location   `json:"layout,omitzero"`
+	RespondTo     []source.Location `json:"respond_to,omitempty"`
+	StrongParams  []source.Location `json:"strong_params,omitempty"`
+	Actions       []source.Location `json:"actions,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -93,14 +107,14 @@ func Format(s *Summary, st term.Styler) string {
 	return kind.Format(
 		reader.Header{Title: s.ClassName, Parent: s.ParentClass, RelPath: s.RelPath},
 		[]reader.Section{
-			{Label: "Layout", Value: s.Layout},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Filters", Entries: s.Filters},
-			{Label: "Rescue From", Entries: s.RescueFrom},
-			{Label: "Helper Methods", Entries: s.HelperMethods},
-			{Label: "Respond To", Entries: s.RespondTo},
-			{Label: "Strong Params", Entries: s.StrongParams},
-			{Label: "Actions", Entries: s.Actions},
+			{Label: "Layout", Value: s.Layout, Location: s.Locations.Layout},
+			{Label: "Concerns", Entries: s.Concerns, Locations: s.Locations.Concerns},
+			{Label: "Filters", Entries: s.Filters, Locations: s.Locations.Filters},
+			{Label: "Rescue From", Entries: s.RescueFrom, Locations: s.Locations.RescueFrom},
+			{Label: "Helper Methods", Entries: s.HelperMethods, Locations: s.Locations.HelperMethods},
+			{Label: "Respond To", Entries: s.RespondTo, Locations: s.Locations.RespondTo},
+			{Label: "Strong Params", Entries: s.StrongParams, Locations: s.Locations.StrongParams},
+			{Label: "Actions", Entries: s.Actions, Locations: s.Locations.Actions},
 		},
 		st,
 	)

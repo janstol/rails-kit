@@ -21,17 +21,19 @@ model: haiku
 - `fixtures` (no args) → `{ files: [...] }`; with name → `{ file, entries }`
 - `locales` (no args) → `{ scopes: [...] }`; with scope → `{ scope, value }`; with `--missing`/`--against` → `{ locale, against, missing, type_mismatches, placeholders: [{ path, missing, unexpected }] }`
 - `gem` (no args) → `{ gems: [{ name, version }] }`; with name → `{ name, version, source, source_url, revision?, branch?, tag?, ref?, dependencies? }`; with name and `--why` → `{ name, version?, direct, paths: [[{ name, constraint? }]], other_paths }`
-- `concerns` (no args) → `{ model_concerns, controller_concerns }`; with name → `{ name, path, type, methods, class_methods, has_included_block, has_class_methods_block }`
-- `controllers` (no args) → `{ controllers: [...] }`; with name → `{ class_name, parent_class?, rel_path, filters?, rescue_from?, helper_methods?, layout?, respond_to?, strong_params?, actions? }`
-- `mailers` (no args) → `{ mailers: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, default?, layout?, attachments?, methods? }`
-- `jobs` (no args) → `{ jobs: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, queue?, retry_on?, discard_on?, methods? }`
-- `services` (no args) → `{ services: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, methods? }`
-- `datagrids` (no args) → `{ datagrids: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, decorate?, scope?, filters?, columns?, macros?, methods? }`
-- `helpers` (no args) → `{ helpers: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, methods? }` -- `methods` entries are full signatures (`user_avatar(user)`), not bare names
-- `decorators` (no args) → `{ decorators: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, macros?, methods? }` -- `methods` entries are full signatures like `helpers`
-- `formers` (no args) → `{ formers: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, attributes?, validations?, macros?, methods? }` -- `methods` entries are full signatures like `helpers`/`decorators`; a `with_options` block wrapping validations is flattened into `validations` as consecutive entries
-- `presenters` (no args) → `{ presenters: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, attributes?, macros?, methods? }` -- `methods` entries are full signatures like `helpers`/`decorators`/`formers`
-- `validators` (no args) → `{ validators: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, macros?, methods? }` -- `methods` entries are full signatures like `helpers`/`decorators`/`formers`/`presenters`; no separate `attributes` field, `attr_reader`/`attr_accessor`/`attr_writer` fall through to `macros`
+- `concerns` (no args) → `{ model_concerns, controller_concerns }`; with name → `{ name, path, type, methods, class_methods, has_included_block, has_class_methods_block, locations? }`
+- `controllers` (no args) → `{ controllers: [...] }`; with name → `{ class_name, parent_class?, rel_path, filters?, rescue_from?, helper_methods?, layout?, respond_to?, strong_params?, actions?, locations? }`
+- `mailers` (no args) → `{ mailers: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, default?, layout?, attachments?, methods?, locations? }`
+- `jobs` (no args) → `{ jobs: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, queue?, retry_on?, discard_on?, methods?, locations? }`
+- `services` (no args) → `{ services: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, methods?, locations? }`
+- `datagrids` (no args) → `{ datagrids: [...] }`; with name → `{ class_name, parent_class?, rel_path, concerns?, decorate?, scope?, filters?, columns?, macros?, methods?, locations? }`
+- `helpers` (no args) → `{ helpers: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, methods?, locations? }` -- `methods` entries are full signatures (`user_avatar(user)`), not bare names
+- `decorators` (no args) → `{ decorators: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, macros?, methods?, locations? }` -- `methods` entries are full signatures like `helpers`
+- `formers` (no args) → `{ formers: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, attributes?, validations?, macros?, methods?, locations? }` -- `methods` entries are full signatures like `helpers`/`decorators`; a `with_options` block wrapping validations is flattened into `validations` as consecutive entries
+- `presenters` (no args) → `{ presenters: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, attributes?, macros?, methods?, locations? }` -- `methods` entries are full signatures like `helpers`/`decorators`/`formers`
+- `validators` (no args) → `{ validators: [...] }`; with name → `{ class_name, kind, parent_class?, rel_path, concerns?, constants?, macros?, methods?, locations? }` -- `methods` entries are full signatures like `helpers`/`decorators`/`formers`/`presenters`; no separate `attributes` field, `attr_reader`/`attr_accessor`/`attr_writer` fall through to `macros`
+
+`concerns`, `controllers`, `mailers`, `jobs`, `services`, `datagrids`, `helpers`, `decorators`, `formers`, `presenters` and `validators` accept `--locations` with a name. Each entry then ends with its lines, such as `before_action :set_user (lines 5-6)`, so you can read just that part of the file. In JSON, `locations` has the same keys as the fields with declarations: arrays match the lists by index and hold `{ path, start_line, end_line }`, and `layout`, `queue`, `decorate` and `scope` have one such object.
 
 Full contract, error codes, and stability policy: `docs/json.md` in the rails-kit repo.
 
@@ -358,6 +360,7 @@ rails-kit concerns                      # list all concerns grouped by type
 rails-kit concerns searchable           # show Searchable concern details
 rails-kit concerns model/searchable     # qualify type to disambiguate
 rails-kit concerns controller/authenticatable
+rails-kit concerns model/searchable --locations
 ```
 
 Use this to understand what reusable modules are available in the project before adding new behaviour to a model or controller.
@@ -373,6 +376,7 @@ rails-kit controllers
 rails-kit controllers users
 rails-kit controllers admin/reports
 rails-kit controllers Admin::ReportsController --json
+rails-kit controllers users --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a controller's own declarations are shown, not ones inherited from `ApplicationController` or any other superclass -- `parent_class` says where to look next.
@@ -388,6 +392,7 @@ rails-kit mailers
 rails-kit mailers user
 rails-kit mailers admin/notification
 rails-kit mailers Admin::NotificationMailer --json
+rails-kit mailers user --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a mailer's own declarations are shown, not ones inherited from `ApplicationMailer` or any other superclass -- `parent_class` says where to look next.
@@ -403,6 +408,7 @@ rails-kit jobs
 rails-kit jobs sync_user
 rails-kit jobs admin/export
 rails-kit jobs Admin::ExportJob --json
+rails-kit jobs sync_user --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a job's own declarations are shown, not ones inherited from `ApplicationJob` or any other superclass -- `parent_class` says where to look next.
@@ -418,6 +424,7 @@ rails-kit services
 rails-kit services user_export_service
 rails-kit services admin/billing_service
 rails-kit services Admin::BillingService --json
+rails-kit services user_export_service --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a service's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.
@@ -433,6 +440,7 @@ rails-kit datagrids
 rails-kit datagrids example
 rails-kit datagrids admin/report
 rails-kit datagrids Admin::ReportDatagrid --json
+rails-kit datagrids example --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a datagrid's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.
@@ -448,6 +456,7 @@ rails-kit helpers
 rails-kit helpers users
 rails-kit helpers admin/reports
 rails-kit helpers Admin::ReportsHelper --json
+rails-kit helpers users --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only.
@@ -463,6 +472,7 @@ rails-kit decorators
 rails-kit decorators user
 rails-kit decorators admin/report
 rails-kit decorators Admin::ReportDecorator --json
+rails-kit decorators user --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a decorator's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.
@@ -478,6 +488,7 @@ rails-kit formers
 rails-kit formers user
 rails-kit formers admin/report
 rails-kit formers Admin::ReportFormer --json
+rails-kit formers user --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a former's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.
@@ -493,6 +504,7 @@ rails-kit presenters
 rails-kit presenters user
 rails-kit presenters users/work/overall
 rails-kit presenters Users::Work::OverallPresenter --json
+rails-kit presenters user --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a presenter's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.
@@ -508,6 +520,7 @@ rails-kit validators
 rails-kit validators email_format
 rails-kit validators admin/access
 rails-kit validators Admin::AccessValidator --json
+rails-kit validators email_format --locations
 ```
 
 Parsing is static, AST-backed by Prism, single-file only: a validator's own declarations are shown, not ones inherited from a superclass -- `parent_class` says where to look next.

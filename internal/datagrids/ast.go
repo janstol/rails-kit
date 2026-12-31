@@ -31,7 +31,7 @@ func Parse(datagridPath, railsRoot, datagridsPath string) (*Summary, error) {
 		s.ParentClass = prism.Slice(p.Src, class.Superclass.GetLocation())
 	}
 
-	w := datagridWalker{src: p.Src, summary: s}
+	w := datagridWalker{Recorder: astutil.NewRecorder(p.Src, s.RelPath), summary: s}
 	astutil.WalkClassBody(prism.BlockStatements(class.Body), astutil.ClassBody{
 		Def:                 w.handleDef,
 		Call:                w.handleCall,
@@ -41,7 +41,7 @@ func Parse(datagridPath, railsRoot, datagridsPath string) (*Summary, error) {
 }
 
 type datagridWalker struct {
-	src     []byte
+	astutil.Recorder
 	summary *Summary
 }
 
@@ -50,11 +50,11 @@ type datagridWalker struct {
 // `class << self` block) regardless of visibility.
 func (w *datagridWalker) handleDef(def *parser.DefNode, visibility string, singleton bool) {
 	if singleton {
-		w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 		return
 	}
 	if def.Receiver == nil && visibility == "public" {
-		w.summary.Methods = append(w.summary.Methods, "  "+def.Name)
+		w.Add(&w.summary.Methods, &w.summary.Locations.Methods, "  "+def.Name, def)
 	}
 }
 
@@ -64,34 +64,36 @@ func (w *datagridWalker) handleCall(call *parser.CallNode) {
 	}
 	switch call.Name {
 	case "include":
-		w.handleInclude(prism.ArgNodes(call))
+		w.handleInclude(call, prism.ArgNodes(call))
 	case "filter":
-		w.summary.Filters = append(w.summary.Filters, w.renderCall(call))
+		w.Add(&w.summary.Filters, &w.summary.Locations.Filters, w.renderCall(call), call)
 	case "column":
-		w.summary.Columns = append(w.summary.Columns, w.renderCall(call))
+		w.Add(&w.summary.Columns, &w.summary.Locations.Columns, w.renderCall(call), call)
 	case "decorate":
 		if block, ok := call.Block.(*parser.BlockNode); ok {
 			w.summary.Decorate = w.decorateValue(block)
+			w.summary.Locations.Decorate = w.At(call)
 			return
 		}
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call), call)
 	case "scope":
 		if _, ok := call.Block.(*parser.BlockNode); ok {
 			w.summary.Scope = "(block)"
+			w.summary.Locations.Scope = w.At(call)
 			return
 		}
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call), call)
 	default:
-		w.summary.Macros = append(w.summary.Macros, w.renderCall(call))
+		w.Add(&w.summary.Macros, &w.summary.Locations.Macros, w.renderCall(call), call)
 	}
 }
 
 // handleInclude reports every included module. Datagrids have no framework base
 // to suppress (unlike controllers' ActionController/ActiveSupport prefixes), so
 // no prefix is filtered out.
-func (w *datagridWalker) handleInclude(args []parser.Node) {
-	for _, name := range astutil.IncludedConcerns(w.src, args, nil) {
-		w.summary.Concerns = append(w.summary.Concerns, "  "+name)
+func (w *datagridWalker) handleInclude(call *parser.CallNode, args []parser.Node) {
+	for _, name := range astutil.IncludedConcerns(w.Src, args, nil) {
+		w.Add(&w.summary.Concerns, &w.summary.Locations.Concerns, "  "+name, call)
 	}
 }
 
@@ -104,10 +106,10 @@ func (w *datagridWalker) renderCall(call *parser.CallNode) string {
 	entry := "  " + call.Name
 	argSrc := ""
 	if call.Arguments != nil {
-		argSrc = astutil.JoinedSource(w.src, call.Arguments.GetLocation())
+		argSrc = astutil.JoinedSource(w.Src, call.Arguments.GetLocation())
 	}
 	if bp, ok := call.Block.(*parser.BlockArgumentNode); ok {
-		passSrc := astutil.JoinedSource(w.src, bp.GetLocation())
+		passSrc := astutil.JoinedSource(w.Src, bp.GetLocation())
 		if argSrc == "" {
 			argSrc = passSrc
 		} else {
@@ -129,7 +131,7 @@ func (w *datagridWalker) renderCall(call *parser.CallNode) string {
 func (w *datagridWalker) decorateValue(block *parser.BlockNode) string {
 	stmts := prism.BlockStatements(block.Body)
 	if len(stmts) == 1 {
-		if name := astutil.ConstantName(w.src, stmts[0]); name != "" {
+		if name := astutil.ConstantName(w.Src, stmts[0]); name != "" {
 			return name
 		}
 	}

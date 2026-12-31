@@ -59,6 +59,17 @@ var jsonContractCases = []struct {
 	{name: "formers_list", cmd: formersCmd},
 	{name: "presenters_list", cmd: presentersCmd},
 	{name: "validators_list", cmd: validatorsCmd},
+	{name: "concerns_locations", cmd: concernsCmd, args: []string{"model/searchable"}, flags: map[string]string{"locations": "true"}},
+	{name: "controllers_locations", cmd: controllersCmd, args: []string{"users"}, flags: map[string]string{"locations": "true"}},
+	{name: "mailers_locations", cmd: mailersCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+	{name: "jobs_locations", cmd: jobsCmd, args: []string{"sync_user"}, flags: map[string]string{"locations": "true"}},
+	{name: "services_locations", cmd: servicesCmd, args: []string{"user_export_service"}, flags: map[string]string{"locations": "true"}},
+	{name: "datagrids_locations", cmd: datagridsCmd, args: []string{"example"}, flags: map[string]string{"locations": "true"}},
+	{name: "helpers_locations", cmd: helpersCmd, args: []string{"users"}, flags: map[string]string{"locations": "true"}},
+	{name: "decorators_locations", cmd: decoratorsCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+	{name: "formers_locations", cmd: formersCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+	{name: "presenters_locations", cmd: presentersCmd, args: []string{"user"}, flags: map[string]string{"locations": "true"}},
+	{name: "validators_locations", cmd: validatorsCmd, args: []string{"email_format"}, flags: map[string]string{"locations": "true"}},
 }
 
 // TestJSONContractInvariants guards the invariants that make the --json

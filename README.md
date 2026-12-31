@@ -63,17 +63,17 @@ The JSON is indented. Add `--compact` to print it on one line.
 | `rails-kit context <target>` | Explore a model, controller, action or service with its table, routes and related files |
 | `rails-kit skeleton <input...>` | Generate compact Ruby AST skeletons through Prism |
 | `rails-kit gem [name]` | Inspect `Gemfile.lock`, or explain why a gem is in it with `--why` |
-| `rails-kit concerns [name]` | Inspect model and controller concerns |
-| `rails-kit controllers [name]` | Summarize a Rails controller's filters, rescue_from, and actions |
-| `rails-kit mailers [name]` | Summarize a Rails mailer's defaults, layout, and attachments |
-| `rails-kit jobs [name]` | Summarize a Rails ActiveJob's queue, retry/discard, and methods |
-| `rails-kit services [name]` | Summarize a Rails service's constants, concerns, and methods |
-| `rails-kit datagrids [name]` | Summarize a Rails datagrid's filters, columns, scope, and decorator |
-| `rails-kit helpers [name]` | Summarize a Rails view helper's concerns, constants, and method signatures |
-| `rails-kit decorators [name]` | Summarize a Rails decorator's parent class, concerns, macros, and method signatures |
-| `rails-kit formers [name]` | Summarize a Rails form object's attributes, validations, macros, and method signatures |
-| `rails-kit presenters [name]` | Summarize a Rails presenter's parent class, concerns, constants, attributes, macros, and method signatures |
-| `rails-kit validators [name]` | Summarize a Rails validator's parent class, concerns, constants, macros, and method signatures |
+| `rails-kit concerns [name]` | Inspect model and controller concerns, with line numbers using `--locations` |
+| `rails-kit controllers [name]` | Summarize a Rails controller's filters, rescue_from, and actions, with line numbers using `--locations` |
+| `rails-kit mailers [name]` | Summarize a Rails mailer's defaults, layout, and attachments, with line numbers using `--locations` |
+| `rails-kit jobs [name]` | Summarize a Rails ActiveJob's queue, retry/discard, and methods, with line numbers using `--locations` |
+| `rails-kit services [name]` | Summarize a Rails service's constants, concerns, and methods, with line numbers using `--locations` |
+| `rails-kit datagrids [name]` | Summarize a Rails datagrid's filters, columns, scope, and decorator, with line numbers using `--locations` |
+| `rails-kit helpers [name]` | Summarize a Rails view helper's concerns, constants, and method signatures, with line numbers using `--locations` |
+| `rails-kit decorators [name]` | Summarize a Rails decorator's parent class, concerns, macros, and method signatures, with line numbers using `--locations` |
+| `rails-kit formers [name]` | Summarize a Rails form object's attributes, validations, macros, and method signatures, with line numbers using `--locations` |
+| `rails-kit presenters [name]` | Summarize a Rails presenter's parent class, concerns, constants, attributes, macros, and method signatures, with line numbers using `--locations` |
+| `rails-kit validators [name]` | Summarize a Rails validator's parent class, concerns, constants, macros, and method signatures, with line numbers using `--locations` |
 | `rails-kit skill install\|uninstall` | Manage the bundled Claude Code or Codex skill |
 | `rails-kit completion bash\|zsh\|fish` | Generate shell completions |
 | `rails-kit version` | Print version information |

@@ -19,6 +19,7 @@ import (
 
 	"github.com/janstol/rails-kit/internal/astutil"
 	"github.com/janstol/rails-kit/internal/reader"
+	"github.com/janstol/rails-kit/internal/source"
 	"github.com/janstol/rails-kit/internal/term"
 )
 
@@ -32,7 +33,16 @@ type Summary struct {
 	Constants   []string
 	Macros      []string // catch-all for other class-level calls, e.g. delegate_all
 	Methods     []string
+	Locations   Locations
 	ParseErrors []ParseDiagnostic
+}
+
+// Locations holds the place of every entry in the Summary field of the same name. A list has one location per entry, in the same order.
+type Locations struct {
+	Concerns  []source.Location `json:"concerns,omitempty"`
+	Constants []source.Location `json:"constants,omitempty"`
+	Macros    []source.Location `json:"macros,omitempty"`
+	Methods   []source.Location `json:"methods,omitempty"`
 }
 
 // ParseDiagnostic describes a recoverable Ruby syntax error reported by Prism.
@@ -92,10 +102,10 @@ func Format(s *Summary, st term.Styler) string {
 	return kind.Format(
 		reader.ClassOrModuleHeader(s.Kind, s.ClassName, s.ParentClass, s.RelPath),
 		[]reader.Section{
-			{Label: "Constants", Entries: s.Constants},
-			{Label: "Concerns", Entries: s.Concerns},
-			{Label: "Macros", Entries: s.Macros},
-			{Label: "Methods", Entries: s.Methods},
+			{Label: "Constants", Entries: s.Constants, Locations: s.Locations.Constants},
+			{Label: "Concerns", Entries: s.Concerns, Locations: s.Locations.Concerns},
+			{Label: "Macros", Entries: s.Macros, Locations: s.Locations.Macros},
+			{Label: "Methods", Entries: s.Methods, Locations: s.Locations.Methods},
 		},
 		st,
 	)

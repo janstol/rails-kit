@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "command": "formers",
+  "data": {
+    "class_name": "UserFormer",
+    "kind": "class",
+    "rel_path": "app/formers/user_former.rb",
+    "concerns": [
+      "ActiveModel::Model"
+    ],
+    "constants": [
+      "DEFAULT_ROLE = \"member\""
+    ],
+    "attributes": [
+      "attr_accessor :name, :email"
+    ],
+    "validations": [
+      "validates :name, presence: true",
+      "validates :email, presence: true, format: { with: /@/ }",
+      "validate :email_not_blacklisted",
+      "with_options if: -\u003e { role == \"admin\" }",
+      "validates :department, presence: true",
+      "validates :approval_code, presence: true"
+    ],
+    "macros": [
+      "delegate :to_model, to: :user"
+    ],
+    "methods": [
+      "save",
+      "apply(current_user)",
+      "build_default"
+    ],
+    "locations": {
+      "concerns": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 2,
+          "end_line": 2
+        }
+      ],
+      "constants": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 4,
+          "end_line": 4
+        }
+      ],
+      "attributes": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 6,
+          "end_line": 6
+        }
+      ],
+      "validations": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 8,
+          "end_line": 8
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 9,
+          "end_line": 9
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 10,
+          "end_line": 10
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 14,
+          "end_line": 17
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 15,
+          "end_line": 15
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 16,
+          "end_line": 16
+        }
+      ],
+      "macros": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 12,
+          "end_line": 12
+        }
+      ],
+      "methods": [
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 19,
+          "end_line": 22
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 24,
+          "end_line": 26
+        },
+        {
+          "path": "app/formers/user_former.rb",
+          "start_line": 28,
+          "end_line": 30
+        }
+      ]
+    }
+  }
+}

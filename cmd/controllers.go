@@ -25,6 +25,8 @@ type controllersJSON struct {
 	RespondTo     []string `json:"respond_to,omitempty"`
 	StrongParams  []string `json:"strong_params,omitempty"`
 	Actions       []string `json:"actions,omitempty"`
+
+	Locations *controllers.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var controllersCmd = &cobra.Command{
@@ -42,9 +44,14 @@ Admin::ReportsController), or a file path ending in .rb.
 
 Only the controller's own file is parsed -- filters and other declarations
 inherited from a superclass (ApplicationController, etc.) are not resolved.
-See parent_class for where to look next.`,
+See parent_class for where to look next.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeControllerNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -92,6 +99,7 @@ func runControllersDetail(cmd *cobra.Command, root string, cfg config.Config, in
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := controllersJSON{
@@ -106,6 +114,7 @@ func runControllersDetail(cmd *cobra.Command, root string, cfg config.Config, in
 			RespondTo:     trimEntries(summary.RespondTo),
 			StrongParams:  trimEntries(summary.StrongParams),
 			Actions:       trimEntries(summary.Actions),
+			Locations:     locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -115,5 +124,6 @@ func runControllersDetail(cmd *cobra.Command, root string, cfg config.Config, in
 }
 
 func init() {
-	registerCommand(rootCmd, controllersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(controllersCmd)
+	registerCommand(rootCmd, controllersCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

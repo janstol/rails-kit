@@ -21,6 +21,8 @@ type servicesJSON struct {
 	Concerns    []string `json:"concerns,omitempty"`
 	Constants   []string `json:"constants,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *services.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var servicesCmd = &cobra.Command{
@@ -39,9 +41,14 @@ path ending in .rb. Services have no universal naming convention, so no suffix
 is appended or stripped -- the name is matched as given.
 
 Only the service's own file is parsed -- declarations inherited from a
-superclass are not resolved. See parent_class for where to look next.`,
+superclass are not resolved. See parent_class for where to look next.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeServiceNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -89,6 +96,7 @@ func runServicesDetail(cmd *cobra.Command, root string, cfg config.Config, input
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := servicesJSON{
@@ -99,6 +107,7 @@ func runServicesDetail(cmd *cobra.Command, root string, cfg config.Config, input
 			Concerns:    trimEntries(summary.Concerns),
 			Constants:   trimEntries(summary.Constants),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -108,5 +117,6 @@ func runServicesDetail(cmd *cobra.Command, root string, cfg config.Config, input
 }
 
 func init() {
-	registerCommand(rootCmd, servicesCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(servicesCmd)
+	registerCommand(rootCmd, servicesCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

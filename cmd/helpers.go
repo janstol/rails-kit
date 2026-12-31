@@ -21,6 +21,8 @@ type helpersJSON struct {
 	Concerns    []string `json:"concerns,omitempty"`
 	Constants   []string `json:"constants,omitempty"`
 	Methods     []string `json:"methods,omitempty"`
+
+	Locations *helpers.Locations `json:"locations,omitempty"` // only set with --locations
 }
 
 var helpersCmd = &cobra.Command{
@@ -37,9 +39,14 @@ parameters are the useful part.
 
 The name can be a resource name (users, admin/reports), the full file
 basename (users_helper), a CamelCase module name (UsersHelper,
-Admin::ReportsHelper), or a file path ending in .rb.`,
+Admin::ReportsHelper), or a file path ending in .rb.
+
+--locations adds the line numbers of each entry. It needs a name.`,
 	ValidArgsFunction: completeHelperNames,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkLocationsName(cmd, args); err != nil {
+			return err
+		}
 		root, cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -87,6 +94,7 @@ func runHelpersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 	}
 	warnings := syntaxWarnings(root, path, summary.ParseErrors)
 	printWarnings(cmd, warnings)
+	locations := selectLocations(cmd, &summary.Locations)
 
 	if jsonFlag {
 		out := helpersJSON{
@@ -97,6 +105,7 @@ func runHelpersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 			Concerns:    trimEntries(summary.Concerns),
 			Constants:   trimEntries(summary.Constants),
 			Methods:     trimEntries(summary.Methods),
+			Locations:   locations,
 		}
 		return printJSON(cmd, out, warnings...)
 	}
@@ -106,5 +115,6 @@ func runHelpersDetail(cmd *cobra.Command, root string, cfg config.Config, input 
 }
 
 func init() {
-	registerCommand(rootCmd, helpersCmd, optionalArg, commandSpec{effects: prismEffects(nil)})
+	registerLocationsFlag(helpersCmd)
+	registerCommand(rootCmd, helpersCmd, optionalArg, commandSpec{flags: locationsRules, effects: prismEffects(nil)})
 }

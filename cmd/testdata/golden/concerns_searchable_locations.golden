@@ -1,0 +1,12 @@
+Searchable (app/models/concerns/searchable.rb)
+========================================
+Type: model
+Included block: yes
+
+Methods:
+  search_highlight (lines 14-16)
+  search_excerpt (lines 18-20)
+  build_search_query (lines 24-27)
+
+Class methods:
+  search_all (lines 9-11)
