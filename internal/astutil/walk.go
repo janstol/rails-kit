@@ -98,6 +98,33 @@ func inlineDef(call *parser.CallNode) *parser.DefNode {
 	return nil
 }
 
+// visibilityNames reads literal symbols and strings. Ruby accepts a single array argument, while a splat can expand among other names.
+func visibilityNames(call *parser.CallNode) []string {
+	var names []string
+	add := func(node parser.Node) {
+		if name, ok := prism.SymbolValue(node); ok {
+			names = append(names, name)
+		} else if name, ok := prism.StringValue(node); ok {
+			names = append(names, name)
+		}
+	}
+	args := prism.ArgNodes(call)
+	for _, arg := range args {
+		splat, expanded := arg.(*parser.SplatNode)
+		if expanded {
+			arg = splat.Expression
+		}
+		if array, ok := arg.(*parser.ArrayNode); ok && (expanded || len(args) == 1) {
+			for _, element := range array.Elements {
+				add(element)
+			}
+		} else if !expanded {
+			add(arg)
+		}
+	}
+	return names
+}
+
 // namedVisibility binds each literal name to the definition in effect at the call site. Keying overrides by node keeps later redefinitions independent.
 func namedVisibility(nodes []parser.Node) map[*parser.DefNode]string {
 	latest := make(map[string]*parser.DefNode)
@@ -119,12 +146,8 @@ func namedVisibility(nodes []parser.Node) map[*parser.DefNode]string {
 				record(def)
 				continue
 			}
-			for _, arg := range prism.ArgNodes(n) {
-				name, ok := prism.SymbolValue(arg)
-				if !ok {
-					name, ok = prism.StringValue(arg)
-				}
-				if target := latest[name]; ok && target != nil {
+			for _, name := range visibilityNames(n) {
+				if target := latest[name]; target != nil {
 					overrides[target] = n.Name
 				}
 			}

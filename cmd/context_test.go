@@ -326,6 +326,22 @@ func TestContextRouteOnlyEvidence(t *testing.T) {
 	}
 }
 
+func TestContextVisibilityArray(t *testing.T) {
+	root := writeContextRoot(t, map[string]string{
+		"config/routes.rb": "",
+		"app/controllers/vis_controller.rb": `class VisController
+  def index; end
+  def one; end
+  def two; end
+  private %i[one two]
+end
+`,
+	})
+	if _, stderr, exit := runContext(t, root, "vis#one", "--json"); exit != 1 || jsonErrorOf(t, stderr).Code != codeNotFound {
+		t.Errorf("private one: exit = %d, stderr = %q", exit, stderr)
+	}
+}
+
 func TestContextNamedVisibility(t *testing.T) {
 	root := writeContextRoot(t, map[string]string{
 		"config/routes.rb": "",

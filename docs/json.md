@@ -104,6 +104,12 @@ On success, the same warnings are also written to stderr as text lines, `Warning
 
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 
+## Method visibility
+
+Readers that list public instance methods track bare switches (`private`, `protected`, `public`), inline definitions (`private def foo; end`) and named calls (`private :foo, "bar"`). A named call changes the definition in effect at that point. A later definition follows the current visibility switch.
+
+Names can also come from a single literal array (`private %i[foo bar]`, `protected %w[foo bar]`, `public [:foo, "bar"]`) or a splatted literal array among other arguments (`private(*%i[foo bar], :baz)`). Readers keep literal symbols and strings and skip computed names and constants such as `*NAMES`.
+
 ## Commands and their `data` shapes
 
 ### `capabilities`
@@ -442,7 +448,7 @@ With `--locations` there are two more fields:
 }
 ```
 
-- `methods` ([string], omitempty): signatures of public instance methods and all class methods
+- `methods` ([string], omitempty): signatures of [public instance methods](#method-visibility) and all class methods
 - `locations`: has the same keys as the lists above, from `concerns` to `delegates`, and `methods`. Each array has the same length and order as the list with that name, and is absent when the list is. Modules from one `include A, B` all have the location of the whole call. For a model without any entries, `locations` is `{}`. `path` has the same value as `rel_path`. `end_line` is the last line of the declaration, including its block
 
 With `--inherited` there are two more fields, which are always present and `[]` when empty. All others describe only the model itself, as without the flag:
@@ -633,6 +639,8 @@ Detail mode returns the full controller object directly under `data`:
 the controller has none of that kind). Only the controller's own file is parsed -- filters and
 other declarations inherited from a superclass are not resolved; `parent_class` names it.
 
+`actions` lists the controller's own [public instance methods](#method-visibility).
+
 ### `mailers`
 
 List mode:
@@ -652,8 +660,7 @@ Detail mode returns the full mailer object directly under `data`:
   source order; multiple `default` calls append in order.
 - `attachments` entries are `attachments["name"]` (regular) or `attachments.inline["name"]`
   (inline), collected from inside action methods regardless of visibility.
-- `methods` are public action methods only (visibility tracked through both the bare
-  `private`/`protected`/`public` switch and the `private def foo; end` form).
+- `methods` are [public action methods](#method-visibility).
 - Only the mailer's own file is parsed -- defaults and other declarations inherited from a
   superclass are not resolved; `parent_class` names it.
 
@@ -677,9 +684,7 @@ Detail mode returns the full job object directly under `data`:
 - `retry_on`/`discard_on` entries are `macro Class, key: value, ...` -- the exception class names
   followed by keyword options (`wait`, `attempts`, `wait_jitter`, `queue`, `priority`) in that fixed
   order regardless of source order; a trailing block with no options is noted as ` (block)`.
-- `methods` are public methods only (visibility tracked through both the bare
-  `private`/`protected`/`public` switch and the `private def foo; end` form); `perform` is a public
-  method like any other and surfaces here, not in a dedicated section.
+- `methods` are [public instance methods](#method-visibility), including `perform` when public.
 - Only the job's own file is parsed -- queue, retry, and discard declarations inherited from a
   superclass (ApplicationJob, etc.) are not resolved; `parent_class` names it.
 
@@ -702,8 +707,7 @@ Detail mode returns the full service object directly under `data`:
   has `kind: "module"` and no `parent_class`.
 - `constants` entries are `NAME = value` (e.g. `DEFAULT_LIMIT = 100`), with the value's whitespace
   collapsed; class-level constants are part of a service's interface.
-- `methods` are public instance methods (`def foo`, visibility tracked through both the bare
-  `private`/`protected`/`public` switch and the `private def foo; end` form) plus class methods
+- `methods` are [public instance methods](#method-visibility) plus class methods
   (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of
   visibility.
 - Services have no universal naming convention, so no suffix is appended or stripped -- the name
@@ -733,8 +737,7 @@ Detail mode returns the full datagrid object directly under `data`:
   argument list.
 - `macros` is a catch-all for other class-level calls (e.g. `filter_per_page`, `column_actions`,
   `column_id selection: false`, `tool :clear, ...`).
-- `methods` are public instance methods (visibility tracked through both the bare
-  `private`/`protected`/`public` switch and the `private def foo; end` form) plus class methods
+- `methods` are [public instance methods](#method-visibility) plus class methods
   (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of
   visibility.
 - The reader targets the `datagrid` gem DSL but degrades gracefully: a custom grid or a different
@@ -764,10 +767,7 @@ Detail mode returns the full helper object directly under `data`:
 - `methods` entries are full signatures (`user_badge(user, size = DEFAULT_AVATAR_SIZE)`), not bare
   names -- unlike every other reader. A helper is an API surface consumed from views, so its
   parameters are the useful part; a multi-line parameter list is collapsed onto one line, and a
-  no-parameter method (`current_user_name`) has no trailing `()`. Methods are public instance
-  methods (visibility tracked through both the bare `private`/`protected`/`public` switch and the
-  `private def foo; end` form) plus class methods (`def self.foo`, or a def inside a
-  `class << self` block), which are collected regardless of visibility.
+  no-parameter method (`current_user_name`) has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of visibility.
 - Helper files follow the `_helper.rb` naming convention without exception, so the suffix is tried
   first and the raw filename falls back. Only the helper's own file is parsed.
 
@@ -795,10 +795,7 @@ Detail mode returns the full decorator object directly under `data`:
   named field.
 - `methods` entries are full signatures (`formatted_created_at(format: :short)`), not bare names
   -- like `helpers`, not the other readers. A multi-line parameter list is collapsed onto one
-  line, and a no-parameter method has no trailing `()`. Methods are public instance methods
-  (visibility tracked through both the bare `private`/`protected`/`public` switch and the
-  `private def foo; end` form) plus class methods (`def self.foo`, or a def inside a
-  `class << self` block), which are collected regardless of visibility.
+  line, and a no-parameter method has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of visibility.
 - The reader targets the Draper gem convention (`delegate_all` on an
   `ApplicationDecorator`/`Draper::Decorator` subclass) but degrades gracefully: a custom decorator
   implementation still resolves (the `_decorator` suffix is tried first, then the name as given)
@@ -838,9 +835,7 @@ Detail mode returns the full former object directly under `data`:
   any app-specific macro), the same modeling `decorators` and `datagrids` use for their own DSLs.
 - `methods` entries are full signatures (`apply(current_user)`), not bare names -- like `helpers`
   and `decorators`. A multi-line parameter list is collapsed onto one line, and a no-parameter
-  method has no trailing `()`. Methods are public instance methods (visibility tracked through
-  both the bare `private`/`protected`/`public` switch and the `private def foo; end` form) plus
-  class methods (`def self.foo`, or a def inside a `class << self` block), which are collected
+  method has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected
   regardless of visibility.
 - Former files follow two filename conventions across real apps -- `_former.rb` and `_form.rb` --
   plus a handful of bare-named files (mostly under `app/formers/concerns`), so both suffixes are
@@ -875,10 +870,7 @@ Detail mode returns the full presenter object directly under `data`:
   macro), the same modeling `decorators` and `formers` use for their own DSLs.
 - `methods` entries are full signatures (`formatted_created_at(format: :short)`), not bare names --
   like `helpers`, `decorators`, and `formers`. A multi-line parameter list is collapsed onto one
-  line, and a no-parameter method has no trailing `()`. Methods are public instance methods
-  (visibility tracked through both the bare `private`/`protected`/`public` switch and the
-  `private def foo; end` form) plus class methods (`def self.foo`, or a def inside a
-  `class << self` block), which are collected regardless of visibility.
+  line, and a no-parameter method has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of visibility.
 - `app/presenters/concerns` is listed like any other presenter file rather than skipped --
   nothing owns that directory the way `app/controllers/concerns` is owned by the `concerns`
   command. Only the presenter's own file is parsed -- declarations inherited from a superclass
@@ -913,10 +905,7 @@ Detail mode returns the full validator object directly under `data`:
   names -- like `helpers`, `decorators`, `formers`, and `presenters`. For a validator the
   signature is what tells an `ActiveModel::EachValidator` (`validate_each`) apart from an
   `ActiveModel::Validator` (`validate`) at a glance. A multi-line parameter list is collapsed onto
-  one line, and a no-parameter method has no trailing `()`. Methods are public instance methods
-  (visibility tracked through both the bare `private`/`protected`/`public` switch and the
-  `private def foo; end` form) plus class methods (`def self.foo`, or a def inside a
-  `class << self` block), which are collected regardless of visibility.
+  one line, and a no-parameter method has no trailing `()`. Methods are [public instance methods](#method-visibility) plus class methods (`def self.foo`, or a def inside a `class << self` block), which are collected regardless of visibility.
 - `app/validators/concerns` is listed like any other validator file rather than skipped --
   nothing owns that directory the way `app/controllers/concerns` is owned by the `concerns`
   command. Only the validator's own file is parsed -- declarations inherited from a superclass

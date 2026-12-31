@@ -343,6 +343,8 @@ func TestParse_NamedVisibility(t *testing.T) {
 	s := parseTempController(t, "users_controller.rb", `class UsersController
   def secret; end
   private :secret
+  def hidden; end
+  private %i[hidden]
   private
   def index; end
   public :index

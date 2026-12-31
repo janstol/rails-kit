@@ -832,3 +832,55 @@ end
 		t.Errorf("defs = %v, want %v", defs, want)
 	}
 }
+
+func TestWalkClassBody_VisibilityArrays(t *testing.T) {
+	const body = `
+  def one; end
+  def two; end
+  def three; end
+  def four; end
+  def five; end
+  def six; end
+  def seven; end
+  def eight; end
+  def nine; end
+  def ten; end
+  def eleven; end
+  def twelve; end
+  def computed; end
+  private %i[one two]
+  protected %w[three]
+  private [:four, computed, "five"]
+  private(*%i[six])
+  private %i[seven]
+  public %i[seven]
+  protected(:eight, *%w[nine], "ten")
+  NAMES = [:eleven]
+  private *NAMES
+  private(*%i[one], [:twelve])
+  def one; end
+`
+	for _, singleton := range []bool{false, true} {
+		src := body
+		if singleton {
+			src = "class << self\n" + body + "end\n"
+		}
+		_, nodes := classBody(t, "class Foo\n"+src+"end\n")
+		var got []string
+		astutil.WalkClassBody(nodes, astutil.ClassBody{
+			Def: func(def *parser.DefNode, visibility string, classMethod bool) {
+				if classMethod != singleton {
+					t.Errorf("%s singleton = %v, want %v", def.Name, classMethod, singleton)
+				}
+				got = append(got, def.Name+":"+visibility)
+			},
+		})
+		want := []string{
+			"one:private", "two:private", "three:protected", "four:private", "five:private", "six:private",
+			"seven:public", "eight:protected", "nine:protected", "ten:protected", "eleven:public", "twelve:public", "computed:public", "one:public",
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("singleton = %v, got %v, want %v", singleton, got, want)
+		}
+	}
+}

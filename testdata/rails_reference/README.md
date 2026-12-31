@@ -43,7 +43,7 @@ In `limited.rb`, Rails evaluates a local variable passed to `only:` and emits ju
 
 The precedence test checks the same endpoints and records one order difference. Rails registers the collection route before the resource's show route, while static output reverses those two entries. Use Rails order for shadowing. Rails recognizes `/books/featured` and `/books/recent` as literal actions, but `/books/archive` reaches `show`. A numeric constraint selects the first lookup route for digits, and a catch-all hides the later literal page. The JSON snapshot records the winning actions and parameters.
 
-The controller test checks named visibility changes with symbol and string arguments, including restoring a private method to public. Rails hides both methods in `private %i[one two]`. The static parser still lists both as actions.
+The controller test checks named visibility changes with symbol and string arguments, including restoring a private method to public. It also checks that `private %i[one two]` removes both methods from the action list.
 
 The schema comparison checks table and column names, types, nullability, literal string defaults, named indexes in column order and single-column foreign keys as triples of source column, target table and target column. SQLite reports an implicit primary key as `integer`. For these two tables only, the test expects the parser's implicit `id` to be `bigint` because the Ruby dump omits it. The explicit `writer_id` must remain `integer`.
 

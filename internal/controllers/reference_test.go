@@ -27,10 +27,6 @@ func TestRailsReferenceControllers(t *testing.T) {
 		if len(got.ParseErrors) > 0 {
 			t.Fatal(got.ParseErrors)
 		}
-		if class == "VisibilityArraysController" {
-			// Named visibility currently ignores private %i[one two].
-			want = append(want, "one", "two")
-		}
 		for i, name := range got.Actions {
 			got.Actions[i] = strings.TrimSpace(name)
 		}
