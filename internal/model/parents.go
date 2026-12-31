@@ -95,7 +95,7 @@ func (f *follower) parentSummary(c constant) *Summary {
 	if c.isAssigned() && !slices.ContainsFunc(c.file.definitions, isClass) {
 		values = []parser.Node{c.file.parsed.Program}
 	}
-	w := newModelWalker(c.file.parsed.Src, s)
+	w := newModelWalker(c.file.parsed, s)
 	for _, value := range values {
 		w.walk(value, c.name, nil, assignedClasses(c.file.parsed.Src, c.file.assigned, c.name))
 	}

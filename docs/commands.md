@@ -66,7 +66,7 @@ It checks that:
 | `warning` | Likely but not certain: a missing `enum` column, an optional association with a `NOT NULL` key, or a missing column where the table could be another one. That is the case for namespaced classes, single-table inheritance, a table prefix, a table outside the `public` schema, and models that include a module from a gem. The message gives the reason | 0 |
 | `unresolved` | Not checked, for example because of a computed option or name, a declaration in a condition or in `with_options`, a table that is not in the schema, another database, a parent class from a gem, a syntax error or a missing schema. It says nothing about whether the declaration is right | 0 |
 
-Concerns, abstract classes and classes that are not Active Record models are skipped. Declarations in concerns, abstract classes and nested classes are not checked. Those of a parent model are checked only with the parent itself. Declarations added by gems, such as `acts_as_tenant`, are not recognized. If the table is not found because of an irregular plural, add it to [`plurals`](configuration.md).
+Concerns, abstract classes and classes that are not Active Record models are skipped. Declarations in concerns, abstract classes, nested classes and ordinary methods are skipped. Those of a parent model are checked only with the parent itself. Declarations added by gems, such as `acts_as_tenant`, are not recognized. If the table is not found because of an irregular plural, add it to [`plurals`](configuration.md).
 
 ## `about`
 
@@ -256,7 +256,11 @@ When no model has the exact name given, a plural name (a table name such as `use
 
 Concerns has one entry per included module, so `include A, B` gives two. The framework modules `ActiveModel`, `ActiveRecord`, `ActiveSupport`, `Devise`, `Comparable` and `Enumerable` are left out. An argument that is not a constant is shown as its source, such as `Registry.lookup(:a, :b)`.
 
-The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent, the table name and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other entries in nested classes are listed too.
+The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent, the table name and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other macros in nested classes are listed too, even when several declarations share a line.
+
+A macro counts when called directly or on `self` as a statement, including in a condition's branches or a `with_options` block. Both sides of `&&`, `||`, `and` and `or` count. A trailing `rescue` or a chained call such as `has_many(:items).tap { ... }` keeps the declaration visible. Calls used as arguments or assigned to variables are skipped.
+
+Calls inside methods (including `define_method`), lambdas, procs, callbacks, validation blocks, scopes and association extensions are skipped too. A new class body or an evaluation block targeting the model, such as `base.class_eval do` in an inclusion hook, starts a new class context.
 
 The text shows only some options of an association. `--json` also has [`association_details`](json.md#model) with the kind, name, lines and options of each one, including `foreign_key`, `primary_key`, `source_type`, `counter_cache`, `touch`, `autosave` and `strict_loading`, and values such as `optional: false`. Ruby is not run, so for `belongs_to :account, touch: touch_account?` it lists `touch` in `dynamic_options` instead of a value.
 
@@ -315,7 +319,7 @@ Not followed:
 - **Order:** the model, its concerns, its parent, the parent's concerns, and so on. This is an order for reading. Rails runs the callbacks of a parent before those of the model.
 - **Repeated concerns** have one block that names every class or module including them. It is placed at the topmost class, where Rails applies the concern.
 - **Declarations are not merged.** If the model and its parent both declare `has_many :posts`, both are shown, and `skip_callback` and similar calls are not evaluated. A `self.table_name` is shown in the block that sets it.
-- **What counts:** for a parent, its class body. For a concern, `included do` and `class_eval` or `instance_eval` blocks in `def self.included`, and other modules included directly in a module with `extend ActiveSupport::Concern`. Methods, nested classes, `prepend` and `extend` are not followed. `(no declarations)` means that the file was read and has no entries of the kinds that `model` shows.
+- **What counts:** for a parent, its class body. For a concern, `included do` and evaluation blocks such as `base.class_eval` in `def self.included`, and other modules included directly in a module with `extend ActiveSupport::Concern`. Methods, nested classes, `prepend` and `extend` are not followed. `(no declarations)` means that the file was read and has no entries of the kinds that `model` shows.
 - **The model's own file:** a parent or module defined there has no block, because its declarations are already listed with the model. Its own parent and includes are followed.
 - **Not followed:** constants that are not in the project, such as a parent from a gem, or that are defined dynamically, such as `Struct.new(:a)`. This is not an error, and the exit status is 0. Constants of Rails itself, such as `ActiveRecord::Base`, are not listed.
 

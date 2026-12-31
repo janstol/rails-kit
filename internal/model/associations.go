@@ -109,7 +109,7 @@ func (w *modelWalker) association(call *parser.CallNode, name string, args []par
 		Location:       prism.Locate(w.path, w.src, call.GetLocation()),
 		Options:        make(map[string]any),
 		UnknownOptions: unknown,
-		Main:           !w.nested[call],
+		Main:           w.callScope[call] == modelScope,
 	}
 	for _, option := range associationOptionNames {
 		node, given := options[option]

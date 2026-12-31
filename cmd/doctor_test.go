@@ -145,6 +145,9 @@ func TestDoctorModels(t *testing.T) {
 		name, body, severity, text string
 		code                       int
 	}{
+		{"method cannot mask missing key", "belongs_to(:owner)\ndef run\n  belongs_to(:owner)\nend", "error", "[error] missing_foreign_key  app/models/order.rb:2  Order belongs_to :owner", 1},
+		{"bare call cannot mask missing key", "belongs_to :owner\ndef run\n  belongs_to :owner if active?\nend", "error", "[error] missing_foreign_key  app/models/order.rb:2  Order belongs_to :owner", 1},
+		{"method only", "def run\n  belongs_to(:owner)\n  enum :state, [:draft]\nend", "", "Models: 1 checked, 1 skipped, 0 unresolved, 0 declarations compared", 0},
 		{"clean", "belongs_to :account", "", "Models: 1 checked, 1 skipped, 0 unresolved, 1 declarations compared", 0},
 		{"advisory", "belongs_to :shop, optional: true", "warning", "[warning] optional_not_null  app/models/order.rb:2  Order belongs_to :shop", 0},
 		{"unresolved", "belongs_to :user, foreign_key: KEY", "unresolved", "[unresolved] unresolved_declaration  app/models/order.rb:2", 0},

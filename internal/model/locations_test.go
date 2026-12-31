@@ -86,7 +86,7 @@ func TestParse_Locations(t *testing.T) {
 		{s.Scopes, l.Scopes, []string{"recent @ 20-22"}},
 		{s.Callbacks, l.Callbacks, []string{"before_save @ 23-25", "after_commit :sync @ 26-26", "after_save :notify @ 31-31"}},
 		{s.Enums, l.Enums, []string{"status @ 27-28"}},
-		{s.Delegates, l.Delegates, []string{"delegate :name,\t to: :account @ 29-30"}},
+		{s.Delegates, l.Delegates, []string{"delegate :name, to: :account @ 29-30"}},
 		{s.Methods, l.Methods, nil},
 	}
 	for _, section := range sections {

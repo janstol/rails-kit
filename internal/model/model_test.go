@@ -402,7 +402,7 @@ func TestParse_LongDelegateKeepsTargetAndOptions(t *testing.T) {
 	}
 }
 
-func TestParse_PreservesLegacySourceShapeQuirks(t *testing.T) {
+func TestParse_FullMacroNamesAndLegacyDetails(t *testing.T) {
 	content := strings.Join([]string{
 		"class Report < ApplicationRecord",
 		"  include Registry.lookup(:searchable)",
@@ -437,14 +437,14 @@ func TestParse_PreservesLegacySourceShapeQuirks(t *testing.T) {
 	}
 	if want := []string{
 		"  validates :minimum, :maximum, numericality, allow_nil, numericality_of",
-		"  validate :ready (custom)",
+		"  validate :ready? (custom)",
 	}; !reflect.DeepEqual(s.Valids, want) {
 		t.Fatalf("Valids = %#v, want %#v", s.Valids, want)
 	}
 	if want := []string{"  spaced(value)"}; !reflect.DeepEqual(s.Scopes, want) {
 		t.Fatalf("Scopes = %#v, want %#v", s.Scopes, want)
 	}
-	if want := []string{"  after_commit"}; !reflect.DeepEqual(s.Callbacks, want) {
+	if want := []string{"  after_commit :sync?"}; !reflect.DeepEqual(s.Callbacks, want) {
 		t.Fatalf("Callbacks = %#v, want %#v", s.Callbacks, want)
 	}
 }
@@ -916,7 +916,7 @@ func TestParse_AssociationOptionsComeFromDirectArguments(t *testing.T) {
 		{"double splat", "has_many :a, **opts, dependent: :destroy", "has_many :a, dependent: destroy"},
 		{"literal values", "has_many :a, through: \"b\", inverse_of: false, source: nil", "has_many :a, through: b, inverse_of: false, source: nil"},
 		{"shorthand value", `has_many :a, through:, class_name: "B"`, "has_many :a, class_name: B"},
-		{"unsupported value types", "belongs_to :a, class_name: B.name, dependent: handler, polymorphic: false, optional: flag", "belongs_to :a"},
+		{"dynamic name options", "belongs_to :a, class_name: B.name, dependent: handler, polymorphic: false, optional: flag", "belongs_to :a, class_name: B.name, dependent: handler"},
 		{"top-level class name", `has_many :a, class_name: "::B"`, "has_many :a, class_name: ::B"},
 		{"options in parentheses", `belongs_to :a, ({ optional: true, class_name: "B" })`, "belongs_to :a"},
 		{"key in parentheses", "has_many :a, (:dependent) => :destroy", "has_many :a"},

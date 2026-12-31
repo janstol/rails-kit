@@ -60,14 +60,6 @@ func TestRailsReferenceModels(t *testing.T) {
 			primary, _ := a.Options["primary_key"].(string)
 			associations = append(associations, referenceAssociation{a.Kind, a.Name, foreign, primary})
 		}
-		if want.Class == "SameLine" {
-			// Only the first declaration on this line survives.
-			missing := referenceAssociation{Kind: "has_many", Name: "notes"}
-			if !slices.Contains(want.Associations, missing) {
-				t.Fatalf("missing Rails association %+v", missing)
-			}
-			want.Associations = slices.DeleteFunc(want.Associations, func(a referenceAssociation) bool { return a == missing })
-		}
 		byName := func(a, b referenceAssociation) int { return cmp.Compare(a.Name, b.Name) }
 		slices.SortFunc(associations, byName)
 		slices.SortFunc(want.Associations, byName)

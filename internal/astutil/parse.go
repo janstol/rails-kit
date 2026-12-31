@@ -21,6 +21,7 @@ type ParseDiagnostic = prism.Diagnostic
 type Parsed struct {
 	Src         []byte
 	Program     *parser.ProgramNode
+	Comments    []parser.Comment
 	Diagnostics []ParseDiagnostic
 }
 
@@ -54,7 +55,7 @@ func parseWith(parse func(context.Context, *prism.Parser) (*parser.ParseResult, 
 		return nil, err
 	}
 
-	return &Parsed{Src: src, Program: result.Value, Diagnostics: prism.Diagnostics(src, result.Errors)}, nil
+	return &Parsed{Src: src, Program: result.Value, Comments: result.Comments, Diagnostics: prism.Diagnostics(src, result.Errors)}, nil
 }
 
 // SummaryPath derives the two path-shaped fields every reader's Summary

@@ -111,7 +111,7 @@ func (c *constants) load(path string) *sourceFile {
 		file.err = err
 		return file
 	}
-	file.parsed = &astutil.Parsed{Src: src, Program: result.Value, Diagnostics: prism.Diagnostics(src, result.Errors)}
+	file.parsed = &astutil.Parsed{Src: src, Program: result.Value, Comments: result.Comments, Diagnostics: prism.Diagnostics(src, result.Errors)}
 	if result.Value != nil {
 		file.definitions = definitions(src, result.Value)
 		file.assigned = assignedConstants(src, result.Value)

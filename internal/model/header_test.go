@@ -189,7 +189,7 @@ func TestParse_KeepsNestedDeclarations(t *testing.T) {
 		want      []string
 	}{
 		{s.Concerns, s.Locations.Concerns, []string{"A @ 4-4", "B @ 4-4"}},
-		{s.Assocs, s.Locations.Assocs, []string{"has_many :items @ 2-2", "has_many :notes @ 5-5"}},
+		{s.Assocs, s.Locations.Assocs, []string{"has_many :items @ 2-2", "has_many :notes @ 5-5", "has_many :hidden @ 8-8"}},
 	} {
 		if got := entryLines(t, section.entries, section.locations); !reflect.DeepEqual(got, section.want) {
 			t.Errorf("got  %q\nwant %q", got, section.want)

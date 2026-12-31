@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `doctor --models` ignores `belongs_to` and `enum` calls inside ordinary methods. A later call inside a method could hide a missing foreign key by replacing the class declaration.
+- `model`, `model --inherited` and `context` now list multiple declarations on one line, including in one-line classes. They recognize calls on `self`, keep names such as `:ready?`, show all callback targets and skip calls inside ordinary methods and callback, validation, scope and association blocks.
+- Model summaries read validation options from arguments, so comments and strings no longer add spurious validators. Multiline delegates omit comments and continuation markers, scope parameters keep nested parentheses, and multiline `self.table_name` assignments are recognized by model summaries and `doctor --models`.
 - `routes --static`, `context` and `doctor` no longer crash on an `if` or `unless` in a routes file with an empty body or only comments in it.
 - `routes`, `routes --watch` and `routes --static --check` notice edits to route files that keep the file size and modification time, and edits to the target of a symlinked file in `config/routes/`. `routes` used to keep printing the old cached result. After the upgrade, the first `routes` call in each environment boots Rails once to renew the cache.
 - `routes --static` lists the routes of all branches of `if`, `unless`, `case` and `A ? B : C`. Routes in `elsif` and `else` and everything inside `case` used to be left out without a warning. `--check` can therefore report routes of a branch that Rails did not run.

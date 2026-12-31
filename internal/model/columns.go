@@ -107,7 +107,7 @@ func (r *ColumnReader) Read(modelPath string) (*ColumnModel, error) {
 		return m, nil
 	}
 
-	w := newModelWalker(src, &Summary{RelPath: summary.RelPath})
+	w := newModelWalker(file.parsed, &Summary{RelPath: summary.RelPath})
 	nodes := w.gather(file.parsed.Program, summary.ClassName, main, nil)
 	indirect := indirectCalls(file.parsed.Program)
 	m.Declarations = w.columnDeclarations(nodes, indirect)
@@ -337,7 +337,7 @@ func (w *modelWalker) columnDeclarations(nodes []parser.Node, indirect map[*pars
 	var found []ColumnDeclaration
 	for _, node := range nodes {
 		call, ok := node.(*parser.CallNode)
-		if !ok || w.nested[call] || call.Name != "belongs_to" && call.Name != "enum" {
+		if !ok || w.callScope[call] != modelScope || call.Name != "belongs_to" && call.Name != "enum" {
 			continue
 		}
 		reason := indirect[call]

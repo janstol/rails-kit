@@ -206,15 +206,16 @@ func (f *follower) followIncludes(from constant, ancestors []string, l *level) {
 // includes returns every argument of the include calls that c runs on the model.
 func includes(c constant) []reference {
 	var refs []reference
+	allowed := declarationCalls(c.file.parsed.Src, c.file.parsed.Program)
 	for _, d := range c.definitions {
 		nesting := slices.Concat(d.nesting, []string{d.name})
 		for _, node := range declarationNodes(c, d) {
 			call, ok := node.(*parser.CallNode)
-			if !ok || call.Name != "include" || call.Receiver != nil {
+			if !ok || call.Name != "include" || !allowed[call] {
 				continue
 			}
 			for _, arg := range prism.ArgNodes(call) {
-				if _, missing := arg.(*parser.MissingNode); !missing {
+				if presentArgument(arg) {
 					refs = append(refs, reference{node: arg, file: c.file, nesting: nesting})
 				}
 			}
@@ -227,12 +228,12 @@ func includes(c constant) []reference {
 func (f *follower) summary(c constant) *Summary {
 	src := c.file.parsed.Src
 	s := &Summary{ClassName: c.name, ParentClass: parentClass(src, c.definitions), RelPath: source.RelPath(f.railsRoot, c.file.path)}
-	w := newModelWalker(src, s)
+	w := newModelWalker(c.file.parsed, s)
 	var nodes []parser.Node
 	for _, d := range c.definitions {
 		nodes = append(nodes, declarationNodes(c, d)...)
 	}
-	w.handle(nodes)
+	w.handle(c.file.parsed.Program, nodes)
 	for _, d := range c.definitions {
 		w.collectMethods(d.body)
 	}
@@ -256,11 +257,8 @@ func declarationNodes(c constant, d definition) []parser.Node {
 				}
 			}
 		case *parser.CallNode:
-			if n.Receiver != nil {
-				return
-			}
 			block, hasBlock := n.Block.(*parser.BlockNode)
-			if n.Name == "included" && hasBlock {
+			if n.Receiver == nil && n.Name == "included" && hasBlock {
 				base, _ := includedBlockBase(n)
 				nodes = append(nodes, classBodyNodes(src, "", nil, base, block.Body)...)
 			} else if n.Name == "include" && concern {
@@ -302,7 +300,7 @@ func classEvalBlocks(node parser.Node) []parser.Node {
 	if node == nil {
 		return nil
 	}
-	if call, ok := node.(*parser.CallNode); ok && (call.Name == "class_eval" || call.Name == "instance_eval") {
+	if call, ok := node.(*parser.CallNode); ok && isEval(call) {
 		_, onVariable := call.Receiver.(*parser.LocalVariableReadNode)
 		if block, ok := call.Block.(*parser.BlockNode); ok && onVariable {
 			return []parser.Node{block.Body}
@@ -315,19 +313,19 @@ func classEvalBlocks(node parser.Node) []parser.Node {
 	return blocks
 }
 
-// classBodyNodes returns the calls and table_name getters in the body of a class in source order, without the contents of methods and of nested classes, also those from Class.new, and modules. The same goes for blocks run in another class, see evalScope for name, nesting and base. An include in `class << self` is left out, because it doesn't add the module to the class itself.
+// classBodyNodes returns the calls and table_name getters in the body of a class in source order, including eval blocks inside methods but excluding nested classes, also those from Class.new, and modules. The same goes for blocks run in another class, see evalScope for name, nesting and base. An include in `class << self` is left out, because it doesn't add the module to the class itself.
 func classBodyNodes(src []byte, name string, nesting []string, base string, body parser.Node) []parser.Node {
 	var nodes []parser.Node
-	var collect func(node parser.Node, scope tableScope)
-	collect = func(node parser.Node, scope tableScope) {
+	var collect func(node parser.Node, scope tableScope, inMethod bool)
+	collect = func(node parser.Node, scope tableScope, inMethod bool) {
 		switch n := node.(type) {
 		case nil, *parser.ClassNode, *parser.ModuleNode:
 			return
 		case *parser.DefNode:
-			if scope.tableGetter(n) {
+			if !inMethod && scope.tableGetter(n) {
 				nodes = append(nodes, n)
 			}
-			return
+			inMethod = true
 		case *parser.SingletonClassNode:
 			scope = scope.singleton(n)
 		case *parser.CallNode:
@@ -337,15 +335,18 @@ func classBodyNodes(src []byte, name string, nesting []string, base string, body
 			if scope = evalScope(n, []string{name}, nesting, base, scope); scope == otherScope && n.Receiver != nil && isEval(n) {
 				return
 			}
-			if scope == modelScope || (n.Name != "include" && n.Name != "table_name=") {
+			if isEval(n) {
+				inMethod = false
+			}
+			if !inMethod && (scope == modelScope || (n.Name != "include" && n.Name != "table_name=")) {
 				nodes = append(nodes, n)
 			}
 		}
 		for _, child := range node.CompactChildNodes() {
-			collect(child, scope)
+			collect(child, scope, inMethod)
 		}
 	}
-	collect(body, modelScope)
+	collect(body, modelScope, false)
 	slices.SortStableFunc(nodes, func(a, b parser.Node) int { return a.GetLocation().StartOffset - b.GetLocation().StartOffset })
 	return nodes
 }
