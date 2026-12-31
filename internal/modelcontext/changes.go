@@ -122,7 +122,7 @@ func CollectChanges(root, revision string, staged bool, selected map[string]bool
 	slices.SortFunc(b.Unavailable, func(a, b Unavailable) int {
 		return cmp.Or(strings.Compare(a.Section, b.Section), strings.Compare(a.Reason, b.Reason))
 	})
-	b.Unavailable = slices.Compact(b.Unavailable)
+	b.Unavailable = slices.CompactFunc(b.Unavailable, func(a, b Unavailable) bool { return a.Section == b.Section && a.Reason == b.Reason })
 	return b, comparison.Verify()
 }
 
@@ -283,7 +283,7 @@ func (s *side) project(selected map[string]bool) error {
 }
 
 func (s *side) note(section, reason string) {
-	s.Unavailable = append(s.Unavailable, Unavailable{section, s.label + ": " + strings.ReplaceAll(reason, s.root+string(filepath.Separator), "")})
+	s.Unavailable = append(s.Unavailable, Unavailable{Section: section, Reason: s.label + ": " + strings.ReplaceAll(reason, s.root+string(filepath.Separator), "")})
 }
 
 func (s *side) inRelatedRoot(file string) bool {

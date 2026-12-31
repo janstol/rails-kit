@@ -16,8 +16,10 @@ type relatedJSON struct {
 }
 
 type relatedCatJSON struct {
-	Label string   `json:"label"`
-	Files []string `json:"files"`
+	Label    string   `json:"label"`
+	Match    string   `json:"match"`
+	Inferred bool     `json:"inferred"`
+	Files    []string `json:"files"`
 }
 
 var relatedCmd = &cobra.Command{
@@ -58,8 +60,10 @@ Matches stay within the exact namespace of the requested model.`,
 			}
 			for _, cat := range cats {
 				out.Categories = append(out.Categories, relatedCatJSON{
-					Label: cat.Label,
-					Files: cat.Files,
+					Label:    cat.Label,
+					Match:    string(cat.Match),
+					Inferred: cat.Label != "Model", // the other files are matched to the model by name
+					Files:    cat.Files,
 				})
 			}
 			return printJSON(cmd, out)

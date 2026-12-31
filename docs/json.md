@@ -104,6 +104,68 @@ On success, the same warnings are also written to stderr as text lines, `Warning
 
 These problems are not in `warnings`: missing metadata in `about` (see its `data.warnings`), sections missing from `context` (see `data.unavailable`), and problems with the routes cache, which appear only on stderr. `routes` without `--static` can also print the progress line `Running rails routes (this may take a moment)...` to stderr, before the JSON error object if it fails.
 
+## Inferred and uncertain results
+
+Commands report how sure a result is in their own fields. These terms describe what the fields mean:
+
+| Term | Meaning |
+|---|---|
+| declared | The source states it literally |
+| inferred | The source does not state it, but one candidate fits a naming convention |
+| ambiguous | Several candidates fit |
+| unresolved | The source refers to something that is missing or that only running Ruby can tell |
+| unsupported | rails-kit does not model this syntax |
+
+| Place | Field and value | Term |
+|---|---|---|
+| `context` → `schema` | `inferred: false`, `source: "declared"` | declared |
+| | `inferred: true`, `source: "class_name"` or `"parent_model"` | inferred |
+| | the same with a non-empty `other_candidates` | ambiguous, `table` is the first candidate |
+| `context` → `routes` | `inferred: false` | The controller or action was given exactly |
+| | `inferred: true` | inferred from the name of the model |
+| `context` → `input` | `model_inferred: true` | inferred |
+| | `model_inferred: false` | No unique model, see `unavailable` |
+| `context` → `unavailable[]` | `candidates` is present | ambiguous, nothing was chosen |
+| | only `reason` | unresolved, or there is nothing to show, such as no schema file |
+| `context`, `related` → `categories[]` | `inferred: true` | inferred, `match` names the rule |
+| `related` → `categories[]` | `inferred: false` | The model file itself |
+| `context --diff`, `--staged` → `evidence[]`, `related[]` | `match: "exact"` | declared, the changed file is the model or the model sets the name of the changed table |
+| | `match: "inferred"` | inferred, `reason` says from what, such as a naming rule or a route |
+| | `match: "ambiguous"` | ambiguous, several models fit the file or several tables fit the model |
+| `schema --references` | `inferred: false` | declared constraint |
+| | `inferred: true` | inferred from the column name |
+| | empty `from_columns` with an `unsupported_schema` warning | The constraint is declared, its column is unresolved |
+| `model` | `table_name` | declared |
+| | `table_name_dynamic: true` | unresolved, the model sets a table name that can't be read |
+| `model` → `association_details[]` | `options` | declared |
+| | `dynamic_options`, `unknown_options` | unresolved |
+| `model --inherited` → `unresolved[]` | `reason` | unresolved |
+| `doctor --models` → `findings[]` | `severity: "unresolved"` | ambiguous, unresolved or unsupported, see `code` and `message` |
+| [`warnings`](#warnings) | `unsupported_route`, `unsupported_schema` | unsupported, or understood only partly |
+| | `syntax_error`, `unreadable_output` | The input could not be read fully |
+
+The same situation can look different between commands:
+
+- `match` is the naming rule (`exact_name`, `name_segment`) in `related` and in `context` for a target. In `context --diff` and `--staged` it is the certainty, and a naming rule is in `reason`.
+- When two tables fit a model, `context` shows the first one with `other_candidates`, `context --diff` and `--staged` use `match: "ambiguous"`, and `doctor --models` does not choose and reports `unresolved_table`.
+
+Only `warnings` affect `--strict`. Inferred, ambiguous and unresolved results do not.
+
+Some uncertainty is not reported:
+
+- `model` has neither `table_name` nor `table_name_dynamic` for an empty table name and for forms it does not recognize, see [`model`](#model). `context` then infers the table from the class name.
+- `schema --references` leaves out a column such as `user_id` when tables in several PostgreSQL schemas fit its name and none of them is in the column's own schema.
+- `context` for a target does not warn about statements in `schema.rb` that it skipped, so they do not fail its `--strict`.
+- `inferred: false` in `schema --references` describes the constraint. When `add_foreign_key` does not name the column, the column follows the Rails default.
+
+New fields follow these rules:
+
+- A chosen result that is either stated or guessed has the boolean `inferred`. Alternatives to it are in `other_candidates`.
+- A list whose items can have more than two of the terms above has `certainty` in each item, with the term as its value.
+- When nothing was chosen, there is an entry with a `reason` and, if they are known, `candidates`.
+- Skipped syntax is in the envelope's `warnings`.
+- There is a `location` when the declaration is known.
+
 ## Method visibility
 
 Readers that list public instance methods track bare switches (`private`, `protected`, `public`), inline definitions (`private def foo; end`) and named calls (`private :foo, "bar"`). A named call changes the definition in effect at that point. A later definition follows the current visibility switch.
@@ -381,11 +443,11 @@ All lists are sorted by path and are `[]` when empty. If there are differences, 
 ### `related`
 
 ```json
-{ "model": "user", "plural": "users", "categories": [ { "label": "Model", "files": ["app/models/user.rb"] } ] }
+{ "model": "user", "plural": "users", "categories": [ { "label": "Model", "match": "exact_name", "inferred": false, "files": ["app/models/user.rb"] } ] }
 ```
 
 - `model`, `plural` (strings)
-- `categories`: array of `{ "label": string, "files": [string] }`
+- `categories`: array of `{ "label": string, "match": string, "inferred": bool, "files": [string] }`. `match` is `exact_name` (the conventional file or directory name) or `name_segment` (the name of the model is one part of the file or directory name). `inferred` is `false` only for `Model`, the file that the others are matched to
 
 ### `model`
 
@@ -395,6 +457,8 @@ All lists are sorted by path and are `[]` when empty. If there are differences, 
 
 `class_name` and `rel_path` are always present; every other field is `omitempty` (absent when
 the model has none of that kind). Recoverable Ruby syntax errors are reported in the envelope's [`warnings`](#warnings) and on stderr, and the partial data keeps this shape. The same applies to the other commands that read a single Ruby file.
+
+`table_name` is the name set in the model as a plain string. `table_name_dynamic` is `true` when the model sets it in another way, such as `self.table_name = PREFIX + "users"` or its own `def self.table_name`, and `table_name` is then absent. Without either field, no table name was recognized in the model. That is usually because it does not set one, but an empty name (`self.table_name = ""`) and forms such as `self.table_name ||= "users"` or `User.table_name = "users"` are not reported.
 
 `parent_class` is the parent as written, so it can start with `::`. `concerns` has one entry per included module, also for `include A, B`.
 
@@ -496,12 +560,12 @@ For controller paths, actions and service paths, the response also includes inpu
 ```
 
 - `input` is absent for direct model lookups. Its `kind` is `controller`, `action` or `service`. The `target` preserves the original argument. A true `model_inferred` means a model was matched by convention.
-- `name` gives the model path below the models directory, such as `admin/order`. Without a unique model it gives the normalized file path or action. Ambiguous matches list sorted model names in the affected `unavailable` reasons.
+- `name` gives the model path below the models directory, such as `admin/order`. Without a unique model it gives the normalized file path or action. Ambiguous matches list the model names in `candidates` of the affected `unavailable` entries.
 - `routes.inferred` is false for exact controller and action matches and true for model and service lookups. An action retains all matching verbs and paths. Direct routes can be present without a model.
 - `model`: the same shape as the `model` command
 - `schema.source`: `declared` (set in the model), `class_name` or `parent_model`; `schema.other_candidates` lists further tables that fit the naming convention
 - `related.categories[].match`: `exact_name` or `name_segment`
-- `unavailable`: array of `{ "section": string, "reason": string }` for sections that could not be filled
+- `unavailable`: array of `{ "section": string, "reason": string, "candidates": [string] }` for sections that could not be filled. `candidates` has the sorted names of the models that fit, and is present only when there are several
 
 `model`, `schema`, `routes` and `related` are absent when they are not selected with `--only` or are listed in `unavailable`. A partial result is still a success.
 

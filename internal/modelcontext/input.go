@@ -115,6 +115,13 @@ func (in *resolvedInput) resolveFile(root string, cfg config.Config, raw string,
 	return nil, nil
 }
 
+// ambiguousModelError lists the models that fit a lookup equally well, sorted by name.
+type ambiguousModelError struct{ candidates []string }
+
+func (e *ambiguousModelError) Error() string {
+	return "ambiguous model: " + strings.Join(e.candidates, ", ")
+}
+
 // ListNames is sorted. Keep all matches at the best rank so traversal order cannot decide an ambiguous lookup.
 func inferModel(root, dir string, candidates []string) (string, error) {
 	names, err := model.ListNames(root, dir)
@@ -138,7 +145,7 @@ func inferModel(root, dir string, candidates []string) (string, error) {
 	case 1:
 		return exact[0], nil
 	default:
-		return "", fmt.Errorf("ambiguous model: %s", strings.Join(exact, ", "))
+		return "", &ambiguousModelError{candidates: exact}
 	}
 }
 

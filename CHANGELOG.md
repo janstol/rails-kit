@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `context --json` lists the possible models in `candidates` of an `unavailable` entry when several fit the target. They used to be only in the text of `reason`.
+- `related --json` has `match` and `inferred` for each category, like `context --json`, so files that only contain the model's name can be told apart from exact matches.
+- `model --json` and `context --json` have `table_name_dynamic: true` when a model sets a table name that can't be read without running Ruby. It used to look the same as a model that does not set one.
+- `docs/json.md` explains how each command marks declared, inferred, ambiguous, unresolved and unsupported results.
+
 ### Fixed
 
 - `routes --static` shows constraints given directly, such as `get "/a/:id", id: /\d+/`, and constraints of `root`. They used to be dropped without a warning. Those it cannot read, such as `id: UUID_REGEX` or `root "a#b", constraints: { subdomain: "x" }`, now cause a warning, so `--strict` can fail where it passed before. Constraints on glob parameters such as `*path` and on parameters in the middle of a segment are shown too, instead of causing a warning.

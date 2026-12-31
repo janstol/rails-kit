@@ -54,8 +54,9 @@ type contextCategoryJSON struct {
 }
 
 type contextUnavailableJSON struct {
-	Section string `json:"section"`
-	Reason  string `json:"reason"`
+	Section    string   `json:"section"`
+	Reason     string   `json:"reason"`
+	Candidates []string `json:"candidates,omitempty"`
 }
 
 var contextCmd = &cobra.Command{

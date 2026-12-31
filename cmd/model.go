@@ -21,6 +21,7 @@ type modelJSON struct {
 	ParentClass        string              `json:"parent_class,omitempty"`
 	RelPath            string              `json:"rel_path"`
 	TableName          string              `json:"table_name,omitempty"`
+	TableNameDynamic   bool                `json:"table_name_dynamic,omitempty"`
 	Concerns           []string            `json:"concerns,omitempty"`
 	Associations       []string            `json:"associations,omitempty"`
 	AssociationDetails []model.Association `json:"association_details,omitempty"`
@@ -72,6 +73,7 @@ func newModelJSON(summary *model.Summary) modelJSON {
 		ParentClass:        summary.ParentClass,
 		RelPath:            summary.RelPath,
 		TableName:          summary.TableName,
+		TableNameDynamic:   summary.TableNameDynamic,
 		Concerns:           trimEntries(summary.Concerns),
 		Associations:       trimEntries(summary.Assocs),
 		AssociationDetails: summary.AssocDetails,

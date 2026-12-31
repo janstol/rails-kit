@@ -59,10 +59,11 @@ type Routes struct {
 	Entries    []routes.RouteEntry
 }
 
-// Unavailable names a selected section that could not be filled.
+// Unavailable names a selected section that could not be filled. Candidates holds the sorted model names when several fit.
 type Unavailable struct {
-	Section string `json:"section"`
-	Reason  string `json:"reason"`
+	Section    string   `json:"section"`
+	Reason     string   `json:"reason"`
+	Candidates []string `json:"candidates,omitempty"`
 }
 
 // ErrModelNotFound wraps errors about a model name that does not resolve to a file.
@@ -132,7 +133,12 @@ func (c *Context) matchesAction(root string, cfg config.Config, p *pluralize.Plu
 }
 
 func (c *Context) unavailable(section string, err error) {
-	c.Unavailable = append(c.Unavailable, Unavailable{Section: section, Reason: err.Error()})
+	u := Unavailable{Section: section, Reason: err.Error()}
+	var ambiguous *ambiguousModelError
+	if errors.As(err, &ambiguous) {
+		u.Candidates = ambiguous.candidates
+	}
+	c.Unavailable = append(c.Unavailable, u)
 }
 
 // ModelName returns the model's path below the models directory without the extension. Both paths are made absolute first, since either can be relative to the working directory.

@@ -7,54 +7,72 @@
     "categories": [
       {
         "label": "Model",
+        "match": "exact_name",
+        "inferred": false,
         "files": [
           "app/models/user.rb"
         ]
       },
       {
         "label": "Controller",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "app/controllers/users_controller.rb"
         ]
       },
       {
         "label": "Helper",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "app/helpers/users_helper.rb"
         ]
       },
       {
         "label": "Decorator",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "app/decorators/user_decorator.rb"
         ]
       },
       {
         "label": "Presenter",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "app/presenters/user_presenter.rb"
         ]
       },
       {
         "label": "Mailer",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "app/mailers/user_mailer.rb"
         ]
       },
       {
         "label": "Former",
+        "match": "name_segment",
+        "inferred": true,
         "files": [
           "app/formers/user_former.rb"
         ]
       },
       {
         "label": "Service",
+        "match": "name_segment",
+        "inferred": true,
         "files": [
           "app/services/user_export_service.rb"
         ]
       },
       {
         "label": "Fixtures",
+        "match": "exact_name",
+        "inferred": true,
         "files": [
           "test/fixtures/users.yml"
         ]
