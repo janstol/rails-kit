@@ -1,0 +1,39 @@
+name: Rails reference
+
+on:
+  schedule:
+    - cron: "23 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.7"
+          bundler: "4.1.0"
+      - name: Regenerate with the latest Rails 8.1 patch
+        working-directory: testdata/rails_reference
+        env:
+          RAILS_VERSION: "~> 8.1.0"
+        run: |
+          bundle update railties activerecord
+          bundle exec ruby generate.rb
+          # The temporary version requirement itself always changes Gemfile.lock.
+          git diff -- . ':(exclude)Gemfile.lock' > "$RUNNER_TEMP/reference.diff"
+          {
+            echo '### Rails reference changes'
+            echo '```diff'
+            cat "$RUNNER_TEMP/reference.diff"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare parsers with regenerated fixtures
+        run: go test ./internal/... -run RailsReference -count=1
+      - name: Fail on fixture changes
+        run: test ! -s "$RUNNER_TEMP/reference.diff"

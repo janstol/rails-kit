@@ -1,0 +1,9 @@
+{
+  "VisibilityArraysController": [
+    "index"
+  ],
+  "VisibilityController": [
+    "index",
+    "restored"
+  ]
+}

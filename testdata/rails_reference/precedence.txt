@@ -1,0 +1,9 @@
+        Prefix Verb URI Pattern               Controller#Action
+books_featured GET  /books/featured(.:format) books#featured
+  recent_books GET  /books/recent(.:format)   books#recent
+          book GET  /books/:id(.:format)      books#show
+ books_archive GET  /books/archive(.:format)  books#archive
+               GET  /lookup/:id(.:format)     books#number {id: /\d+/}
+               GET  /lookup/:slug(.:format)   books#slug
+               GET  /pages/*path(.:format)    pages#fallback
+   pages_about GET  /pages/about(.:format)    pages#about

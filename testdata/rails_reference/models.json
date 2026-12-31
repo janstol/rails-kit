@@ -2,23 +2,84 @@
   {
     "class": "Book",
     "superclass": "ActiveRecord::Base",
+    "base_class": "Book",
     "table": "books",
     "associations": [
-      [
-        "belongs_to",
-        "writer"
-      ]
+      {
+        "kind": "belongs_to",
+        "name": "writer",
+        "foreign_key": null,
+        "primary_key": null
+      }
     ]
+  },
+  {
+    "class": "Library::Item",
+    "superclass": "ActiveRecord::Base",
+    "base_class": "Library::Item",
+    "table": "items",
+    "associations": [
+      {
+        "kind": "belongs_to",
+        "name": "writer",
+        "foreign_key": "author_code",
+        "primary_key": "code"
+      }
+    ]
+  },
+  {
+    "class": "Library::Magazine",
+    "superclass": "Library::Item",
+    "base_class": "Library::Item",
+    "table": "items",
+    "associations": [
+      {
+        "kind": "belongs_to",
+        "name": "writer",
+        "foreign_key": "author_code",
+        "primary_key": "code"
+      }
+    ]
+  },
+  {
+    "class": "SameLine",
+    "superclass": "ActiveRecord::Base",
+    "base_class": "SameLine",
+    "table": "books",
+    "associations": [
+      {
+        "kind": "has_many",
+        "name": "notes",
+        "foreign_key": null,
+        "primary_key": null
+      },
+      {
+        "kind": "belongs_to",
+        "name": "writer",
+        "foreign_key": null,
+        "primary_key": null
+      }
+    ]
+  },
+  {
+    "class": "SingletonTable",
+    "superclass": "ActiveRecord::Base",
+    "base_class": "SingletonTable",
+    "table": "legacy_rows",
+    "associations": []
   },
   {
     "class": "Writer",
     "superclass": "ActiveRecord::Base",
+    "base_class": "Writer",
     "table": "authors",
     "associations": [
-      [
-        "has_many",
-        "books"
-      ]
+      {
+        "kind": "has_many",
+        "name": "books",
+        "foreign_key": null,
+        "primary_key": null
+      }
     ]
   }
 ]

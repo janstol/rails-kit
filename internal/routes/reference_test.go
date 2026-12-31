@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/janstol/rails-kit/internal/pluralize"
 	"github.com/janstol/rails-kit/internal/routes"
+	"github.com/janstol/rails-kit/internal/testutil"
 )
 
 const referenceDir = "../../testdata/rails_reference"
@@ -22,7 +25,7 @@ func readReference(t *testing.T, name string) string {
 	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }
 
-func compareReference(t *testing.T, name string, wantRails, wantStatic int) (routes.Comparison, []routes.StaticWarning) {
+func referenceEntries(t *testing.T, name string) (routes.StaticResult, []routes.RouteEntry) {
 	t.Helper()
 	static, err := routes.ParseStaticDetailed(filepath.Join(referenceDir, name+".rb"), pluralize.New(nil))
 	if err != nil || len(static.SyntaxErrors) != 0 {
@@ -32,6 +35,12 @@ func compareReference(t *testing.T, name string, wantRails, wantStatic int) (rou
 	if err != nil || len(skipped) != 0 {
 		t.Fatalf("Rails table: %v, skipped: %q", err, skipped)
 	}
+	return static, rails
+}
+
+func compareReference(t *testing.T, name string, wantRails, wantStatic int) (routes.Comparison, []routes.StaticWarning) {
+	t.Helper()
+	static, rails := referenceEntries(t, name)
 	// Compare deduplicates routes. Count each verb before normalization to catch repeated rows.
 	count := func(rows []routes.RouteEntry) int {
 		n := 0
@@ -71,5 +80,43 @@ func TestRailsReferenceDynamicOnly(t *testing.T) {
 	}
 	if want := readReference(t, "limited.expected"); got.String() != want {
 		t.Errorf("dynamic only limitation changed\ngot:\n%s\nwant:\n%s", got.String(), want)
+	}
+}
+
+func TestRailsReferencePrecedence(t *testing.T) {
+	static, rails := referenceEntries(t, "precedence")
+	diff, err := routes.Compare(static.Entries, rails)
+	if err != nil || !diff.Empty() || len(static.Warnings) > 0 {
+		t.Fatalf("comparison %+v, warnings %+v, error %v", diff, static.Warnings, err)
+	}
+	targets := func(rows []routes.RouteEntry) []string {
+		var names []string
+		for _, row := range rows {
+			names = append(names, row.ControllerAction)
+		}
+		return names
+	}
+	want := []string{"books#featured", "books#recent", "books#show", "books#archive", "books#number {id: /\\d+/}", "books#slug", "pages#fallback", "pages#about"}
+	if got := targets(rails); !slices.Equal(got, want) {
+		t.Errorf("Rails order %v, want %v", got, want)
+	}
+	// Static display lists resource actions before routes in the block.
+	want[1], want[2] = want[2], want[1]
+	if got := targets(static.Entries); !slices.Equal(got, want) {
+		t.Errorf("static order %v, want %v", got, want)
+	}
+
+	var matches map[string]map[string]string
+	testutil.ReadRailsReference(t, "precedence.json", &matches)
+	expected := map[string]map[string]string{
+		"/books/featured": {"controller": "books", "action": "featured"},
+		"/books/recent":   {"controller": "books", "action": "recent"},
+		"/books/archive":  {"controller": "books", "action": "show", "id": "archive"},
+		"/lookup/42":      {"controller": "books", "action": "number", "id": "42"},
+		"/lookup/example": {"controller": "books", "action": "slug", "slug": "example"},
+		"/pages/about":    {"controller": "pages", "action": "fallback", "path": "about"},
+	}
+	if !reflect.DeepEqual(matches, expected) {
+		t.Errorf("Rails recognition %v, want %v", matches, expected)
 	}
 }

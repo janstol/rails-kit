@@ -1,0 +1,116 @@
+[
+  {
+    "locale": "en",
+    "key": "copies",
+    "count": 0,
+    "value": "Many copies"
+  },
+  {
+    "locale": "en",
+    "key": "copies",
+    "count": 1,
+    "value": "One copy"
+  },
+  {
+    "locale": "en",
+    "key": "copies",
+    "count": 5,
+    "value": "Many copies"
+  },
+  {
+    "locale": "en",
+    "key": "formats",
+    "count": 0,
+    "value": "Books"
+  },
+  {
+    "locale": "en",
+    "key": "formats",
+    "count": 1,
+    "value": "Book"
+  },
+  {
+    "locale": "en",
+    "key": "formats",
+    "count": 5,
+    "value": "Books"
+  },
+  {
+    "locale": "en",
+    "key": "titles",
+    "count": 0,
+    "value": "Titles"
+  },
+  {
+    "locale": "en",
+    "key": "titles",
+    "count": 1,
+    "value": "Title"
+  },
+  {
+    "locale": "en",
+    "key": "titles",
+    "count": 5,
+    "value": "Titles"
+  },
+  {
+    "locale": "cs",
+    "key": "copies",
+    "count": 0,
+    "value": "Více kopií"
+  },
+  {
+    "locale": "cs",
+    "key": "copies",
+    "count": 1,
+    "value": "Jedna kopie"
+  },
+  {
+    "locale": "cs",
+    "key": "copies",
+    "count": 5,
+    "value": "Více kopií"
+  },
+  {
+    "locale": "cs",
+    "key": "formats",
+    "count": 0,
+    "value": [
+      "Knihy",
+      "Časopisy"
+    ]
+  },
+  {
+    "locale": "cs",
+    "key": "formats",
+    "count": 1,
+    "value": "Kniha"
+  },
+  {
+    "locale": "cs",
+    "key": "formats",
+    "count": 5,
+    "value": [
+      "Knihy",
+      "Časopisy"
+    ]
+  },
+  {
+    "locale": "cs",
+    "key": "titles",
+    "count": 0,
+    "value": "Názvy"
+  },
+  {
+    "locale": "cs",
+    "key": "titles",
+    "count": 1,
+    "error": "I18n::InvalidPluralizationData"
+  },
+  {
+    "locale": "cs",
+    "key": "titles",
+    "count": 5,
+    "value": "Názvy"
+  }
+]

@@ -1,0 +1,19 @@
+en:
+  copies:
+    one: One copy
+    other: Many copies
+  formats:
+    one: Book
+    other: Books
+  titles:
+    one: Title
+    other: Titles
+cs:
+  copies:
+    one: Jedna kopie
+    other: Více kopií
+  formats:
+    one: Kniha
+    other: [Knihy, Časopisy]
+  titles:
+    other: Názvy

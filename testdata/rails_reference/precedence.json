@@ -1,0 +1,30 @@
+{
+  "/books/featured": {
+    "controller": "books",
+    "action": "featured"
+  },
+  "/books/recent": {
+    "controller": "books",
+    "action": "recent"
+  },
+  "/books/archive": {
+    "controller": "books",
+    "action": "show",
+    "id": "archive"
+  },
+  "/lookup/42": {
+    "controller": "books",
+    "action": "number",
+    "id": "42"
+  },
+  "/lookup/example": {
+    "controller": "books",
+    "action": "slug",
+    "slug": "example"
+  },
+  "/pages/about": {
+    "controller": "pages",
+    "action": "fallback",
+    "path": "about"
+  }
+}

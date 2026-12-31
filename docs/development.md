@@ -38,7 +38,7 @@ Malformed input can produce a parse error. Repeated calls should agree on result
 
 ## Rails parser references
 
-The offline reference tests compare routes, schema, inflections, lockfile variants, translations and models with checked-in data from Rails and its dependencies. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
+The offline reference tests compare routes, schema, inflections, lockfile variants, translations and models with checked-in data from Rails and its dependencies. They check controller visibility, singleton table overrides, same-line associations, namespaced STI, custom keys, plural value shapes and route precedence. A monthly or manually triggered workflow regenerates the fixtures against the latest Rails 8.1 patch and reports differences without committing them. See [Rails parser references](../testdata/rails_reference/README.md) for regeneration, version pins and review of known differences.
 
 ## Golden files
 
