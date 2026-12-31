@@ -131,8 +131,10 @@ type RouteEntry struct {
 	Verb             string `json:"verb"`
 	URIPattern       string `json:"uri_pattern"`
 	ControllerAction string `json:"controller_action"`
-	// Location is the declaration in the route files. Only ParseStaticWithLocations sets it.
+	// Location is the declaration in the route files. Only ParseStaticWithLocations and ParseStaticForShadowing set it.
 	Location *source.Location `json:"location,omitempty"`
+	// match is a pointer so that entries stay comparable. Only ParseStaticForShadowing sets it.
+	match *routeMatch
 }
 
 // ParseTable parses the columnar output of `rails routes` into a slice of RouteEntry.

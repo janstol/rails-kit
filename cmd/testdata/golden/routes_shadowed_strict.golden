@@ -1,0 +1,11 @@
+Hidden routes (1):
+  GET /users/new  users#new  config/routes.rb:3
+    hidden by GET /users/:id  users#show  config/routes/users.rb:1
+
+Possibly hidden (1):
+  GET /status  status#show  config/routes.rb:7
+    possibly hidden by GET /status  api/status#show  config/routes.rb:5 (condition)
+--- stderr ---
+Warning: <ROOT>/config/routes.rb:4: unsupported route DSL: constraints subdomain: "api" do
+Warning: <ROOT>/config/routes.rb:10: unsupported route DSL: devise_for :users
+Error: found routes hidden by earlier ones: 1 route; --strict found incomplete parsing results

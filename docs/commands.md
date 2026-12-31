@@ -159,6 +159,7 @@ rails-kit routes --no-cache
 rails-kit routes --static
 rails-kit routes --static --locations
 rails-kit routes --static --check
+rails-kit routes --static --shadowed
 rails-kit routes --static --strict
 rails-kit routes --json
 rails-kit routes --watch
@@ -175,6 +176,8 @@ The default command runs `bundle exec rails routes` and caches output separately
 `--strict` requires `--static` and cannot run with `--watch`. Warnings count even outside the route filter. With `--check`, the comparison still runs and skipped lines from Rails also count.
 
 `--check` compares the static result with Rails and exits with status 1 if verbs, paths, targets or helper names differ. It requires `--static`, but unlike the rest of `--static` it needs an app that can boot, because it runs `bundle exec rails routes`. It ignores the cache and cannot be combined with `--locations` or `--watch`. Patterns limit the report. See [Comparing with Rails](static-routes.md#comparing-with-rails).
+
+`--shadowed` lists routes that Rails never reaches because an earlier route matches the same requests, such as `GET /users/new` after `GET /users/:id`, with both locations. It requires `--static`, does not boot Rails, and exits with status 1 if a route is certainly hidden. Cases that depend on conditions, constraints or mounted apps are listed as possibly hidden and do not fail. It cannot be combined with `--check`, `--watch` or `--locations`. See [Hidden routes](static-routes.md#hidden-routes).
 
 `--watch` keeps rails-kit running and reprints whenever `config/routes.rb` or any `.rb` file under `config/routes/` changes, checking their contents every `--watch-interval` (default `1s`, minimum `100ms`). It composes with `--static`, patterns, and `--json`. On a TTY the screen clears before each reprint; otherwise output is appended with a timestamped header, so it stays pipe-safe. A render error (e.g. a syntax error while editing routes) is reported on stderr but does not stop watching. Exit with Ctrl-C.
 

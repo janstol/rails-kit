@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": {
+    "checked": 5,
+    "shadowed": [
+      {
+        "definite": true,
+        "verb": "GET",
+        "earlier": {
+          "prefix": "user",
+          "verb": "GET",
+          "uri_pattern": "/users/:id",
+          "controller_action": "users#show",
+          "location": {
+            "path": "config/routes/users.rb",
+            "start_line": 1,
+            "end_line": 1
+          }
+        },
+        "later": {
+          "prefix": "users_new",
+          "verb": "GET",
+          "uri_pattern": "/users/new",
+          "controller_action": "users#new",
+          "location": {
+            "path": "config/routes.rb",
+            "start_line": 3,
+            "end_line": 3
+          }
+        },
+        "reasons": []
+      },
+      {
+        "definite": false,
+        "verb": "GET",
+        "earlier": {
+          "prefix": "status",
+          "verb": "GET",
+          "uri_pattern": "/status",
+          "controller_action": "api/status#show",
+          "location": {
+            "path": "config/routes.rb",
+            "start_line": 5,
+            "end_line": 5
+          }
+        },
+        "later": {
+          "prefix": "",
+          "verb": "GET",
+          "uri_pattern": "/status",
+          "controller_action": "status#show",
+          "location": {
+            "path": "config/routes.rb",
+            "start_line": 7,
+            "end_line": 7
+          }
+        },
+        "reasons": [
+          "condition"
+        ]
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "code": "unsupported_route",
+      "message": "unsupported route DSL: constraints subdomain: \"api\" do",
+      "location": {
+        "path": "config/routes.rb",
+        "start_line": 4
+      }
+    }
+  ]
+}
+--- stderr ---
+{
+  "schema_version": 1,
+  "command": "routes",
+  "error": {
+    "code": "check_failed",
+    "message": "found routes hidden by earlier ones: 1 route"
+  }
+}

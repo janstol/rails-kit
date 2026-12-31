@@ -19,7 +19,7 @@ empty, and exits with status 1:
 { "schema_version": 1, "command": "model", "error": { "code": "not_found", "message": "model \"nope\" not found" } }
 ```
 
-**Exception:** when `doctor` finds blocking errors, `--check` finds problems or `--strict` detects partial parsing, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
+**Exception:** when `doctor` finds blocking errors, `--check` finds problems, `routes --shadowed` finds a route that is certainly hidden or `--strict` detects partial parsing, the report is written to stdout as for a successful run, the error with the code `check_failed` is written to stderr, and the exit status is 1.
 
 `command` is the invoked subcommand's name (e.g. `model`, `schema`, `gem` — not `rails-kit`).
 
@@ -62,7 +62,7 @@ rather than a fabricated taxonomy.
 | `not_found` | A named lookup (model, table, gem, concern, fixture, locale scope) had no match or was ambiguous, or a `routes` filter matched nothing; for named lookups, the message ends with `did you mean ...?` when close names exist |
 | `invalid_argument` | Wrong number of arguments, or conflicting or malformed flags/values (e.g. `--refresh` with `--no-cache`, a bad `--color` value) |
 | `parse_error` | A schema, `Gemfile.lock`, routes, or Ruby/Prism parse failure |
-| `check_failed` | `doctor`, `--check` or `--strict` found a problem and kept the report on stdout |
+| `check_failed` | `doctor`, `--check`, `--shadowed` or `--strict` found a problem and kept the report on stdout |
 | `internal` | Fallback for any error not covered above |
 
 ## Warnings
@@ -98,7 +98,7 @@ When rails-kit could not read part of the source, the command still succeeds wit
 
 By default, warnings do not change the exit status, and each one is listed once. They follow the order in which the files are read. A filter does not remove route warnings, since a skipped route might have matched it.
 
-With `model --strict`, `context --strict` and `routes --static --strict`, any `syntax_error`, `unsupported_route` or `unreadable_output` warning causes exit 1 with `check_failed`. This includes warnings from inherited and included files, and with `model --referenced-by` from all model files. Missing optional context sections and inference notes alone do not fail the check. With `--check`, differences and parsing warnings share one error. Fatal errors keep their original code.
+With `model --strict`, `context --strict` and `routes --static --strict`, any `syntax_error`, `unsupported_route` or `unreadable_output` warning causes exit 1 with `check_failed`. This includes warnings from inherited and included files, and with `model --referenced-by` from all model files. Missing optional context sections and inference notes alone do not fail the check. With `--check` or `--shadowed`, findings and parsing warnings share one error. Fatal errors keep their original code.
 
 On success, the same warnings are also written to stderr as text lines, `Warning: path:line: message`, or `Warning: message` without a location. Only `skeleton` writes nothing there. When a command fails after a warning, they are only in the JSON object on stderr, next to `error`, so stderr can still be parsed as one object. When the error code is `check_failed`, the warnings are only in the report on stdout, for the same reason. The exception is `routes --watch`, which keeps running and prints the warnings and the error of a failed render as text.
 
@@ -143,6 +143,8 @@ Commands report how sure a result is in their own fields. These terms describe w
 | `model --referenced-by` → `referenced_by[]` | `certainty` | declared, inferred or ambiguous, as named |
 | `model --referenced-by` → `unresolved_associations[]` | `certainty: "unresolved"` | unresolved, `reason` says why |
 | `doctor --models` → `findings[]` | `severity: "unresolved"` | ambiguous, unresolved or unsupported, see `code` and `message` |
+| `routes --shadowed` → `shadowed[]` | `definite: true` | declared, it follows from the paths and constraints in the source |
+| | `definite: false` | `reasons` says why: `condition`, `mount`, `constraint` and `partial` are unresolved, `unsupported_option` is unsupported |
 | [`warnings`](#warnings) | `unsupported_route`, `unsupported_schema` | unsupported, or understood only partly |
 | | `syntax_error`, `unreadable_output` | The input could not be read fully |
 
@@ -249,7 +251,7 @@ For example, the following fields describe the constraints on the routes flag `-
 
 #### Exits and file effects
 
-`exit.success` is 0 and `exit.error` is 1. Each entry in `exit.retained_reports` gives a `reason`, an optional enabling `flag` and an error `code`. When the condition occurs, keep the completed report on stdout even though the command exits 1 with `check_failed` on stderr in JSON mode. This covers doctor error findings, route or translation differences with `--check`, and incomplete parsing with `--strict`. The latter includes skipped Rails output lines during a route check. Ordinary failures can occur before any report. The optional `exit.continue_on_render_error` names the flag that keeps the command running after a render fails. With `routes --watch`, setup errors still exit and an interrupt stops the loop.
+`exit.success` is 0 and `exit.error` is 1. Each entry in `exit.retained_reports` gives a `reason`, an optional enabling `flag` and an error `code`. When the condition occurs, keep the completed report on stdout even though the command exits 1 with `check_failed` on stderr in JSON mode. This covers doctor error findings, route or translation differences with `--check`, hidden routes with `--shadowed`, and incomplete parsing with `--strict`. The latter includes skipped Rails output lines during a route check. Ordinary failures can occur before any report. The optional `exit.continue_on_render_error` names the flag that keeps the command running after a render fails. With `routes --watch`, setup errors still exit and an interrupt stops the loop.
 
 `file_effects` lists possible operations on tool-managed caches and skills. It excludes ordinary project inputs. Evaluate **every** matching entry per render. Match all effective booleans in `when`, if present. An optional `target` matches the effective skill target or `all`. A `condition` further limits the operation. `destination` uses symbolic paths so discovery never needs to inspect a project, home or cache directory.
 
@@ -441,6 +443,28 @@ With `--static --check`, which boots Rails, `data` is a comparison instead:
 - `framework_routes`: routes that Rails and its standard gems add on their own. They do not fail the check.
 
 All lists are sorted by path and are `[]` when empty. If there are differences, a `check_failed` error is also written to stderr. If Rails cannot run, or the route files change during the run, the code is `internal` and there is no report. Output without a readable routes table fails with `parse_error`.
+
+With `--static --shadowed`, `data` lists routes that Rails does not reach because of an earlier one:
+
+```json
+{
+  "checked": 17,
+  "shadowed": [
+    {
+      "definite": true,
+      "verb": "GET",
+      "earlier": { "prefix": "user", "verb": "GET", "uri_pattern": "/users/:id", "controller_action": "users#show", "location": { "path": "config/routes.rb", "start_line": 3, "end_line": 3 } },
+      "later": { "prefix": "users_new", "verb": "GET", "uri_pattern": "/users/new", "controller_action": "users#new", "location": { "path": "config/routes.rb", "start_line": 8, "end_line": 8 } },
+      "reasons": []
+    }
+  ]
+}
+```
+
+- `checked` (int): routes that match the filter, or all routes.
+- `shadowed`: in the order in which Rails registers the later routes, with one entry per hidden verb. `[]` when nothing is hidden.
+- `verb`: the hidden verb, empty for any verb. The routes themselves can have more.
+- `definite` (bool): whether the later route is certainly hidden. If so, `reasons` is `[]` and a `check_failed` error is also written to stderr. Otherwise `reasons` has one or more of `condition`, `mount`, `constraint`, `partial` and `unsupported_option`, see [Hidden routes](static-routes.md#hidden-routes).
 
 ### `related`
 

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "command": "routes",
+  "data": {
+    "checked": 8,
+    "shadowed": []
+  }
+}

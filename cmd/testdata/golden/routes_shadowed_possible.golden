@@ -1,0 +1,3 @@
+Possibly hidden (1):
+  GET /a  a#c  config/routes.rb:2
+    possibly hidden by GET /a  a#b  config/routes.rb:1 (condition)

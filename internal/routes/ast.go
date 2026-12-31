@@ -122,9 +122,13 @@ func (p *staticParser) walkBranches(branches ...func() StaticResult) StaticResul
 
 // handleConditional lists the routes of an `if`, `unless` or ternary with all its `elsif` and `else` branches, because conditions are not evaluated.
 func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
+	condition := p.nextID()
+	elseFrame := frame.withCondition(condition, 1)
+	frame = frame.withCondition(condition, 0)
 	return p.walkBranches(
 		func() StaticResult { return p.walkFirstBranch(routesPath, src, n, frame, errs) },
 		func() StaticResult {
+			frame := elseFrame
 			if elseNode, ok := n.Subsequent.(*parser.ElseNode); ok {
 				return p.walkStatements(routesPath, src, prism.BlockStatements(elseNode.Statements), frame, errs)
 			}
@@ -136,7 +140,9 @@ func (p *staticParser) handleConditional(routesPath string, src []byte, n *parse
 // handleCase lists the routes of all branches of a `case` with `when` or `in`.
 func (p *staticParser) handleCase(routesPath string, src []byte, conditions []parser.Node, elseClause *parser.ElseNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	var branches []func() StaticResult
+	condition := p.nextID()
 	add := func(body *parser.StatementsNode) {
+		frame := frame.withCondition(condition, len(branches))
 		branches = append(branches, func() StaticResult {
 			return p.walkStatements(routesPath, src, prism.BlockStatements(body), frame, errs)
 		})
@@ -241,6 +247,7 @@ func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.Ca
 			// push). Reproduce that so routes nested in e.g. `devise_scope` are
 			// not lost.
 			if bn, ok := call.Block.(*parser.BlockNode); ok && blockKind(src, call.Block) == "do" {
+				frame = p.unknownBlockFrame(src, call, frame)
 				inner := p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, errs)
 				inner.Warnings = append([]StaticWarning{warning}, inner.Warnings...)
 				return inner
@@ -251,6 +258,7 @@ func (p *staticParser) handleCall(routesPath string, src []byte, call *parser.Ca
 		// routes are not lost, matching the old scanner's fall-through.
 		if call.Block != nil {
 			if bn, ok := call.Block.(*parser.BlockNode); ok {
+				frame = p.unknownBlockFrame(src, call, frame)
 				return p.walkStatements(routesPath, src, prism.BlockStatements(bn.Body), frame, errs)
 			}
 		}
@@ -385,7 +393,8 @@ func (p *staticParser) handleNamespace(routesPath string, src []byte, call *pars
 	if declaration.emptyModule {
 		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "namespace without a module depends on the Rails version, its name is used as in Rails 8.1: "+firstLine(src, call.Location)))
 	}
-	result.append(p.walkStatements(routesPath, src, body, namespaceRouteFrame(frame, name, declaration), errs))
+	frame = p.scopeMatchFrame(src, prism.ArgNodes(call), namespaceRouteFrame(frame, name, declaration))
+	result.append(p.walkStatements(routesPath, src, body, frame, errs))
 	return result
 }
 
@@ -608,7 +617,9 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 		memberPath = joinRoutePath(collectionPath, ":"+param)
 		nestedPath = joinRoutePath(collectionPath, ":"+singularName+"_"+param)
 	}
+	ownMatch, blockMatch := p.resourceMatchFrames(src, call, assocs, cf, options.dynamic, param, singularName+"_"+param)
 	blockFrame := cf
+	blockFrame.match = blockMatch
 	blockFrame.pathPrefix = nestedPath
 	blockFrame.helperPrefix = memberHelper + "_"
 	blockFrame.collectionPath = collectionPath
@@ -647,6 +658,7 @@ func (p *staticParser) declareResource(routesPath string, src []byte, call *pars
 	location := p.locate(routesPath, src, call)
 	for i := range entries {
 		entries[i].Location = location
+		entries[i].match = p.newRouteMatch(ownMatch)
 	}
 	result.Entries = append(result.Entries, entries...)
 	result.append(concerns)
@@ -696,6 +708,7 @@ func parseResourceOptionsAST(src []byte, call *parser.CallNode, assocs []*parser
 			unsupported = append(unsupported, key)
 		}
 		if !literal && !isNil(a.Value) {
+			options.dynamic = options.dynamic || key == "only" || key == "except" || key == "path" || key == "param"
 			messages = append(messages, "dynamic "+call.Name+" "+key+" is not modeled: "+firstLine(src, call.Location))
 		}
 	}
@@ -774,6 +787,7 @@ func (p *staticParser) handleScope(routesPath string, src []byte, call *parser.C
 	if declaration.hasController {
 		f.controller = declaration.controller
 	}
+	f = p.scopeMatchFrame(src, args, f)
 	var result StaticResult
 	if declaration.unsupportedOptions {
 		result.Warnings = append(result.Warnings, staticWarning(routesPath, line, "scope options are only partially modeled"))
@@ -1010,6 +1024,12 @@ func (p *staticParser) handleMount(routesPath string, src []byte, call *parser.C
 	entry := resolveMountDeclaration(declaration, frame)
 	p.reserveHelper(entry.Prefix)
 	entry.Location = p.locate(routesPath, src, call)
+	if entry.match = p.newRouteMatch(frame.match); entry.match != nil {
+		entry.match.mount = true
+		for _, arg := range args {
+			p.addRouteOptions(src, prism.KeywordAssocs(arg), &entry.match.frameMatch)
+		}
+	}
 	return StaticResult{Entries: []RouteEntry{entry}}
 }
 
@@ -1239,6 +1259,7 @@ func (p *staticParser) handleVerb(routesPath string, src []byte, call *parser.Ca
 // parseVerbOptionsAST adds the options of a verb route to declaration and returns the value of `to:`, or nil if there is none.
 func parseVerbOptionsAST(src []byte, assocs []*parser.AssocNode, declaration *verbDeclaration) parser.Node {
 	var toNode parser.Node
+	declaration.options = assocs
 	for _, a := range assocs {
 		key, _ := prism.SymbolValue(a.Key)
 		switch key {
@@ -1291,6 +1312,7 @@ func (p *staticParser) addVerbRoute(routesPath string, src []byte, call *parser.
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, resolveErr.Error())}}
 	}
 	entry.Location = p.locate(routesPath, src, call)
+	entry.match = p.verbRouteMatch(src, call, declaration, frame)
 	if !declaration.hasHelper {
 		entry.Prefix = p.claimHelper(entry.Prefix)
 	} else if !declaration.dynamicHelper {

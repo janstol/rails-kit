@@ -7,6 +7,7 @@ rails-kit routes --static
 rails-kit routes users --static
 rails-kit routes --static --locations
 rails-kit routes --static --json
+rails-kit routes --static --shadowed
 rails-kit routes --static --check   # boots Rails
 ```
 
@@ -98,6 +99,48 @@ With `--strict --check`, the comparison still runs. Skipped lines in the Rails t
 - Lines in the output of Rails that are not routes are skipped with a warning. A regular expression over several lines causes this and is harmless.
 
 `--check` cannot be combined with `--locations`, `--watch`, `--refresh` or `--no-cache`.
+
+## Hidden routes
+
+Rails uses the first route that matches a request. `--shadowed` lists routes that are never reached because an earlier one takes their requests, without booting Rails:
+
+```text
+$ rails-kit routes --static --shadowed
+Hidden routes (1):
+  GET /users/new  users#new  config/routes.rb:3
+    hidden by GET /users/:id  users#show  config/routes/users.rb:1
+
+Possibly hidden (1):
+  GET /status  status#show  config/routes.rb:7
+    possibly hidden by GET /status  api/status#show  config/routes.rb:5 (condition)
+```
+
+If a route is certainly hidden, the exit status is 1. Possibly hidden routes alone exit with 0. Without findings, it prints `No hidden routes found (17 routes).` Patterns limit the report to findings where either route matches, and the number to routes that match.
+
+Routes are compared in the order in which Rails registers them, across drawn files and concerns. **This is not the order of the table.** Rails registers the routes in a `resources` block first, then those of its concerns and then the resource's own ones, while the table lists the own ones first. A `get :search, on: :collection` in the block of `resources :users` is therefore not hidden by `/users/:id`, although it is listed after it.
+
+The earlier route must match everything that the later one does. `/users/new` before `/users/:id` is normal and not reported. A route that is declared twice is reported, even with the same target. Each verb is a separate finding, and Rails prefers a route for `HEAD` even to an earlier one for `GET`.
+
+A route is only possibly hidden for these reasons:
+
+| Reason | Meaning |
+|---|---|
+| `condition` | The earlier route is in a condition or in a block such as `constraints` or `authenticate` that the later one is not in, or it checks the request, for example its subdomain |
+| `mount` | The earlier route is a mounted app, which can pass the request on |
+| `constraint` | The parameters have different constraints, or a constraint cannot be evaluated, such as `id: UUID_REGEX` |
+| `partial` | Only some forms of the later path are hidden, for example `/books` but not `/en/books` for `(/:locale)/books`, or `/a` but not `/a.xml` if the formats differ |
+| `unsupported_option` | An option such as `shallow:`, `path_names:` or `only: ACTIONS` can change one of the routes |
+
+Some hidden routes are not found:
+
+- those that `--static` does not list, such as routes from gems, and those hidden by them. See [Limitations](#limitations)
+- those hidden by several earlier routes together, but by none of them alone
+- those behind a different constraint that accepts the same values, such as `/\d+/` and `/[0-9]+/`
+- routes whose path contains `#{...}` or has a very large number of optional segments
+
+Two routes in the same `constraints` block count as having the same condition. If its object looks at path parameters, the result can be wrong.
+
+`--shadowed` cannot be combined with `--check`, `--watch` or `--locations`. Locations are always shown.
 
 ## Limitations
 

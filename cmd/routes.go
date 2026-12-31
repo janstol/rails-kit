@@ -25,6 +25,7 @@ var (
 	routesStatic        bool
 	routesLocations     bool
 	routesCheck         bool
+	routesShadowed      bool
 	routesWatch         bool
 	routesWatchInterval time.Duration
 )
@@ -77,6 +78,14 @@ reads nor writes the cache. Verbs, paths, targets and helper names are
 compared, but not the order of routes, constraints, defaults or the routes
 inside mounted engines. Patterns limit the report.
 
+--shadowed, only with --static, lists routes that Rails never reaches because
+an earlier route matches the same requests, such as GET /users/new after
+GET /users/:id. It shows both locations and compares routes in the order in
+which Rails registers them, which differs from the order of the table. Cases
+that depend on conditions, constraints or mounted apps are listed as possibly
+hidden. It exits with status 1 only if a route is certainly hidden. A pattern
+can match either route.
+
 --strict keeps the static report and exits 1 on parsing warnings, even outside the filter. With --check, skipped Rails output lines also count and the comparison still runs.
 
 --watch keeps rails-kit running and reprints whenever config/routes.rb or any
@@ -115,6 +124,18 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 				return coded(codeInvalidArgument, fmt.Errorf("--check cannot be combined with --locations"))
 			}
 		}
+		if routesShadowed {
+			switch {
+			case !routesStatic:
+				return coded(codeInvalidArgument, errors.New("--shadowed requires --static"))
+			case routesCheck:
+				return coded(codeInvalidArgument, errors.New("--shadowed cannot be combined with --check"))
+			case routesWatch:
+				return coded(codeInvalidArgument, errors.New("--shadowed cannot be combined with --watch"))
+			case routesLocations:
+				return coded(codeInvalidArgument, errors.New("--shadowed cannot be combined with --locations, it always shows them"))
+			}
+		}
 		if routesWatchInterval < minWatchInterval {
 			return coded(codeInvalidArgument, fmt.Errorf("--watch-interval must be at least 100ms"))
 		}
@@ -136,6 +157,9 @@ reported but does not stop watching. Exit with Ctrl-C.`,
 func runRoutes(ctx context.Context, cmd *cobra.Command, root string, args []string) error {
 	if routesCheck {
 		return runRoutesCheck(ctx, cmd, root, args)
+	}
+	if routesShadowed {
+		return runRoutesShadowed(cmd, root, args)
 	}
 	if routesStatic {
 		entries, warnings, err := parseStaticRoutes(root)
@@ -221,9 +245,12 @@ func parseStaticRoutes(root string) ([]routes.RouteEntry, []jsonWarning, error) 
 		return nil, nil, fmt.Errorf("loading config: %w", err)
 	}
 	var result routes.StaticResult
-	if routesLocations {
+	switch {
+	case routesShadowed:
+		result, err = routes.ParseStaticForShadowing(routesPath, root, pluralize.New(cfg.Plurals))
+	case routesLocations:
 		result, err = routes.ParseStaticWithLocations(routesPath, root, pluralize.New(cfg.Plurals))
-	} else {
+	default:
 		result, err = routes.ParseStaticDetailed(routesPath, pluralize.New(cfg.Plurals))
 	}
 	if err != nil {
@@ -302,6 +329,7 @@ func init() {
 		flags: map[string]flagRules{
 			"check":          {Requires: []string{"static"}, Conflicts: []string{"watch", "locations"}},
 			"locations":      {Requires: []string{"static"}},
+			"shadowed":       {Requires: []string{"static"}, Conflicts: []string{"check", "watch", "locations"}},
 			"strict":         {Requires: []string{"static"}, Conflicts: []string{"watch"}},
 			"static":         {Conflicts: []string{"refresh", "no-cache"}},
 			"refresh":        {Conflicts: []string{"no-cache"}},
@@ -309,6 +337,7 @@ func init() {
 		},
 		failures: []reportFailure{
 			{Flag: "check", Reason: "route_difference", Code: codeCheckFailed},
+			{Flag: "shadowed", Reason: "route_shadowing", Code: codeCheckFailed},
 			{Flag: "strict", Reason: "parsing_warning", Code: codeCheckFailed},
 		},
 		effects: append(prismEffects(map[string]bool{"static": true}),
@@ -332,6 +361,7 @@ func init() {
 	routesCmd.Flags().BoolVar(&routesStatic, "static", false, "Parse config/routes.rb directly (offline, pure Go, approximate)")
 	routesCmd.Flags().BoolVar(&routesLocations, "locations", false, "Show the file and line of each route (requires --static)")
 	routesCmd.Flags().BoolVar(&routesCheck, "check", false, "Compare with rails routes and exit with status 1 on differences (requires --static, boots Rails)")
+	routesCmd.Flags().BoolVar(&routesShadowed, "shadowed", false, "List routes hidden by earlier ones and exit with status 1 if a case is certain (requires --static)")
 	routesCmd.Flags().BoolVar(&routesWatch, "watch", false, "Watch config/routes.rb and config/routes/, reprinting on change")
 	routesCmd.Flags().DurationVar(&routesWatchInterval, "watch-interval", time.Second, "Poll interval for --watch (minimum 100ms)")
 }

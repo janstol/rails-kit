@@ -191,6 +191,7 @@ func checkCapabilityBehavior(t *testing.T, c commandCapability) {
 		for _, extra := range [][]string{nil, {"watch"}} {
 			check("on_cache_miss", extra...)
 			check("never", append(extra, "static")...)
+			check("never", append(extra, "static", "shadowed")...)
 			check("always", append(extra, "refresh")...)
 			check("always", append(extra, "no-cache")...)
 		}
@@ -306,6 +307,7 @@ func TestCapabilitiesValidation(t *testing.T) {
 	for _, line := range []string{
 		"routes --check", "routes --static=false --check", "routes --static --check --locations", "routes --static --check --watch",
 		"routes --static --check --watch=false", "routes --static --check=false --locations", "routes --locations", "routes --strict", "routes --static --watch --strict",
+		"routes --shadowed", "routes --static --shadowed", "routes --static --shadowed --check", "routes --static --shadowed --watch", "routes --static --shadowed --locations", "routes --static --shadowed --no-cache", "routes --static --shadowed --check=false users",
 		"routes --refresh --no-cache", "routes --static --refresh", "routes --static --no-cache", "routes --watch-interval=99ms", "routes --watch-interval=100ms --static",
 		"locales --missing=cs", "locales --against=en", "locales --missing= --against=en", "locales --missing=en --against=en", "locales --missing=cs --against=en scope",
 		"locales --check", "locales --missing=cs --against=en --check", "locales --missing=cs --against=en --check=false",

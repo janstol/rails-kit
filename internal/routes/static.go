@@ -40,6 +40,8 @@ type routeFrame struct {
 	memberHelper     string
 	routeMode        string
 	controller       string // default controller without its module, which each route adds from controllerPrefix
+
+	match frameMatch // what decides whether routes in the block match a request, besides their paths
 }
 
 // StaticWarning describes route syntax that the approximate parser skipped or
@@ -66,6 +68,7 @@ type resourceOptions struct {
 	param      string
 	concerns   []string
 	actions    map[string]bool
+	dynamic    bool // options that decide which routes and paths there are could not be read
 }
 
 type verbDeclaration struct {
@@ -87,6 +90,7 @@ type verbDeclaration struct {
 	constraintGap     bool
 	dynamic           bool
 	dynamicRedirect   bool
+	options           []*parser.AssocNode
 }
 
 type pathConstraint struct {
@@ -118,6 +122,8 @@ type staticParser struct {
 	ctx           context.Context
 	syntaxErrors  []StaticWarning
 	locationRoot  string // absolute root for paths in locations, empty when they are not recorded
+	recordMatch   bool   // set RouteEntry.match
+	lastID        int    // last number given out by nextID
 }
 type routeConcern struct {
 	path      string
@@ -137,19 +143,28 @@ func ParseStatic(routesPath string, p *pluralize.Pluralizer) ([]RouteEntry, erro
 
 // ParseStaticDetailed parses config/routes.rb and returns routes plus approximation warnings.
 func ParseStaticDetailed(routesPath string, p *pluralize.Pluralizer) (StaticResult, error) {
-	return parseStatic(routesPath, "", p)
+	return parseStatic(routesPath, "", false, p)
 }
 
 // ParseStaticWithLocations is ParseStaticDetailed that also sets the location of every route, with paths relative to railsRoot.
 func ParseStaticWithLocations(routesPath, railsRoot string, p *pluralize.Pluralizer) (StaticResult, error) {
+	return parseStaticAt(routesPath, railsRoot, false, p)
+}
+
+// ParseStaticForShadowing is ParseStaticWithLocations that also records what FindShadowed needs.
+func ParseStaticForShadowing(routesPath, railsRoot string, p *pluralize.Pluralizer) (StaticResult, error) {
+	return parseStaticAt(routesPath, railsRoot, true, p)
+}
+
+func parseStaticAt(routesPath, railsRoot string, recordMatch bool, p *pluralize.Pluralizer) (StaticResult, error) {
 	root, err := filepath.Abs(railsRoot)
 	if err != nil {
 		return StaticResult{}, fmt.Errorf("resolving Rails root: %w", err)
 	}
-	return parseStatic(routesPath, root, p)
+	return parseStatic(routesPath, root, recordMatch, p)
 }
 
-func parseStatic(routesPath, locationRoot string, p *pluralize.Pluralizer) (StaticResult, error) {
+func parseStatic(routesPath, locationRoot string, recordMatch bool, p *pluralize.Pluralizer) (StaticResult, error) {
 	drawRoot, err := filepath.Abs(filepath.Join(filepath.Dir(routesPath), "routes"))
 	if err != nil {
 		return StaticResult{}, fmt.Errorf("resolving routes directory: %w", err)
@@ -170,6 +185,7 @@ func parseStatic(routesPath, locationRoot string, p *pluralize.Pluralizer) (Stat
 		prismParser:   prismParser,
 		ctx:           ctx,
 		locationRoot:  locationRoot,
+		recordMatch:   recordMatch,
 	}
 	result, err := sp.parseFileAST(routesPath, routeFrame{depth: -1})
 	result.SyntaxErrors = sp.syntaxErrors

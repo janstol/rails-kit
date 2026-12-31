@@ -39,7 +39,7 @@ func fakeBundleDir(t *testing.T) string {
 func runRoutesTopLevel(t *testing.T, root string, args ...string) (string, string, int) {
 	t.Helper()
 	reset := func() {
-		routesStatic, routesCheck, routesWatch, routesLocations, routesRefresh, routesNoCache = false, false, false, false, false, false
+		routesStatic, routesCheck, routesWatch, routesLocations, routesRefresh, routesNoCache, routesShadowed = false, false, false, false, false, false, false
 	}
 	reset()
 	t.Cleanup(reset)
