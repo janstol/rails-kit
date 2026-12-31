@@ -391,3 +391,14 @@ func TestContextStrictTableNameOverrides(t *testing.T) {
 		})
 	}
 }
+
+func TestContextEmptyConditionalRoutes(t *testing.T) {
+	root := writeContextRoot(t, map[string]string{"config/routes.rb": "Rails.application.routes.draw do\n  unless Rails.env.production?\n    # get \"x\", to: \"x#y\"\n  end\n  resources :orders, only: :index\nend\n"})
+	stdout, stderr, exitCode := runContext(t, root, "order", "--json")
+	if exitCode != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q", exitCode, stderr)
+	}
+	if !strings.Contains(stdout, "orders#index") {
+		t.Errorf("the route after the conditional is missing: %s", stdout)
+	}
+}

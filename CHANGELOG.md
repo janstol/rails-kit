@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `routes --static`, `context` and `doctor` no longer crash on an `if` or `unless` in a routes file with an empty body or only comments in it.
+- `routes --static` lists the routes of all branches of `if`, `unless`, `case` and `A ? B : C`. Routes in `elsif` and `else` and everything inside `case` used to be left out without a warning. `--check` can therefore report routes of a branch that Rails did not run.
+
 ## [0.10.0] - 2026-12-31
 
 This release helps with reviewing changes and checking a project without booting Rails: `context --diff` and `context --staged` show what a change affects, `schema --diff` compares the schema with a Git revision, and `doctor` finds problems in the configuration and in model declarations. It also fixes many cases where `routes --static`, `model` and `context` left something out or showed it wrong.

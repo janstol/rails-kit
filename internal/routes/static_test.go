@@ -3282,3 +3282,104 @@ func TestParseStatic_ResourceOnlyWithExcept(t *testing.T) {
 	assertStaticRows(t, "resources :posts, except: :show, only: [:index, :show]", "posts GET /posts posts#index")
 	assertStaticRows(t, "resources :posts, only: :index, except: nil, concerns: nil", "posts GET /posts posts#index")
 }
+
+func TestParseStatic_EmptyConditional(t *testing.T) {
+	for _, body := range []string{
+		"if A\nend",
+		"if A\n  # get \"x\", to: \"x#y\"\nend",
+		"unless A\nend",
+		"unless A\n  # get \"x\", to: \"x#y\"\nend",
+		"if A\nelsif B\nelse\nend",
+		"unless A\nelse\nend",
+		"case A\nwhen 1\nelse\nend",
+		"case A\nin 1\nend",
+	} {
+		assertStaticRows(t, body+"\nget \"after\", to: \"x#y\"", "after GET /after x#y")
+	}
+	for _, body := range []string{
+		"if A\nelse\n  get \"b\", to: \"x#b\"\nend",
+		"unless A\nelse\n  get \"b\", to: \"x#b\"\nend",
+		"if A\n  get \"b\", to: \"x#b\"\nelse\nend",
+		"case A\nwhen 1\nwhen 2\n  get \"b\", to: \"x#b\"\nend",
+	} {
+		assertStaticRows(t, body+"\nget \"after\", to: \"x#y\"", "b GET /b x#b", "after GET /after x#y")
+	}
+}
+
+func TestParseStatic_AllBranches(t *testing.T) {
+	const a, b, c = "a GET /a x#a", "b GET /b x#b", "c GET /c x#c"
+	get := func(name string) string { return `get("` + name + `", to: "x#` + name + `")` }
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"if else", "if A\n" + get("a") + "\nelse\n" + get("b") + "\nend", []string{a, b}},
+		{"several routes", "if A\n" + get("a") + "\n" + get("b") + "\nelse\n" + get("c") + "\n" + get("d") + "\nend", []string{a, b, c, "d GET /d x#d"}},
+		{"elsif", "if A\n" + get("a") + "\nelsif B\n" + get("b") + "\nelse\n" + get("c") + "\nend", []string{a, b, c}},
+		{"unless else", "unless A\n" + get("a") + "\nelse\n" + get("b") + "\nend", []string{a, b}},
+		{"ternary", "A ? " + get("a") + " : " + get("b"), []string{a, b}},
+		{"case when", "case A\nwhen 1\n" + get("a") + "\nwhen 2 then " + get("b") + "\nelse\n" + get("c") + "\nend", []string{a, b, c}},
+		{"case in", "case A\nin 1\n" + get("a") + "\nin {x: 2}\n" + get("b") + "\nelse\n" + get("c") + "\nend", []string{a, b, c}},
+		{"nested", "if A\n" + get("a") + "\nelse\ncase B\nwhen 1\n" + get("b") + "\nelse\n" + get("c") + " unless C\nend\nend", []string{a, b, c}},
+		{"root", "if A\nroot to: \"x#a\"\nelse\nroot to: \"x#b\"\nend", []string{"root GET / x#a", "root GET / x#b"}},
+		{"mount", "if A\nmount A::Engine => \"/a\"\nelse\nmount B::Engine => \"/b\"\nend", []string{"a_engine  /a A::Engine", "b_engine  /b B::Engine"}},
+		{"resources", "resources :posts, only: [] do\nif A\nget :a, on: :member\nelse\nget :b, on: :member\nend\nend", []string{"a_post GET /posts/:id/a posts#a", "b_post GET /posts/:id/b posts#b"}},
+		{"namespace", "namespace :admin do\nif A\n" + get("a") + "\nelse\n" + get("b") + "\nend\nend", []string{"admin_a GET /admin/a admin/x#a", "admin_b GET /admin/b admin/x#b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { assertStaticRows(t, tc.body, tc.want...) })
+	}
+}
+
+func TestParseStatic_AllBranchesInDrawnFile(t *testing.T) {
+	root := writeRouteFiles(t, map[string]string{
+		"routes.rb":       "Rails.application.routes.draw do\n  if A\n    get \"a\", to: \"x#a\"\n  else\n    draw :extra\n  end\nend\n",
+		"routes/extra.rb": "if B\n  get \"a\", to: \"x#b\"\nelse\n  get \"c\", to: \"x#c\"\nend\n",
+	})
+	entries, err := routes.ParseStatic(filepath.Join(root, "config", "routes.rb"), pluralize.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Prefix+" "+e.URIPattern+" "+e.ControllerAction)
+	}
+	if want := []string{"a /a x#a", "a /a x#b", "c /c x#c"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Only one branch runs, so each one can use the same helper name. Routes before and after the conditional share their names with all branches.
+func TestParseStatic_BranchHelpers(t *testing.T) {
+	assertStaticRows(t, `get "before", to: "x#y"
+if A
+  get "x", to: "x#a"
+  post "x", to: "x#a"
+  get "before", to: "x#a"
+elsif B
+  get "x", to: "x#b"
+else
+  get "x", to: "x#c"
+  get "only", to: "x#c"
+end
+get "x", to: "x#y"
+get "only", to: "x#y"`,
+		"before GET /before x#y",
+		"x GET /x x#a",
+		"POST /x x#a",
+		"GET /before x#a",
+		"x GET /x x#b",
+		"x GET /x x#c",
+		"only GET /only x#c",
+		"GET /x x#y",
+		"GET /only x#y",
+	)
+	assertStaticRows(t, `case A
+when 1 then get "a", to: "x#a", as: :same
+else get "b", to: "x#b", as: :same
+end
+get "same", to: "x#y"`,
+		"same GET /a x#a",
+		"same GET /b x#b",
+		"GET /same x#y",
+	)
+}

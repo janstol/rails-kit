@@ -211,3 +211,12 @@ func TestDoctorModelsArguments(t *testing.T) {
 		t.Errorf("%d %s %s", code, out, stderr)
 	}
 }
+
+func TestDoctorEmptyConditionalRoutes(t *testing.T) {
+	root := doctorRoot(t)
+	testutil.WriteFile(t, filepath.Join(root, "config/routes.rb"), "Rails.application.routes.draw do\n  if Rails.env.development?\n    # get \"x\", to: \"x#y\"\n  end\n  get \"a\", to: \"x#a\"\nend\n")
+	out, stderr, code := runTopLevelForTest(t, []string{"doctor", "--root", root, "--json"})
+	if code != 0 || stderr != "" || !doctorReport(t, out).OK {
+		t.Fatalf("%d %s %s", code, out, stderr)
+	}
+}

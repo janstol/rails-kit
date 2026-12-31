@@ -93,6 +93,7 @@ With `--strict --check`, the comparison still runs. Skipped lines in the Rails t
 - For mounted engines, only the mount point is compared. If Rails prints a mounted app as an object, `#<...>`, only its verb and path are.
 - Routes that Active Storage, Action Mailbox, Turbo and Sprockets add on their own are counted but are not differences. Routes from other gems, such as `devise_for`, are, because your route files declare them.
 - Patterns limit the report to routes that match on either side. A pattern without any match is an error.
+- Rails runs only one branch of a condition, but the static result has the routes of all of them. Routes of a branch that did not run are reported as only in `--static`, unless the other branch has the same ones.
 - Rails runs in the current environment. Routes that exist only in `development` can differ with `RAILS_ENV=test`.
 - Lines in the output of Rails that are not routes are skipped with a warning. A regular expression over several lines causes this and is harmless.
 
@@ -102,6 +103,9 @@ With `--strict --check`, the comparison still runs. Skipped lines in the Rails t
 
 Static output is an approximation, not a replacement for `rails routes`. The parser does not fully model:
 
+- conditions. They are not evaluated, and the routes of all branches of `if`, `unless`, `case` and `A ? B : C` are listed. The same helper name can therefore appear once per branch
+- a `concern` that is defined in several branches of a condition. Routes that use it after the condition come from the last definition only
+- routes after `&&` or `||`, such as `admin? && get("stats")`, and inside `begin ... end`. They are left out without a warning
 - routes drawn by gems
 - internal engine or Rack application routes
 - custom runtime `draw_paths` or `engine_name` values

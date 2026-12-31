@@ -43,13 +43,10 @@ func Locate(path string, src []byte, loc parser.Location) source.Location {
 }
 
 // BlockStatements returns the top-level statements of a block-like body node
-// (a *StatementsNode), or nil if the node is not one. A *BeginNode body (e.g.
+// (a *StatementsNode), or nil if the node is not one. An empty body, which the parser stores as a nil *StatementsNode, yields nil too. A *BeginNode body (e.g.
 // one wrapped in a rescue) yields nil, matching skeleton.rb's body_nodes.
 func BlockStatements(n parser.Node) []parser.Node {
-	if n == nil {
-		return nil
-	}
-	if st, ok := n.(*parser.StatementsNode); ok {
+	if st, ok := n.(*parser.StatementsNode); ok && st != nil {
 		return st.Body
 	}
 	return nil

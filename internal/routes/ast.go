@@ -2,6 +2,7 @@ package routes
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,20 +65,26 @@ func (p *staticParser) parseFileAST(routesPath string, initialFrame routeFrame) 
 func (p *staticParser) walkStatements(routesPath string, src []byte, nodes []parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
 	var result StaticResult
 	for _, node := range nodes {
-		var child StaticResult
-		switch n := node.(type) {
-		case *parser.IfNode:
-			child = p.handleConditional(routesPath, src, n, frame, errs)
-		case *parser.UnlessNode:
-			child = p.handleConditional(routesPath, src, unlessAsIf(n), frame, errs)
-		case *parser.CallNode:
-			child = p.handleCall(routesPath, src, n, frame, errs)
-		default:
-			// Unknown top-level construct: ignore.
-		}
-		result.append(child)
+		result.append(p.walkOne(routesPath, src, node, frame, errs))
 	}
 	return result
+}
+
+// walkOne dispatches a single node. Constructs it does not know are ignored.
+func (p *staticParser) walkOne(routesPath string, src []byte, node parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
+	switch n := node.(type) {
+	case *parser.CallNode:
+		return p.handleCall(routesPath, src, n, frame, errs)
+	case *parser.IfNode:
+		return p.handleConditional(routesPath, src, n, frame, errs)
+	case *parser.UnlessNode:
+		return p.handleConditional(routesPath, src, unlessAsIf(n), frame, errs)
+	case *parser.CaseNode:
+		return p.handleCase(routesPath, src, n.Conditions, n.ElseClause, frame, errs)
+	case *parser.CaseMatchNode:
+		return p.handleCase(routesPath, src, n.Conditions, n.ElseClause, frame, errs)
+	}
+	return StaticResult{}
 }
 
 func (s *StaticResult) append(other StaticResult) {
@@ -87,16 +94,69 @@ func (s *StaticResult) append(other StaticResult) {
 
 // unlessAsIf adapts an UnlessNode to the IfNode shape used by handleConditional.
 func unlessAsIf(n *parser.UnlessNode) *parser.IfNode {
-	return &parser.IfNode{
+	ifNode := &parser.IfNode{
 		Location:     n.Location,
 		IfKeywordLoc: &n.KeywordLoc,
 		Predicate:    n.Predicate,
 		Statements:   n.Statements,
 	}
+	if n.ElseClause != nil { // a nil *ElseNode would make the interface non-nil
+		ifNode.Subsequent = n.ElseClause
+	}
+	return ifNode
 }
 
-// handleConditional processes a postfix `if`/`unless` modifier (which Prism
-// represents as an IfNode wrapping the modified call) and block if/unless.
+// walkBranches walks the branches of one conditional and returns the routes of all of them. Only one branch runs in Rails, so a helper name in one branch does not take it from the others, but routes after the conditional cannot use it.
+func (p *staticParser) walkBranches(branches ...func() StaticResult) StaticResult {
+	before := p.usedHelpers
+	after := maps.Clone(before)
+	var result StaticResult
+	for _, walk := range branches {
+		p.usedHelpers = maps.Clone(before)
+		result.append(walk())
+		maps.Copy(after, p.usedHelpers)
+	}
+	p.usedHelpers = after
+	return result
+}
+
+// handleConditional lists the routes of an `if`, `unless` or ternary with all its `elsif` and `else` branches, because conditions are not evaluated.
+func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
+	return p.walkBranches(
+		func() StaticResult { return p.walkFirstBranch(routesPath, src, n, frame, errs) },
+		func() StaticResult {
+			if elseNode, ok := n.Subsequent.(*parser.ElseNode); ok {
+				return p.walkStatements(routesPath, src, prism.BlockStatements(elseNode.Statements), frame, errs)
+			}
+			return p.walkOne(routesPath, src, n.Subsequent, frame, errs) // the IfNode of an `elsif`, or nil
+		},
+	)
+}
+
+// handleCase lists the routes of all branches of a `case` with `when` or `in`.
+func (p *staticParser) handleCase(routesPath string, src []byte, conditions []parser.Node, elseClause *parser.ElseNode, frame routeFrame, errs []parser.ParseError) StaticResult {
+	var branches []func() StaticResult
+	add := func(body *parser.StatementsNode) {
+		branches = append(branches, func() StaticResult {
+			return p.walkStatements(routesPath, src, prism.BlockStatements(body), frame, errs)
+		})
+	}
+	for _, condition := range conditions {
+		switch n := condition.(type) {
+		case *parser.WhenNode:
+			add(n.Statements)
+		case *parser.InNode:
+			add(n.Statements)
+		}
+	}
+	if elseClause != nil {
+		add(elseClause.Statements)
+	}
+	return p.walkBranches(branches...)
+}
+
+// walkFirstBranch processes a postfix `if`/`unless` modifier (which Prism
+// represents as an IfNode wrapping the modified call) and the first branch of a block if/unless.
 //
 // A postfix modifier has the keyword on the same line as its single
 // statement. For a mount modifier with a same-line predicate, the mount is
@@ -107,7 +167,7 @@ func unlessAsIf(n *parser.UnlessNode) *parser.IfNode {
 // absorbed statement is walked normally. Any other call under a modifier is
 // processed with the condition ignored, matching the old line scanner, which
 // only ever surfaced postfix conditions for mount.
-func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
+func (p *staticParser) walkFirstBranch(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	stmts := prism.BlockStatements(n.Statements)
 	if len(stmts) != 1 {
 		// block if/unless: walk the body, ignoring the condition
@@ -387,20 +447,6 @@ func (p *staticParser) malformedInlineBlock(routesPath string, src []byte, call 
 		result.append(p.walkOne(routesPath, src, stmt, frame, errs))
 	}
 	return result
-}
-
-// walkOne dispatches a single node (used by malformedInlineBlock).
-func (p *staticParser) walkOne(routesPath string, src []byte, node parser.Node, frame routeFrame, errs []parser.ParseError) StaticResult {
-	if call, ok := node.(*parser.CallNode); ok {
-		return p.handleCall(routesPath, src, call, frame, errs)
-	}
-	if ifn, ok := node.(*parser.IfNode); ok {
-		return p.handleConditional(routesPath, src, ifn, frame, errs)
-	}
-	if un, ok := node.(*parser.UnlessNode); ok {
-		return p.handleConditional(routesPath, src, unlessAsIf(un), frame, errs)
-	}
-	return StaticResult{}
 }
 
 // walkBlock walks a block body under frame.

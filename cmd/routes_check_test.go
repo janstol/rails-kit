@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/janstol/rails-kit/internal/routes"
 	"github.com/janstol/rails-kit/internal/testutil"
 )
 
@@ -414,5 +415,19 @@ func TestRoutesCheckStrict(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Rails has only the routes of the branch that ran.
+func TestRoutesCheckOtherBranch(t *testing.T) {
+	root := writeWarningsRoot(t, map[string]string{"config/routes.rb": "Rails.application.routes.draw do\n  if ENV[\"ALPHA\"]\n    get \"alpha\", to: \"alpha#show\"\n  else\n    get \"beta\", to: \"beta#show\"\n  end\nend\n"})
+	testutil.WriteFakeBundle(t, fakeBundleDir(t), checkHeader+checkBeta)
+	stdout, _, exitCode := runRoutesTopLevel(t, root, "--static", "--check", "--json")
+	var data routes.Comparison
+	if err := json.Unmarshal(decodeWarnings(t, stdout).Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	if exitCode != 1 || data.Matching != 1 || len(data.OnlyInRails) != 0 || len(data.OnlyInStatic) != 1 || data.OnlyInStatic[0].URIPattern != "/alpha" {
+		t.Errorf("exit = %d, comparison = %+v", exitCode, data)
 	}
 }
