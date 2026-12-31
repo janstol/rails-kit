@@ -130,7 +130,7 @@ func TestCacheIgnoresLegacyFiles(t *testing.T) {
 }
 
 func TestCacheInvalidation(t *testing.T) {
-	for _, change := range []string{"routes.rb", "same size and time", "nested same size and time", "nested edit", "nested deletion", "directory removal", "directory creation", "equal timestamp", "non-Ruby edit", "lock creation", "lock removal", "lock content", "unreadable lock", "missing routes"} {
+	for _, change := range []string{"routes.rb", "same size and time", "nested same size and time", "nested edit", "nested deletion", "directory removal", "directory creation", "equal timestamp", "non-Ruby edit", "lock creation", "lock removal", "lock content", "unreadable lock", "missing routes", "linked routes directory", "linked subdirectory"} {
 		t.Run(change, func(t *testing.T) {
 			root := cacheRoot(t)
 			rb := filepath.Join(root, "config", "routes.rb")
@@ -138,7 +138,20 @@ func TestCacheInvalidation(t *testing.T) {
 			nested := filepath.Join(dir, "admin", "users.rb")
 			other := filepath.Join(dir, "notes.txt")
 			lock := filepath.Join(root, "Gemfile.lock")
-			if change != "directory creation" && change != "equal timestamp" {
+			var linked string
+			switch change {
+			case "directory creation", "equal timestamp":
+			case "linked routes directory", "linked subdirectory":
+				link := "routes"
+				if change == "linked subdirectory" {
+					link = "routes/sub"
+				}
+				_, _, target := linkedRoutes(t, filepath.Dir(rb), link)
+				linked = filepath.Join(target, "api.rb")
+				for _, path := range []string{rb, linked, target, dir} {
+					backdate(t, path)
+				}
+			default:
 				testutil.WriteFile(t, nested, "users")
 				testutil.WriteFile(t, other, "text")
 				backdate(t, nested)
@@ -165,6 +178,8 @@ func TestCacheInvalidation(t *testing.T) {
 				editInPlace(t, nested, "posts")
 			case "nested edit":
 				testutil.WriteFile(t, nested, "changed users")
+			case "linked routes directory", "linked subdirectory":
+				editInPlace(t, linked, "posts")
 			case "nested deletion":
 				err = os.Remove(nested)
 			case "directory removal":
@@ -272,15 +287,34 @@ func TestCacheSkipsCacheWhenContentChangesDuringGeneration(t *testing.T) {
 }
 
 func TestCacheWithDanglingSymlink(t *testing.T) {
+	for _, name := range []string{".#admin.rb", "gone"} {
+		t.Run(name, func(t *testing.T) {
+			root := cacheRoot(t)
+			link := filepath.Join(root, "config", "routes", name)
+			if err := os.Mkdir(filepath.Dir(link), 0755); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, "user@host.123", link)
+			defer stubBundle(t, routesTable("old"))()
+			checkCache(t, root, routesTable("old"))
+			onlyCache(t, root)
+		})
+	}
+}
+
+func TestCacheWithUnresolvableSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink loops are reported differently")
+	}
 	root := cacheRoot(t)
-	link := filepath.Join(root, "config", "routes", ".#admin.rb")
+	link := filepath.Join(root, "config", "routes", "loop")
 	if err := os.Mkdir(filepath.Dir(link), 0755); err != nil {
 		t.Fatal(err)
 	}
-	symlink(t, "user@host.123", link)
+	symlink(t, "loop", link)
 	defer stubBundle(t, routesTable("old"))()
 	checkCache(t, root, routesTable("old"))
-	onlyCache(t, root)
+	assertNoCacheWritten(t, root)
 }
 
 func TestCacheWithDirectoryNamedLikeRouteFile(t *testing.T) {

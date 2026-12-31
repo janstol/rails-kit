@@ -46,6 +46,67 @@ func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
 		}
 		return err
 	}
+	// Rails reads drawn files through symlinked directories, which filepath.WalkDir does not enter. Each real directory is walked once, so that cycles end.
+	visited := map[string]bool{}
+	var walk func(dir string)
+	walk = func(dir string) {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			add(dir, nil, err)
+			return
+		}
+		if visited[resolved] {
+			return
+		}
+		visited[resolved] = true
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			add(dir, nil, err)
+		}
+		for _, entry := range entries {
+			path := filepath.Join(dir, entry.Name())
+			isDir, isRuby := entry.IsDir(), strings.HasSuffix(path, ".rb")
+			if entry.Type()&fs.ModeSymlink != 0 {
+				target, err := os.Stat(path)
+				if err == nil && target.IsDir() {
+					add(path, target, nil)
+					// The target may be skipped as visited, so its path has to tell it apart. walk reports an error.
+					if resolved, err := filepath.EvalSymlinks(path); err == nil {
+						_, _ = fmt.Fprintf(h, "link:%s\x00", filepath.ToSlash(resolved))
+					}
+					walk(path)
+					continue
+				}
+				if err != nil && !os.IsNotExist(err) && !isRuby {
+					// It could lead to a directory with route files.
+					add(path, nil, err)
+				}
+			}
+			if !isDir && !isRuby {
+				continue
+			}
+			info, err := entry.Info()
+			add(path, info, err)
+			if isDir {
+				walk(path)
+				continue
+			}
+			if err != nil {
+				continue
+			}
+			// Follow symlinks, and do not block on a named pipe.
+			info, err = os.Stat(path)
+			if err == nil && info.Mode().IsRegular() {
+				err = addContent(path)
+			}
+			if os.IsNotExist(err) {
+				// A dangling symlink, such as an Emacs lock file, or a file deleted during the scan.
+				_, _ = fmt.Fprint(h, "missing\x00")
+			} else if err != nil {
+				add(path, nil, err)
+			}
+		}
+	}
 	info, err := os.Stat(routesRb)
 	add(routesRb, info, err)
 	if err == nil {
@@ -63,34 +124,11 @@ func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
 		add(routesDir, nil, err)
 	default:
 		add(routesDir, dir, nil)
-		if !dir.IsDir() {
+		if dir.IsDir() {
+			walk(routesDir)
+		} else {
 			scanErr = fmt.Errorf("%s is not a directory", routesDir)
 		}
-		_ = filepath.WalkDir(routesDir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				add(path, nil, err)
-				return nil
-			}
-			if path != routesDir && (d.IsDir() || strings.HasSuffix(path, ".rb")) {
-				info, err := d.Info()
-				add(path, info, err)
-				if err != nil || d.IsDir() {
-					return nil
-				}
-				// Follow symlinks, and do not block on a named pipe.
-				info, err = os.Stat(path)
-				if err == nil && info.Mode().IsRegular() {
-					err = addContent(path)
-				}
-				if os.IsNotExist(err) {
-					// A dangling symlink, such as an Emacs lock file, or a file deleted during the scan.
-					_, _ = fmt.Fprint(h, "missing\x00")
-				} else if err != nil {
-					add(path, nil, err)
-				}
-			}
-			return nil
-		})
 	}
 	return hex.EncodeToString(h.Sum(nil)), latest, scanErr
 }

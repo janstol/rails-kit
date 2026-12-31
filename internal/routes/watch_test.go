@@ -2,9 +2,13 @@ package routes_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -108,6 +112,180 @@ func TestFingerprintFollowsSymlinks(t *testing.T) {
 	}
 	if routes.Fingerprint(routesRb, routesDir) == edited {
 		t.Error("expected fingerprint to change after deleting the symlink target")
+	}
+}
+
+// linkedRoutes creates config/routes.rb and a directory with api.rb outside config/routes, linked either as config/routes or as config/routes/sub. It returns both route paths and the linked directory.
+func linkedRoutes(t *testing.T, config, link string) (routesRb, routesDir, target string) {
+	t.Helper()
+	routesRb, routesDir = filepath.Join(config, "routes.rb"), filepath.Join(config, "routes")
+	target = filepath.Join(t.TempDir(), "shared")
+	testutil.WriteFile(t, routesRb, "# routes")
+	testutil.WriteFile(t, filepath.Join(target, "api.rb"), "users")
+	if link != "routes" {
+		if err := os.Mkdir(routesDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	symlink(t, target, filepath.Join(config, filepath.FromSlash(link)))
+	return routesRb, routesDir, target
+}
+
+func TestFingerprintFollowsLinkedDirectories(t *testing.T) {
+	for _, link := range []string{"routes", "routes/sub"} {
+		t.Run(link, func(t *testing.T) {
+			routesRb, routesDir, target := linkedRoutes(t, t.TempDir(), link)
+			last := routes.Fingerprint(routesRb, routesDir)
+			for _, step := range []struct {
+				name   string
+				change func()
+			}{
+				{"edit", func() { editInPlace(t, filepath.Join(target, "api.rb"), "posts") }},
+				{"add", func() { testutil.WriteFile(t, filepath.Join(target, "nested", "new.rb"), "new") }},
+				{"nested edit", func() { editInPlace(t, filepath.Join(target, "nested", "new.rb"), "old") }},
+				{"delete", func() {
+					if err := os.Remove(filepath.Join(target, "api.rb")); err != nil {
+						t.Fatal(err)
+					}
+				}},
+			} {
+				step.change()
+				next := routes.Fingerprint(routesRb, routesDir)
+				if next == last {
+					t.Errorf("fingerprint did not change after %s", step.name)
+				}
+				if routes.Fingerprint(routesRb, routesDir) != next {
+					t.Errorf("fingerprint is not stable after %s", step.name)
+				}
+				last = next
+			}
+		})
+	}
+}
+
+func TestFingerprintLinkedDirectoryCycle(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		links map[string]string // link to target, both relative to config
+	}{
+		{"itself", map[string]string{"routes/loop": "routes"}},
+		{"parent", map[string]string{"routes/loop": "."}},
+		{"two directories", map[string]string{"routes/a/b": "routes/b", "routes/b/a": "routes/a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := t.TempDir()
+			routesRb, routesDir := filepath.Join(config, "routes.rb"), filepath.Join(config, "routes")
+			testutil.WriteFile(t, routesRb, "# routes")
+			files := []string{filepath.Join(routesDir, "a", "api.rb"), filepath.Join(routesDir, "b", "api.rb")}
+			for _, file := range files {
+				testutil.WriteFile(t, file, "users")
+			}
+			for link, target := range tc.links {
+				symlink(t, filepath.Join(config, target), filepath.Join(config, link))
+			}
+			last := routes.Fingerprint(routesRb, routesDir)
+			for _, file := range files {
+				editInPlace(t, file, "posts")
+				next := routes.Fingerprint(routesRb, routesDir)
+				if next == last {
+					t.Errorf("fingerprint did not change after an edit of %s", file)
+				}
+				last = next
+			}
+		})
+	}
+}
+
+func TestFingerprintRetargetedLink(t *testing.T) {
+	for _, link := range []string{"routes", "routes/sub"} {
+		t.Run(link, func(t *testing.T) {
+			config := t.TempDir()
+			routesRb, routesDir, _ := linkedRoutes(t, config, link)
+			before := routes.Fingerprint(routesRb, routesDir)
+
+			other := t.TempDir()
+			testutil.WriteFile(t, filepath.Join(other, "web.rb"), "posts")
+			path := filepath.Join(config, filepath.FromSlash(link))
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, other, path)
+			if routes.Fingerprint(routesRb, routesDir) == before {
+				t.Error("expected fingerprint to change after the link points to another directory")
+			}
+		})
+	}
+}
+
+func TestFingerprintRetargetedLinkToVisitedDirectory(t *testing.T) {
+	config := t.TempDir()
+	routesRb, routesDir := filepath.Join(config, "routes.rb"), filepath.Join(config, "routes")
+	testutil.WriteFile(t, routesRb, "# routes")
+	a, b := filepath.Join(routesDir, "a"), filepath.Join(routesDir, "b")
+	testutil.WriteFile(t, filepath.Join(a, "api.rb"), "users")
+	testutil.WriteFile(t, filepath.Join(b, "api.rb"), "posts")
+	past := time.Now().Add(-time.Hour)
+	for _, dir := range []string{a, b} {
+		if err := os.Chtimes(dir, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The link that changes is outside config/routes, so that no scanned directory gets a new modification time.
+	external := filepath.Join(t.TempDir(), "current")
+	symlink(t, a, external)
+	symlink(t, external, filepath.Join(routesDir, "current"))
+
+	before := routes.Fingerprint(routesRb, routesDir)
+	if err := os.Remove(external); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, b, external)
+	if routes.Fingerprint(routesRb, routesDir) == before {
+		t.Error("expected fingerprint to change after the link points to another visited directory")
+	}
+}
+
+// oldFingerprint is the scan from before linked directories were followed.
+func oldFingerprint(t *testing.T, routesRb, routesDir string) string {
+	t.Helper()
+	h := sha256.New()
+	add := func(path string) {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.IsDir() {
+			_, _ = fmt.Fprintf(h, "%s\x00dir:%d\x00", filepath.ToSlash(path), info.ModTime().UnixNano())
+			return
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fmt.Fprintf(h, "%s\x00%d:%d\x00content:%x\x00", filepath.ToSlash(path), info.ModTime().UnixNano(), info.Size(), sha256.Sum256(content))
+	}
+	add(routesRb)
+	err := filepath.WalkDir(routesDir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && (d.IsDir() || strings.HasSuffix(path, ".rb")) {
+			add(path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func TestFingerprintUnchangedForPlainTree(t *testing.T) {
+	config := t.TempDir()
+	routesRb, routesDir := filepath.Join(config, "routes.rb"), filepath.Join(config, "routes")
+	testutil.WriteFile(t, routesRb, "# routes")
+	for _, name := range []string{"admin.rb", "admin/users.rb", "admin/deep/x.rb", "admin-old/y.rb", "empty.d/notes.txt", "z.rb/inner.rb", "notes.txt"} {
+		testutil.WriteFile(t, filepath.Join(routesDir, filepath.FromSlash(name)), name)
+	}
+	if got, want := routes.Fingerprint(routesRb, routesDir), oldFingerprint(t, routesRb, routesDir); got != want {
+		t.Errorf("fingerprint = %s, want %s", got, want)
 	}
 }
 
@@ -292,6 +470,28 @@ func TestWatchRendersOnContentOnlyChange(t *testing.T) {
 	}, nil)
 	if err != nil || renders != 1 {
 		t.Fatalf("renders = %d, err = %v", renders, err)
+	}
+}
+
+func TestWatchRendersOnLinkedDirectoryChange(t *testing.T) {
+	for _, link := range []string{"routes", "routes/sub"} {
+		t.Run(link, func(t *testing.T) {
+			routesRb, routesDir, target := linkedRoutes(t, t.TempDir(), link)
+			baseline := routes.Fingerprint(routesRb, routesDir)
+			editInPlace(t, filepath.Join(target, "api.rb"), "posts")
+
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			renders := 0
+			err := routes.Watch(ctx, routesRb, routesDir, baseline, 5*time.Millisecond, func() error {
+				renders++
+				cancel()
+				return nil
+			}, nil)
+			if err != nil || renders != 1 {
+				t.Fatalf("renders = %d, err = %v", renders, err)
+			}
+		})
 	}
 }
 

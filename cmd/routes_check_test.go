@@ -228,6 +228,15 @@ func TestRoutesCheckFailures(t *testing.T) {
 		{"edited route file, same size and time", func(t *testing.T, root string) {
 			testutil.WriteFakeBundleEditingInPlace(t, fakeBundleDir(t), filepath.Join(root, "config", "routes.rb"), strings.Replace(checkRoutes, "beta#show", "zeta#show", 1), checkClean)
 		}, codeInternal, []string{"route files changed while Rails was running"}},
+		{"edited file in a linked directory", func(t *testing.T, root string) {
+			target := t.TempDir()
+			file := filepath.Join(target, "api.rb")
+			testutil.WriteFile(t, file, "# users")
+			if err := os.Symlink(target, filepath.Join(root, "config", "routes")); err != nil {
+				t.Skipf("cannot create symlinks: %v", err)
+			}
+			testutil.WriteFakeBundleEditing(t, fakeBundleDir(t), file, "# edited", checkClean)
+		}, codeInternal, []string{"route files changed while Rails was running"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := writeCheckRoot(t)
