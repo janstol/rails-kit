@@ -262,7 +262,9 @@ Concerns has one entry per included module, so `include A, B` gives two. The fra
 
 The parent is shown as written, for example `User` or `::User`, and only if it is a constant. If the file has several classes, the parent, the table name and the methods are those of the class whose name fits the path. If none fits, they are those of the first class or module. Associations and other macros in nested classes are listed too, even when several declarations share a line.
 
-A macro counts when called directly or on `self` as a statement, including in a condition's branches or a `with_options` block. Both sides of `&&`, `||`, `and` and `or` count. A trailing `rescue` or a chained call such as `has_many(:items).tap { ... }` keeps the declaration visible. Calls used as arguments or assigned to variables are skipped.
+A macro counts when called directly or on `self` as a statement, including in a condition's branches or a `with_options` block. Both sides of `&&`, `||`, `and` and `or` count. A trailing `rescue` or a chained call such as `has_many(:items).tap { ... }` keeps the declaration visible. Calls used as arguments or assigned to variables are skipped, except for the table name in `TABLE = self.table_name = "orders"`.
+
+Validations show the validators that are switched on. Those given as a literal `false` or `nil`, such as `uniqueness: false`, are left out. `validate :a, :b` gives one entry for each callback.
 
 Calls inside methods (including `define_method`), lambdas, procs, callbacks, validation blocks, scopes and association extensions are skipped too. A new class body or an evaluation block targeting the model, such as `base.class_eval do` in an inclusion hook, starts a new class context.
 

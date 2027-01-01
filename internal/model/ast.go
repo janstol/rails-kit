@@ -424,6 +424,11 @@ func declarationCalls(src []byte, root parser.Node) map[*parser.CallNode]bool {
 	allowed := make(map[*parser.CallNode]bool)
 	var walk func(parser.Node, bool, bool)
 	walk = func(node parser.Node, classContext, statement bool) {
+		if classContext && statement {
+			if setter := assignedTableSetter(node); setter != nil {
+				allowed[setter] = true
+			}
+		}
 		switch n := node.(type) {
 		case nil:
 			return
@@ -478,6 +483,52 @@ func declarationCalls(src []byte, root parser.Node) map[*parser.CallNode]bool {
 	}
 	walk(root, true, false)
 	return allowed
+}
+
+// assignedTableSetter returns the self.table_name= call whose value node assigns, as in `TABLE = self.table_name = "orders"`, or nil. Other macros do not count when assigned.
+func assignedTableSetter(node parser.Node) *parser.CallNode {
+	for assigned := false; ; {
+		switch n := node.(type) {
+		case *parser.ConstantWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ConstantPathWriteNode:
+			node, assigned = n.Value, true
+		case *parser.LocalVariableWriteNode:
+			node, assigned = n.Value, true
+		case *parser.InstanceVariableWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ClassVariableWriteNode:
+			node, assigned = n.Value, true
+		case *parser.GlobalVariableWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ConstantOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ConstantPathOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.LocalVariableOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.InstanceVariableOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ClassVariableOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.GlobalVariableOrWriteNode:
+			node, assigned = n.Value, true
+		case *parser.ParenthesesNode:
+			body := prism.BlockStatements(n.Body)
+			if len(body) != 1 {
+				return nil
+			}
+			node = body[0]
+		case *parser.CallNode:
+			_, self := n.Receiver.(*parser.SelfNode)
+			if assigned && self && n.Name == "table_name=" && slices.ContainsFunc(prism.ArgNodes(n), presentArgument) {
+				return n
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
 }
 
 func deferredBlock(src []byte, call *parser.CallNode) bool {
@@ -628,14 +679,11 @@ func isTrue(node parser.Node) bool {
 }
 
 func (w *modelWalker) handleCustomValidation(call *parser.CallNode, args []parser.Node) {
-	if len(args) == 0 {
-		return
+	for _, arg := range args {
+		if name, ok := literalName(arg); ok {
+			w.add(&w.summary.Valids, &w.summary.Locations.Valids, "validate :"+name+" (custom)", call)
+		}
 	}
-	name, ok := literalName(args[0])
-	if !ok {
-		return
-	}
-	w.add(&w.summary.Valids, &w.summary.Locations.Valids, "validate :"+name+" (custom)", call)
 }
 
 func (w *modelWalker) handleValidation(call *parser.CallNode, args []parser.Node) {
@@ -684,14 +732,8 @@ func (w *modelWalker) validationDetails(macro string, args []parser.Node) []stri
 	var details []string
 	for _, key := range []string{"presence", "uniqueness", "length", "format", "numericality", "inclusion", "exclusion", "confirmation", "email_format"} {
 		value := options[key]
-		if _, missing := value.(*parser.MissingNode); missing {
+		if disabledValidator(value) {
 			continue
-		}
-		if key == "presence" || key == "confirmation" {
-			switch value.(type) {
-			case *parser.FalseNode, *parser.NilNode:
-				continue
-			}
 		}
 		if value != nil || (key == "uniqueness" || key == "numericality") && short == key+"_of" {
 			details = append(details, key)
@@ -709,6 +751,24 @@ func (w *modelWalker) validationDetails(macro string, args []parser.Node) []stri
 		details = append(details, short)
 	}
 	return details
+}
+
+// disabledValidator reports whether value is a literal false or nil, with which Rails skips the validator, or is missing after a syntax error.
+func disabledValidator(value parser.Node) bool {
+	for {
+		switch n := value.(type) {
+		case *parser.FalseNode, *parser.NilNode, *parser.MissingNode:
+			return true
+		case *parser.ParenthesesNode:
+			body := prism.BlockStatements(n.Body)
+			if len(body) != 1 {
+				return false
+			}
+			value = body[0]
+		default:
+			return false
+		}
+	}
 }
 
 func (w *modelWalker) handleScope(call *parser.CallNode, args []parser.Node) {

@@ -1,6 +1,10 @@
 package prism
 
-import "github.com/danielgatis/go-ruby-prism/parser"
+import (
+	"strings"
+
+	"github.com/danielgatis/go-ruby-prism/parser"
+)
 
 // IsVisibilityCall reports whether a call sets instance method visibility without an explicit receiver.
 func IsVisibilityCall(call *parser.CallNode) bool {
@@ -43,45 +47,88 @@ func visibilityNames(call *parser.CallNode) []string {
 	return names
 }
 
-// NamedVisibility binds each literal name to the definition in effect at the call site. Keying overrides by node keeps later redefinitions independent.
-func NamedVisibility(nodes []parser.Node) map[*parser.DefNode]string {
-	latest := make(map[string]*parser.DefNode)
-	overrides := make(map[*parser.DefNode]string)
-	record := func(def *parser.DefNode) {
-		if def.Receiver == nil {
-			latest[def.Name] = def
+// IsClassVisibilityCall reports whether a call sets class method visibility without an explicit receiver.
+func IsClassVisibilityCall(call *parser.CallNode) bool {
+	return call.Receiver == nil && (call.Name == "private_class_method" || call.Name == "public_class_method")
+}
+
+// MethodInfo is the final state of a definition in a class or module body.
+type MethodInfo struct {
+	Visibility string // "public", "private" or "protected"
+	Singleton  bool   // a class method: `def self.foo` or any def inside `class << self`
+}
+
+// methodScope holds the definitions in effect for the instances of a class. Its class methods are the instance methods of its singleton class.
+type methodScope struct {
+	latest    map[string]*parser.DefNode
+	singleton *methodScope
+}
+
+func newMethodScope() *methodScope {
+	return &methodScope{latest: make(map[string]*parser.DefNode)}
+}
+
+func (s *methodScope) singletonScope() *methodScope {
+	if s.singleton == nil {
+		s.singleton = newMethodScope()
+	}
+	return s.singleton
+}
+
+// ResolveMethods returns the visibility of every def among the statements of a class or module body, including those in its `class << self` blocks. Statements are read in source order, so a named change applies to the definition in effect at that point and not to later redefinitions. Nested classes and modules have to be resolved on their own.
+func ResolveMethods(nodes []parser.Node) map[*parser.DefNode]MethodInfo {
+	methods := make(map[*parser.DefNode]MethodInfo)
+	resolveMethods(nodes, newMethodScope(), false, methods)
+	return methods
+}
+
+func resolveMethods(nodes []parser.Node, scope *methodScope, inSingleton bool, methods map[*parser.DefNode]MethodInfo) {
+	visibility := "public"
+	define := func(def *parser.DefNode) {
+		switch {
+		case def.Receiver == nil:
+			methods[def] = MethodInfo{Visibility: visibility, Singleton: inSingleton}
+			scope.latest[def.Name] = def
+		case isSelfReceiver(def.Receiver):
+			methods[def] = MethodInfo{Visibility: "public", Singleton: true} // bare switches only affect instance methods
+			scope.singletonScope().latest[def.Name] = def
+		default: // a method of another object, which no change by name can reach
+			methods[def] = MethodInfo{Visibility: visibility, Singleton: inSingleton}
 		}
 	}
 	for _, node := range nodes {
 		switch n := node.(type) {
 		case *parser.DefNode:
-			record(n)
+			define(n)
+		case *parser.SingletonClassNode:
+			if isSelfReceiver(n.Expression) {
+				resolveMethods(BlockStatements(n.Body), scope.singletonScope(), true, methods)
+			}
 		case *parser.CallNode:
-			if !IsVisibilityCall(n) {
+			target, changed := scope, n.Name
+			switch {
+			case IsVisibilityCall(n):
+				if len(ArgNodes(n)) == 0 && n.Block == nil {
+					visibility = n.Name
+					continue
+				}
+			case IsClassVisibilityCall(n):
+				target, changed = scope.singletonScope(), strings.TrimSuffix(n.Name, "_class_method")
+			default:
 				continue
 			}
-			if def := InlineDef(n); def != nil {
-				record(def)
-				continue
+			names := visibilityNames(n)
+			if def := InlineDef(n); def != nil { // def returns the name of the method
+				define(def)
+				names = []string{def.Name}
 			}
-			for _, name := range visibilityNames(n) {
-				if target := latest[name]; target != nil {
-					overrides[target] = n.Name
+			for _, name := range names {
+				if def := target.latest[name]; def != nil {
+					info := methods[def]
+					info.Visibility = changed
+					methods[def] = info
 				}
 			}
 		}
 	}
-	return overrides
-}
-
-func classVisibility(call *parser.CallNode) string {
-	if call.Receiver == nil {
-		switch call.Name {
-		case "private_class_method":
-			return "private"
-		case "public_class_method":
-			return "public"
-		}
-	}
-	return ""
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/danielgatis/go-ruby-prism/parser"
@@ -882,5 +883,53 @@ func TestWalkClassBody_VisibilityArrays(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("singleton = %v, got %v, want %v", singleton, got, want)
 		}
+	}
+}
+
+// classMethodCases matches the table in internal/prism/visibility_test.go, because skeleton and the other readers have to agree.
+var classMethodCases = []struct{ name, body, want string }{
+	{"change in a singleton block", "def self.a; end\nclass << self\nprivate :a\nend", "private self.a"},
+	{"change across blocks", "class << self\ndef a; end\nend\nclass << self\nprotected :a\nend", "protected self.a"},
+	{"change after a block", "class << self\ndef a; end\nend\nprivate_class_method :a", "private self.a"},
+	{"instance method with the same name", "def a; end\ndef self.a; end\nclass << self\nprivate :a\nend", "public a, private self.a"},
+	{"instance change leaves class method", "def a; end\ndef self.a; end\nprivate :a", "private a, public self.a"},
+	{"public again", "private_class_method def self.a; end\nclass << self\npublic :a\nend", "public self.a"},
+	{"public again outside", "class << self\nprivate def a; end\nend\npublic_class_method :a", "public self.a"},
+	{"redefined after the change", "def self.a; end\nclass << self\nprivate :a\nend\ndef self.a; end", "private self.a, public self.a"},
+	{"redefined in a block after the change", "def self.a; end\nprivate_class_method :a\nclass << self\ndef a; end\nend", "private self.a, public self.a"},
+	{"redefined before the change", "def self.a; end\nclass << self\ndef a; end\nend\nprivate_class_method :a", "public self.a, private self.a"},
+	{"change before the definition", "class << self\nprivate :a\nend\ndef self.a; end", "public self.a"},
+	{"bare switches stay in their block", "private\nclass << self\ndef a; end\nprivate\ndef b; end\nend\nclass << self\ndef c; end\nend\ndef self.d; end\ndef e; end", "public self.a, private self.b, public self.c, public self.d, private e"},
+	{"names in arrays", "def self.a; end\ndef self.b; end\ndef self.c; end\nclass << self\nprivate %i[a b]\nprotected(*%w[c])\nend", "private self.a, private self.b, protected self.c"},
+	{"inline definitions", "private_class_method def self.a; end\npublic_class_method def self.b; end", "private self.a, public self.b"},
+	{"other receivers", "def self.a; end\nOther.private_class_method :a\nclass << other\nprivate :a\ndef b; end\nend", "public self.a"},
+	{"deeper singleton", "def self.a; end\nclass << self\nclass << self\ndef a; end\nprivate :a\nend\nend", "public self.a, private self.a"},
+	{"change of a deeper singleton", "def self.a; end\nclass << self\ndef self.a; end\nprivate_class_method :a\nend", "public self.a, private self.a"},
+	{"nested class", "def self.a; end\nclass Inner\nclass << self\nprivate :a\nend\nend", "public self.a"},
+}
+
+func TestWalkClassBody_ClassMethodChanges(t *testing.T) {
+	for _, tt := range classMethodCases {
+		t.Run(tt.name, func(t *testing.T) {
+			_, nodes := classBody(t, "class Foo\n"+tt.body+"\nend\n")
+			var got []string
+			astutil.WalkClassBody(nodes, astutil.ClassBody{
+				Def: func(def *parser.DefNode, visibility string, singleton bool) {
+					name := def.Name
+					if singleton {
+						name = "self." + name
+					}
+					got = append(got, visibility+" "+name)
+				},
+				Call: func(call *parser.CallNode) {
+					if prism.InlineDef(call) != nil {
+						t.Errorf("inline definition forwarded as a call: %s", call.Name)
+					}
+				},
+			})
+			if actual := strings.Join(got, ", "); actual != tt.want {
+				t.Errorf("got %s, want %s", actual, tt.want)
+			}
+		})
 	}
 }

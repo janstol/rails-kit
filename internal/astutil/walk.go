@@ -40,18 +40,15 @@ type ClassBody struct {
 // Whether a conditionally defined method belongs in a summary is a modeling
 // question, not a walk-order bug.
 func WalkClassBody(nodes []parser.Node, body ClassBody) {
-	overrides := prism.NamedVisibility(nodes)
-	dispatchDef := func(def *parser.DefNode, visibility string) {
-		if body.Def == nil {
-			return
-		}
-		if override, ok := overrides[def]; ok {
-			visibility = override
-		}
-		body.Def(def, visibility, isSelfReceiver(def.Receiver))
-	}
+	walkStatements(nodes, body, prism.ResolveMethods(nodes))
+}
 
-	visibility := "public"
+func walkStatements(nodes []parser.Node, body ClassBody, methods map[*parser.DefNode]prism.MethodInfo) {
+	dispatchDef := func(def *parser.DefNode) {
+		if body.Def != nil {
+			body.Def(def, methods[def].Visibility, methods[def].Singleton)
+		}
+	}
 	for _, node := range nodes {
 		switch n := node.(type) {
 		case *parser.ConstantWriteNode:
@@ -62,65 +59,30 @@ func WalkClassBody(nodes []parser.Node, body ClassBody) {
 			if n.Receiver != nil {
 				continue
 			}
-			if prism.IsVisibilityCall(n) {
-				if len(prism.ArgNodes(n)) == 0 && n.Block == nil {
-					visibility = n.Name
-					continue
-				}
+			visibilityCall := prism.IsVisibilityCall(n)
+			if visibilityCall && len(prism.ArgNodes(n)) == 0 && n.Block == nil {
+				continue
+			}
+			if visibilityCall || prism.IsClassVisibilityCall(n) {
 				if def := prism.InlineDef(n); def != nil {
-					dispatchDef(def, n.Name)
+					dispatchDef(def)
 					continue
 				}
-				if body.SkipVisibilityCalls {
-					continue
-				}
+			}
+			if visibilityCall && body.SkipVisibilityCalls {
+				continue
 			}
 			if body.Call != nil {
 				body.Call(n)
 			}
 		case *parser.DefNode:
-			dispatchDef(n, visibility)
+			dispatchDef(n)
 		case *parser.SingletonClassNode:
-			walkSingletonBody(n, body)
+			if _, self := n.Expression.(*parser.SelfNode); self {
+				walkStatements(prism.BlockStatements(n.Body), body, methods)
+			}
 		}
 	}
-}
-
-// isSelfReceiver reports whether receiver is the bare `self` of a `def
-// self.foo` singleton method declaration.
-func isSelfReceiver(receiver parser.Node) bool {
-	_, ok := receiver.(*parser.SelfNode)
-	return ok
-}
-
-// walkSingletonBody handles a `class << self` (or `class << obj`) block found
-// inside a class/module body. A block naming anything but `self` declares
-// methods on some other object, not on the class being summarized, and is
-// skipped entirely.
-//
-// The block's own statements are walked by recursing into WalkClassBody, with
-// only the Def callback wrapped to force singleton=true -- Call and Const are
-// passed straight through, so a call or constant assignment inside the block
-// is forwarded exactly as it would be at the enclosing level (an
-// attr_accessor there really is a class-level attribute). Recursing, rather
-// than inlining a second loop here, means private/protected/public inside the
-// block is tracked in its own local `visibility` and cannot leak back out to
-// the enclosing body, the `private def foo` single-method form keeps working,
-// and a nested `class << self` needs no extra code.
-func walkSingletonBody(n *parser.SingletonClassNode, body ClassBody) {
-	if !isSelfReceiver(n.Expression) {
-		return
-	}
-	WalkClassBody(prism.BlockStatements(n.Body), ClassBody{
-		Def: func(def *parser.DefNode, visibility string, _ bool) {
-			if body.Def != nil {
-				body.Def(def, visibility, true)
-			}
-		},
-		Call:                body.Call,
-		Const:               body.Const,
-		SkipVisibilityCalls: body.SkipVisibilityCalls,
-	})
 }
 
 // CollectCalls walks node's subtree and returns every CallNode matching, in

@@ -70,23 +70,13 @@ func buildFile(path string, src []byte, result *parser.ParseResult) File {
 	return file
 }
 
+// walkBody adds the statements of a file, class or module to c.
 func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
-	overrides := NamedVisibility(nodes)
-	addDef := func(def *parser.DefNode, visibility string) {
-		singleton := isSelfReceiver(def.Receiver)
-		if singleton {
-			visibility = "public"
-		} else if override, ok := overrides[def]; ok {
-			visibility = override
-		}
-		c.methods = append(c.methods, w.methodEntry(def, visibility, singleton))
-	}
+	w.walkStatements(nodes, c, ResolveMethods(nodes))
+}
 
-	// Track the latest class definition by index because appending methods can reallocate the slice.
-	classMethods := make(map[string]int)
-	visibility := "public"
+func (w *astWalker) walkStatements(nodes []parser.Node, c *container, methods map[*parser.DefNode]MethodInfo) {
 	for _, node := range nodes {
-		start := len(c.methods)
 		switch n := node.(type) {
 		case *parser.ClassNode:
 			c.classes = append(c.classes, w.buildClass(n))
@@ -95,26 +85,15 @@ func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
 		case *parser.ConstantWriteNode:
 			c.constants = append(c.constants, w.constantEntry(n))
 		case *parser.DefNode:
-			addDef(n, visibility)
+			c.methods = append(c.methods, w.methodEntry(n, methods[n]))
 		case *parser.CallNode:
-			if IsVisibilityCall(n) {
-				if len(ArgNodes(n)) == 0 && n.Block == nil {
-					visibility = n.Name
+			if IsVisibilityCall(n) && len(ArgNodes(n)) == 0 && n.Block == nil {
+				continue
+			}
+			if IsVisibilityCall(n) || IsClassVisibilityCall(n) {
+				if def := InlineDef(n); def != nil {
+					c.methods = append(c.methods, w.methodEntry(def, methods[def]))
 					continue
-				}
-				if def := InlineDef(n); def != nil {
-					addDef(def, n.Name)
-					break
-				}
-			} else if classVis := classVisibility(n); classVis != "" {
-				if def := InlineDef(n); def != nil {
-					c.methods = append(c.methods, w.methodEntry(def, classVis, true))
-					break
-				}
-				for _, name := range visibilityNames(n) {
-					if i, ok := classMethods[name]; ok {
-						c.methods[i].Visibility = classVis
-					}
 				}
 			}
 			switch {
@@ -130,32 +109,11 @@ func (w *astWalker) walkBody(nodes []parser.Node, c *container) {
 				c.calls = append(c.calls, w.callEntry(n, "macro"))
 			}
 		case *parser.SingletonClassNode:
-			w.walkSingletonBody(n, c)
-		}
-		for i := start; i < len(c.methods); i++ {
-			if m := c.methods[i]; m.Singleton {
-				classMethods[m.Name] = i
+			// The statements of `class << self` are added to the enclosing scope, so a nested class, an attr_accessor or an include is recorded as if declared directly in the class body. `class << obj` declares methods on some other object and is skipped.
+			if isSelfReceiver(n.Expression) {
+				w.walkStatements(w.bodyNodes(n), c, methods)
 			}
 		}
-	}
-}
-
-// walkSingletonBody folds a `class << self` block into the enclosing scope:
-// its statements are walked into the same container c that walkBody itself
-// is filling, then every method appended by the walk is marked Singleton --
-// so a nested class/module, an attr_accessor, an include, and so on are all
-// recorded exactly as they would be if declared directly in the class body,
-// with only methods gaining the class-method marker. A `class << obj` block
-// naming anything other than `self` declares methods on some other object,
-// not on the class being summarized, and is skipped entirely.
-func (w *astWalker) walkSingletonBody(n *parser.SingletonClassNode, c *container) {
-	if !isSelfReceiver(n.Expression) {
-		return
-	}
-	start := len(c.methods)
-	w.walkBody(w.bodyNodes(n), c)
-	for i := start; i < len(c.methods); i++ {
-		c.methods[i].Singleton = true
 	}
 }
 
@@ -210,7 +168,7 @@ func (w *astWalker) constantEntry(n *parser.ConstantWriteNode) Constant {
 	}
 }
 
-func (w *astWalker) methodEntry(n *parser.DefNode, visibility string, singleton bool) Method {
+func (w *astWalker) methodEntry(n *parser.DefNode, info MethodInfo) Method {
 	start, end := w.lineRange(n.Location)
 	params := ""
 	if n.Parameters != nil {
@@ -219,8 +177,8 @@ func (w *astWalker) methodEntry(n *parser.DefNode, visibility string, singleton 
 	return Method{
 		Name:       n.Name,
 		Params:     params,
-		Visibility: visibility,
-		Singleton:  singleton,
+		Visibility: info.Visibility,
+		Singleton:  info.Singleton,
 		StartLine:  start,
 		EndLine:    end,
 	}

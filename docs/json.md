@@ -187,6 +187,8 @@ New fields follow these rules:
 
 Readers that list public instance methods track bare switches (`private`, `protected`, `public`), inline definitions (`private def foo; end`) and named calls (`private :foo, "bar"`). A named call changes the definition in effect at that point. A later definition follows the current visibility switch.
 
+Class methods follow the same rules inside `class << self`, where a named call can also change a method defined with `def self.foo` outside the block. `private_class_method` and `public_class_method` change them from the class body, by name or as `private_class_method def self.foo; end`. A bare `private` in the class body does not affect `def self.foo`. Only `skeleton` shows the visibility of class methods. Readers that list class methods include private ones.
+
 Names can also come from a single literal array (`private %i[foo bar]`, `protected %w[foo bar]`, `public [:foo, "bar"]`) or a splatted literal array among other arguments (`private(*%i[foo bar], :baz)`). Readers keep literal symbols and strings and skip computed names and constants such as `*NAMES`.
 
 ## Declaration locations

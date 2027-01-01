@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `model`, `context` and `doctor --models` read a table name that is also assigned to a constant or variable, as in `TABLE = self.table_name = "archived_posts"`. Since the last release they used the default table instead, so `doctor --models` could miss a missing foreign key.
+- `model` no longer lists validators switched off with `false` or `nil`, such as `uniqueness: false`. Only `presence` and `confirmation` were left out before.
+- `model` lists every callback of `validate :check_name, :check_title`, not just the first.
+- `skeleton` shows the right visibility of class methods changed by name inside `class << self`, such as `private :foo` after `def self.foo`. `model --locations` and the other readers that list class methods include those defined with `private_class_method def self.foo`. `datagrids`, `decorators`, `formers`, `presenters` and `validators` used to show these definitions under macros.
 - `model --locations` and `association_details` count the text of heredocs in the lines of a declaration. The end line used to be the line on which the heredoc starts.
 - `routes --static` shows constraints given directly, such as `get "/a/:id", id: /\d+/`, and constraints of `root`. They used to be dropped without a warning. Those it cannot read, such as `id: UUID_REGEX` or `root "a#b", constraints: { subdomain: "x" }`, now cause a warning, so `--strict` can fail where it passed before. Constraints on glob parameters such as `*path` and on parameters in the middle of a segment are shown too, instead of causing a warning.
 - `skeleton` now shows visibility changes made by name, including literal arrays, and recognizes `private_class_method` and `public_class_method`. A bare `private` no longer marks `def self.foo` private. Inline definitions such as `private def foo` move from `calls` to `methods` in JSON and appear without their bodies in both output formats.

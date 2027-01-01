@@ -24,7 +24,7 @@ end
  delegate(:foo, # ignored
    to: :bar) if FOO
 end
-`, []string{"validates :x, uniqueness", "before_save :one", "delegate :a,  :b,to: :c", "delegate :foo, to: :bar"}},
+`, []string{"validates :x", "before_save :one", "delegate :a,  :b,to: :c", "delegate :foo, to: :bar"}},
 	{"StringsAreNotOptions", `class Order
  validates :a, format: { message: "presence: true, on: :create" }
  validates :b, confirmation: :zzz
@@ -197,5 +197,81 @@ func TestInherited_RescuedInclude(t *testing.T) {
 	in := parseInherited(t, "order.rb", map[string]string{"order.rb": "class Order; include Foo rescue nil; end"})
 	if !slices.Equal(in.Model.Concerns, []string{"  Foo"}) || len(in.Unresolved) != 1 || in.Unresolved[0].Name != "Foo" {
 		t.Fatalf("concerns %q, unresolved %v", in.Model.Concerns, in.Unresolved)
+	}
+}
+
+func TestParse_AssignedMacrosStayHidden(t *testing.T) {
+	s := parseTempModel(t, "order.rb", `class Order
+  A = include(Hidden)
+  B = has_many :hidden
+  C = (validates :hidden, presence: true)
+  D = self.table_name = "records"
+end
+`)
+	if got := allEntries(s); !slices.Equal(got, []string{"table records"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestInherited_AssignedTableName(t *testing.T) {
+	in := parseInherited(t, "order.rb", map[string]string{
+		"order.rb": "class Order < Base; end",
+		"base.rb":  `class Base < ApplicationRecord; TABLE = self.table_name = "records"; A = include(Hidden); end`,
+	})
+	if got := describe(in); len(got) == 0 || got[0] != "Base < ApplicationRecord (base.rb): table records" || strings.Contains(strings.Join(got, " "), "Hidden") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestParse_DisabledValidators(t *testing.T) {
+	for _, key := range []string{"presence", "uniqueness", "length", "format", "numericality", "inclusion", "exclusion", "confirmation", "email_format"} {
+		for value, active := range map[string]bool{
+			"false": false, "nil": false, "(false)": false, "((nil))": false,
+			"true": true, "{ message: 'x' }": true, "{}": true, "OPTIONS": true, "flag?": true, "/x/": true, "(a; false)": true,
+		} {
+			want := "validates :x"
+			if active {
+				want += ", " + key
+			}
+			s := parseTempModel(t, "order.rb", "class Order\n  validates :x, "+key+": "+value+"\nend\n")
+			if got := allEntries(s); !slices.Equal(got, []string{want}) {
+				t.Errorf("%s: %s: got %q, want %q", key, value, got, want)
+			}
+		}
+	}
+	for code, want := range map[string]string{
+		"validates :a, :b, uniqueness: false, presence: true, format: nil, length: { maximum: 3 }": "validates :a, :b, presence, length",
+		"validates :a, format: false, allow_nil: true, allow_blank: false, on: :create":            "validates :a, allow_nil, on: create",
+		"validates :a, format: nil, length: { maximum: 3, allow_blank: true, on: :update }":        "validates :a, length, allow_blank, on: update",
+		"validates :a, length: { maximum: 3, allow_nil: true }, allow_nil: false":                  "validates :a, length",
+		"validates_uniqueness_of :a":                "validates :a, uniqueness, uniqueness_of",
+		"validates_format_of :a, with: /x/":         "validates :a, format_of",
+		"validates_numericality_of :a, on: :create": "validates :a, numericality, on: create, numericality_of",
+	} {
+		if got := allEntries(parseTempModel(t, "order.rb", "class Order\n  "+code+"\nend\n")); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: got %q, want %q", code, got, want)
+		}
+	}
+}
+
+func TestParse_CustomValidationCallbacks(t *testing.T) {
+	const body = `
+  validate :one, "two"
+  validate :three, method_name, *NAMES,
+    :four?, on: :create, if: :active?
+  validate { errors.add(:base, "x") }
+  validate on: :create do
+  end
+  validates :name, presence: true
+`
+	want := []string{"validate :one (custom) @ 2-2", "validate :two (custom) @ 2-2", "validate :three (custom) @ 3-4", "validate :four? (custom) @ 3-4", "validates :name, presence @ 8-8"}
+	s := parseTempModel(t, "order.rb", "class Order"+body+"end\n")
+	if got := entryLines(t, s.Valids, s.Locations.Valids); !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	in := parseInherited(t, "child.rb", map[string]string{"child.rb": "class Child < Order; end", "order.rb": "class Order" + body + "end\n"})
+	parent := in.Sources[0].Summary
+	if got := entryLines(t, parent.Valids, parent.Locations.Valids); !slices.Equal(got, want) {
+		t.Errorf("inherited: got  %q\nwant %q", got, want)
 	}
 }

@@ -327,7 +327,7 @@ func TestParse_PrismDSLCompatibility(t *testing.T) {
 		t.Fatalf("Assocs = %#v, want %#v", s.Assocs, want)
 	}
 	if want := []string{
-		"  validates :name, :slug, presence, uniqueness, length, format, numericality, inclusion, exclusion, confirmation, email_format, allow_nil, allow_blank, on: create",
+		"  validates :name, :slug, presence, length, format, inclusion, exclusion, confirmation, allow_nil, allow_blank, on: create",
 		"  validates :code, presence_of",
 		"  validate :internally_consistent (custom)",
 	}; !reflect.DeepEqual(s.Valids, want) {
