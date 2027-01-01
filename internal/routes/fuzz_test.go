@@ -21,6 +21,8 @@ func FuzzParseStaticDetailed(f *testing.F) {
 	f.Add("if A\n # get :a\nend\nget :b", "")
 	f.Add("if A\n get :a\nelsif B\n get :b\nelse\n draw :extra\nend", "get :a")
 	f.Add("case A\nwhen 1 then get :a\nwhen 2\nelse\n get :b\nend", "")
+	f.Add("concern :a do\n get :a\nend\nif A\n concern :a do\n  get :b\n end\nend\nconcerns :a", "")
+	f.Add("concern :a do\nend\n"+strings.Repeat("if A\nelsif B\n concern :a do\n end\nend\n", 40)+"concerns :a", "")
 	f.Fuzz(func(t *testing.T, main, extra string) {
 		if len(main)+len(extra) > 2048 {
 			t.Skip()

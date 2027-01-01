@@ -21,7 +21,7 @@ The parser models:
 - `root` with a target, `controller:` and `action:`, a redirect, `as:` and `via:`
 - standard verb routes, and `match` with static `via:` methods
 - nesting, action filters, controller modules/defaults, helper prefixes, and custom member parameters
-- recursive `draw` files and static block-defined route concerns
+- recursive `draw` files and static block-defined route concerns. If a concern is defined differently in the branches of a condition, the routes of each definition are listed
 - literal redirects with optional numeric status codes
 - constant and constant-qualified zero-argument mount points
 - inline regular expressions for path parameters, also globs such as `*path`, in `constraints: { id: /\d+/ }` or directly as `id: /\d+/`, on verb routes, `match` and `root`. They follow the target, such as `users#show {id: /\d+/}`
@@ -146,8 +146,8 @@ Two routes in the same `constraints` block count as having the same condition. I
 
 Static output is an approximation, not a replacement for `rails routes`. The parser does not fully model:
 
-- conditions. They are not evaluated, and the routes of all branches of `if`, `unless`, `case` and `A ? B : C` are listed. The same helper name can therefore appear once per branch
-- a `concern` that is defined in several branches of a condition. Routes that use it after the condition come from the last definition only
+- conditions. They are not evaluated, and the routes of all branches of `if`, `unless`, `case` and `A ? B : C` are listed. The same helper name can therefore appear once per branch, also through a concern that the branches define differently
+- a concern that is used by several definitions of another one. Its routes are listed once for each of them, and `--shadowed` treats each as conditional, even if together they cover all branches. With many levels of such concerns the output grows quickly
 - routes after `&&` or `||`, such as `admin? && get("stats")`, and inside `begin ... end`. They are left out without a warning
 - routes drawn by gems
 - internal engine or Rack application routes

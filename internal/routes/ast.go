@@ -2,7 +2,6 @@ package routes
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -106,50 +105,44 @@ func unlessAsIf(n *parser.UnlessNode) *parser.IfNode {
 	return ifNode
 }
 
-// walkBranches walks the branches of one conditional and returns the routes of all of them. Only one branch runs in Rails, so a helper name in one branch does not take it from the others, but routes after the conditional cannot use it.
-func (p *staticParser) walkBranches(branches ...func() StaticResult) StaticResult {
-	before := p.usedHelpers
-	after := maps.Clone(before)
-	var result StaticResult
-	for _, walk := range branches {
-		p.usedHelpers = maps.Clone(before)
-		result.append(walk())
-		maps.Copy(after, p.usedHelpers)
-	}
-	p.usedHelpers = after
-	return result
-}
-
 // handleConditional lists the routes of an `if`, `unless` or ternary with all its `elsif` and `else` branches, because conditions are not evaluated.
 func (p *staticParser) handleConditional(routesPath string, src []byte, n *parser.IfNode, frame routeFrame, errs []parser.ParseError) StaticResult {
 	condition := p.nextID()
-	elseFrame := frame.withCondition(condition, 1)
-	frame = frame.withCondition(condition, 0)
 	return p.walkBranches(
-		func() StaticResult { return p.walkFirstBranch(routesPath, src, n, frame, errs) },
-		func() StaticResult {
-			frame := elseFrame
+		p.newBranch(condition, 0, frame, func(frame routeFrame) StaticResult {
+			return p.walkFirstBranch(routesPath, src, n, frame, errs)
+		}),
+		p.newBranch(condition, 1, frame, func(frame routeFrame) StaticResult {
 			if elseNode, ok := n.Subsequent.(*parser.ElseNode); ok {
 				return p.walkStatements(routesPath, src, prism.BlockStatements(elseNode.Statements), frame, errs)
 			}
 			return p.walkOne(routesPath, src, n.Subsequent, frame, errs) // the IfNode of an `elsif`, or nil
-		},
+		}),
 	)
+}
+
+// newBranch returns a branch of the condition with the given ID. It walks with frame under this condition.
+func (p *staticParser) newBranch(condition, number int, frame routeFrame, walk func(routeFrame) StaticResult) branch {
+	return branch{
+		when: conditionPaths{{{id: condition, branch: number}}},
+		walk: func() StaticResult { return walk(frame.withCondition(condition, number)) },
+	}
 }
 
 // handleCase lists the routes of all branches of a `case` with `when` or `in`.
 func (p *staticParser) handleCase(routesPath string, src []byte, conditions []parser.Node, elseClause *parser.ElseNode, frame routeFrame, errs []parser.ParseError) StaticResult {
-	var branches []func() StaticResult
+	var branches []branch
 	condition := p.nextID()
 	add := func(body *parser.StatementsNode) {
-		frame := frame.withCondition(condition, len(branches))
-		branches = append(branches, func() StaticResult {
+		branches = append(branches, p.newBranch(condition, len(branches), frame, func(frame routeFrame) StaticResult {
 			return p.walkStatements(routesPath, src, prism.BlockStatements(body), frame, errs)
-		})
+		}))
 	}
+	canSkip := false
 	for _, condition := range conditions {
 		switch n := condition.(type) {
 		case *parser.WhenNode:
+			canSkip = true // while `in` raises an error if nothing matches
 			add(n.Statements)
 		case *parser.InNode:
 			add(n.Statements)
@@ -157,6 +150,8 @@ func (p *staticParser) handleCase(routesPath string, src []byte, conditions []pa
 	}
 	if elseClause != nil {
 		add(elseClause.Statements)
+	} else if canSkip {
+		add(nil)
 	}
 	return p.walkBranches(branches...)
 }
@@ -1129,24 +1124,24 @@ func (p *staticParser) handleConcern(routesPath string, src []byte, call *parser
 	if blockKind(src, call.Block) != "do" {
 		// No block (or a brace block, which the old scanner did not treat as a
 		// concern body): callable/dynamic concern.
-		p.concerns[name] = routeConcern{path: routesPath, supported: false}
+		p.defineConcern(name, call, routeConcern{path: routesPath})
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "callable or dynamic route concern is not modeled: "+name)}}
 	}
 	bn := call.Block.(*parser.BlockNode)
 	if bn.ClosingLoc.Length == 0 {
-		p.concerns[name] = routeConcern{path: routesPath, supported: false}
+		p.defineConcern(name, call, routeConcern{path: routesPath})
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "unterminated route concern: "+name)}}
 	}
 	if len(args) > 1 || bn.Parameters != nil {
-		p.concerns[name] = routeConcern{path: routesPath, supported: false}
+		p.defineConcern(name, call, routeConcern{path: routesPath})
 		return StaticResult{Warnings: []StaticWarning{staticWarning(routesPath, line, "parameterized route concern is not modeled: "+name)}}
 	}
-	p.concerns[name] = routeConcern{
+	p.defineConcern(name, call, routeConcern{
 		path:      routesPath,
 		src:       src,
 		nodes:     prism.BlockStatements(bn.Body),
 		supported: true,
-	}
+	})
 	return StaticResult{}
 }
 

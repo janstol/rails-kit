@@ -23,7 +23,7 @@ type routeMatch struct {
 // frameMatch is the matching data that a block passes on to its routes. Its slices are shared between frames, so they are only extended with slices.Concat.
 type frameMatch struct {
 	constraints []matchConstraint // see constraint for the one that applies to a key
-	conditions  []matchCondition
+	conditions  conditionPaths
 	format      formatMode
 	unsupported bool // an option that is not modeled can change the paths or which routes exist
 }
@@ -58,6 +58,137 @@ const (
 type matchCondition struct {
 	id, branch int
 	request    bool // it may be an object that checks the request, which `constraints:` of a route can replace
+	inexact    bool // it stands for paths that were left out, so a route with it may not even exist
+}
+
+// conditionPaths lists the ways to reach a route through the conditions around it. One of them has to apply, with all of its conditions. An empty list means that the route is always reached. Paths are shared, so they are never changed in place.
+type conditionPaths [][]matchCondition
+
+// maxConditionPaths limits the paths of one route. They multiply when a concern keeps its definition on several paths of many conditions.
+const maxConditionPaths = 32
+
+// and returns the paths on which both p and q apply, or false if there are none. If there are too many, overflow takes the place of what they do not have in common. Contradictions in that part are then no longer noticed.
+func (p conditionPaths) and(q conditionPaths, overflow matchCondition) (conditionPaths, bool) {
+	if len(p) == 0 {
+		return q, true
+	}
+	if len(q) == 0 {
+		return p, true
+	}
+	var both conditionPaths
+	for _, a := range p {
+		for _, b := range q {
+			joined := slices.Clone(a)
+			possible := true
+			for _, c := range b {
+				i := slices.IndexFunc(a, func(other matchCondition) bool { return other.id == c.id })
+				if i < 0 {
+					joined = append(joined, c)
+				} else if a[i].branch != c.branch {
+					possible = false
+					break
+				}
+			}
+			if possible {
+				both = both.add(joined)
+			}
+		}
+	}
+	return both.limit(overflow), len(both) > 0
+}
+
+// or returns the paths on which p or q applies. See and for overflow.
+func (p conditionPaths) or(q conditionPaths, overflow matchCondition) conditionPaths {
+	if len(p) == 0 || len(q) == 0 {
+		return nil
+	}
+	either := slices.Clone(p)
+	for _, path := range q {
+		either = either.add(path)
+	}
+	return either.limit(overflow)
+}
+
+// add appends a path unless a shorter one already includes it.
+func (p conditionPaths) add(path []matchCondition) conditionPaths {
+	for _, other := range p {
+		if certain, _ := comparePaths(other, path); certain {
+			return p
+		}
+	}
+	return append(p, path)
+}
+
+func (p conditionPaths) limit(overflow matchCondition) conditionPaths {
+	if len(p) <= maxConditionPaths {
+		return p
+	}
+	var common []matchCondition
+	for _, c := range p[0] {
+		if !slices.ContainsFunc(p, func(path []matchCondition) bool { return !slices.Contains(path, c) }) {
+			common = append(common, c)
+		}
+	}
+	overflow.inexact = true
+	return conditionPaths{append(common, overflow)}
+}
+
+// has reports whether a path contains the condition with the given ID.
+func (p conditionPaths) has(id int) bool {
+	return slices.ContainsFunc(p, func(path []matchCondition) bool {
+		return slices.ContainsFunc(path, func(c matchCondition) bool { return c.id == id })
+	})
+}
+
+// withoutRequest removes the conditions that `constraints:` of a route can replace.
+func (p conditionPaths) withoutRequest() conditionPaths {
+	var rest conditionPaths
+	for _, path := range p {
+		path = slices.DeleteFunc(slices.Clone(path), func(c matchCondition) bool { return c.request })
+		if len(path) == 0 {
+			return nil
+		}
+		rest = rest.add(path)
+	}
+	return rest
+}
+
+// comparePaths reports whether earlier certainly applies when later does, and whether both can apply together.
+func comparePaths(earlier, later []matchCondition) (certain, possible bool) {
+	certain = true
+	for _, c := range earlier {
+		i := slices.IndexFunc(later, func(l matchCondition) bool { return l.id == c.id })
+		if i < 0 {
+			certain = false
+		} else if later[i].branch != c.branch {
+			return false, false // only one of these branches runs
+		}
+	}
+	return certain, true
+}
+
+// compare is comparePaths for all paths. Nothing is certain about a later route with an inexact path.
+func (p conditionPaths) compare(later conditionPaths) (certain, possible bool) {
+	if len(p) == 0 {
+		p = conditionPaths{nil}
+	}
+	if len(later) == 0 {
+		later = conditionPaths{nil}
+	}
+	certain = true
+	for _, l := range later {
+		covered := false
+		for _, e := range p {
+			c, o := comparePaths(e, l)
+			possible = possible || o
+			if c {
+				covered = true
+				break
+			}
+		}
+		certain = certain && covered && !slices.ContainsFunc(l, func(c matchCondition) bool { return c.inexact })
+	}
+	return certain, possible
 }
 
 // nextID returns a new number that is higher than all before it.
@@ -72,7 +203,7 @@ func (f routeFrame) withCondition(id, branch int) routeFrame {
 }
 
 func (m *frameMatch) addCondition(c matchCondition) {
-	m.conditions = slices.Concat(m.conditions, []matchCondition{c})
+	m.conditions, _ = m.conditions.and(conditionPaths{{c}}, c) // c is new, so it contradicts nothing
 }
 
 func (m *frameMatch) addConstraint(c matchConstraint) {
@@ -225,7 +356,7 @@ func (m *frameMatch) constraint(key string, highest constraintLevel) (found matc
 func (p *staticParser) addRouteOptions(src []byte, assocs []*parser.AssocNode, m *frameMatch) {
 	if value := assocValue(assocs, "constraints"); value != nil && !isNil(value) && !isHash(value) {
 		// An object replaces those of the blocks around the route.
-		m.conditions = slices.DeleteFunc(slices.Clone(m.conditions), func(c matchCondition) bool { return c.request })
+		m.conditions = m.conditions.withoutRequest()
 	}
 	p.addMatchOptions(src, assocs, levelOption, levelRoute, m)
 }

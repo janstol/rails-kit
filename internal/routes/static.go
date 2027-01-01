@@ -115,7 +115,8 @@ type staticParser struct {
 	pluralizer    *pluralize.Pluralizer
 	drawRoot      string
 	active        map[string]bool
-	concerns      map[string]routeConcern
+	concerns      map[string]*concernBinding
+	definitions   map[concernSource]*routeConcern
 	activeConcern map[string]bool
 	usedHelpers   map[string]bool // helper names of the routes so far, in all files
 	prismParser   *prism.Parser
@@ -124,12 +125,6 @@ type staticParser struct {
 	locationRoot  string // absolute root for paths in locations, empty when they are not recorded
 	recordMatch   bool   // set RouteEntry.match
 	lastID        int    // last number given out by nextID
-}
-type routeConcern struct {
-	path      string
-	src       []byte
-	nodes     []parser.Node
-	supported bool
 }
 
 // ParseStatic parses config/routes.rb and returns route entries.
@@ -179,7 +174,8 @@ func parseStatic(routesPath, locationRoot string, recordMatch bool, p *pluralize
 		pluralizer:    p,
 		drawRoot:      drawRoot,
 		active:        make(map[string]bool),
-		concerns:      make(map[string]routeConcern),
+		concerns:      make(map[string]*concernBinding),
+		definitions:   make(map[concernSource]*routeConcern),
 		activeConcern: make(map[string]bool),
 		usedHelpers:   make(map[string]bool),
 		prismParser:   prismParser,
@@ -235,30 +231,6 @@ func namespaceRouteFrame(frame routeFrame, name string, declaration scopeDecl) r
 	return frame
 }
 
-func (p *staticParser) expandConcerns(names []string, routesPath string, lineNumber int, frame routeFrame) StaticResult {
-	var result StaticResult
-	for _, name := range names {
-		concern, ok := p.concerns[name]
-		if !ok {
-			result.Warnings = append(result.Warnings, staticWarning(routesPath, lineNumber, "route concern was not found: "+name))
-			continue
-		}
-		if !concern.supported {
-			continue
-		}
-		if p.activeConcern[name] {
-			result.Warnings = append(result.Warnings, staticWarning(routesPath, lineNumber, "cyclic route concern was skipped: "+name))
-			continue
-		}
-
-		p.activeConcern[name] = true
-		expanded := p.walkStatements(concern.path, concern.src, concern.nodes, frame, nil)
-		delete(p.activeConcern, name)
-		result.Entries = append(result.Entries, expanded.Entries...)
-		result.Warnings = append(result.Warnings, expanded.Warnings...)
-	}
-	return result
-}
 func (p *staticParser) resolveDrawPath(name string) (string, error) {
 	candidate := filepath.Clean(filepath.Join(p.drawRoot, filepath.FromSlash(name)+".rb"))
 	if !pathWithin(p.drawRoot, candidate) {

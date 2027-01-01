@@ -176,16 +176,11 @@ func (r *shadowRoute) hides(later *shadowRoute) (reasons []string, ok bool) {
 		return nil, false
 	}
 
-	condition := false
-	for _, c := range r.match.conditions {
-		i := slices.IndexFunc(later.match.conditions, func(l matchCondition) bool { return l.id == c.id })
-		switch {
-		case i < 0:
-			condition = true
-		case later.match.conditions[i].branch != c.branch:
-			return nil, false // only one of these branches runs
-		}
+	certain, possible := r.match.conditions.compare(later.match.conditions)
+	if !possible {
+		return nil, false
 	}
+	condition := !certain
 	for _, c := range r.checks {
 		// A later route in the same block can replace the constraint of the block.
 		if !slices.ContainsFunc(later.checks, func(l matchConstraint) bool { return l.id == c.id }) {
