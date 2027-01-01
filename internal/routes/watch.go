@@ -85,7 +85,8 @@ func routeFingerprint(routesRb, routesDir string) (string, time.Time, error) {
 			if !isDir && !isRuby {
 				continue
 			}
-			info, err := entry.Info()
+			// Not entry.Info: on Windows it comes from the directory listing, where NTFS can report an outdated modification time, so an unchanged tree could give different fingerprints.
+			info, err := os.Lstat(path)
 			add(path, info, err)
 			if isDir {
 				walk(path)
