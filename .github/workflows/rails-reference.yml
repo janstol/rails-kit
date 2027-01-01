@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    # setup-ruby has no build of the pinned Ruby for newer images, where it only offers the latest patch release of each series.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
